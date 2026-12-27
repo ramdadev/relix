@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	_ "github.com/jackc/pgx/v5/stdlib"
 	_ "modernc.org/sqlite"
 
 	"github.com/google/uuid"
@@ -70,36 +71,101 @@ type Manager struct {
 	Hub           *Hub
 	aiReplier     *ai.Replier
 	skipGroupsAI  bool
+	dbDriver      string // "sqlite" or "pgx"
 }
 
-func NewManager(ctx context.Context, dbPath, webhookURL, webhookSecret string, aiCfg config.AIConfig) (*Manager, error) {
-	container, err := sqlstore.New(ctx, "sqlite", "file:"+dbPath+"?_foreign_keys=on", waLog.Noop)
+// rewrite replaces ? placeholders with $1, $2, … for PostgreSQL.
+// For SQLite the query is returned unchanged.
+func (m *Manager) rewrite(query string) string {
+	if m.dbDriver != "pgx" {
+		return query
+	}
+	n := 0
+	var b strings.Builder
+	for _, c := range query {
+		if c == '?' {
+			n++
+			fmt.Fprintf(&b, "$%d", n)
+		} else {
+			b.WriteRune(c)
+		}
+	}
+	return b.String()
+}
+
+func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, webhookSecret string, aiCfg config.AIConfig) (*Manager, error) {
+	driver := dbCfg.Driver
+	if driver == "" {
+		driver = "sqlite"
+	}
+	dsn := dbCfg.DSN
+	if driver == "sqlite" && dsn == "" {
+		dsn = "relix.db"
+	}
+
+	// whatsmeow container — for SQLite we need the file: URI form with foreign keys on.
+	var containerDSN string
+	if driver == "sqlite" {
+		containerDSN = "file:" + dsn + "?_foreign_keys=on"
+	} else {
+		containerDSN = dsn
+	}
+	container, err := sqlstore.New(ctx, driver, containerDSN, waLog.Noop)
 	if err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", "file:"+dbPath)
+
+	// Separate connection for Relix's own tables.
+	var db *sql.DB
+	if driver == "sqlite" {
+		db, err = sql.Open("sqlite", "file:"+dsn)
+	} else {
+		db, err = sql.Open(driver, dsn)
+	}
 	if err != nil {
+		container.Close()
 		return nil, err
 	}
-	_, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS relix_device_webhooks (phone TEXT PRIMARY KEY, webhook_url TEXT NOT NULL)`)
-	if err != nil {
+
+	// CREATE TABLE statements differ between dialects.
+	createWebhooks := `CREATE TABLE IF NOT EXISTS relix_device_webhooks (phone TEXT PRIMARY KEY, webhook_url TEXT NOT NULL)`
+
+	var createScheduled string
+	if driver == "pgx" {
+		createScheduled = `CREATE TABLE IF NOT EXISTS relix_scheduled_messages (
+			id           TEXT PRIMARY KEY,
+			device_id    TEXT NOT NULL,
+			phone        TEXT NOT NULL,
+			message      TEXT NOT NULL,
+			scheduled_at TIMESTAMPTZ NOT NULL,
+			created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			sent_at      TIMESTAMPTZ,
+			status       TEXT NOT NULL DEFAULT 'pending'
+		)`
+	} else {
+		createScheduled = `CREATE TABLE IF NOT EXISTS relix_scheduled_messages (
+			id           TEXT PRIMARY KEY,
+			device_id    TEXT NOT NULL,
+			phone        TEXT NOT NULL,
+			message      TEXT NOT NULL,
+			scheduled_at DATETIME NOT NULL,
+			created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			sent_at      DATETIME,
+			status       TEXT NOT NULL DEFAULT 'pending'
+		)`
+	}
+
+	if _, err = db.ExecContext(ctx, createWebhooks); err != nil {
 		db.Close()
+		container.Close()
 		return nil, err
 	}
-	_, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS relix_scheduled_messages (
-		id           TEXT PRIMARY KEY,
-		device_id    TEXT NOT NULL,
-		phone        TEXT NOT NULL,
-		message      TEXT NOT NULL,
-		scheduled_at DATETIME NOT NULL,
-		created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-		sent_at      DATETIME,
-		status       TEXT NOT NULL DEFAULT 'pending'
-	)`)
-	if err != nil {
+	if _, err = db.ExecContext(ctx, createScheduled); err != nil {
 		db.Close()
+		container.Close()
 		return nil, err
 	}
+
 	var replier *ai.Replier
 	if aiCfg.Provider != "" {
 		replier = ai.New(aiCfg.Provider, aiCfg.APIKey, aiCfg.Model, aiCfg.SystemPrompt, aiCfg.BaseURL, aiCfg.Headers, aiCfg.MaxTokens)
@@ -115,6 +181,7 @@ func NewManager(ctx context.Context, dbPath, webhookURL, webhookSecret string, a
 		Hub:           newHub(),
 		aiReplier:     replier,
 		skipGroupsAI:  aiCfg.SkipGroups,
+		dbDriver:      driver,
 	}
 	m.startScheduler(ctx)
 	return m, nil
@@ -151,14 +218,19 @@ func (m *Manager) loadWebhookURLs(ctx context.Context) map[string]string {
 }
 
 func (m *Manager) saveWebhookURL(phone, url string) {
-	_, err := m.db.Exec(`INSERT OR REPLACE INTO relix_device_webhooks (phone, webhook_url) VALUES (?, ?)`, phone, url)
-	if err != nil {
+	var q string
+	if m.dbDriver == "pgx" {
+		q = `INSERT INTO relix_device_webhooks (phone, webhook_url) VALUES ($1, $2) ON CONFLICT (phone) DO UPDATE SET webhook_url = EXCLUDED.webhook_url`
+	} else {
+		q = `INSERT OR REPLACE INTO relix_device_webhooks (phone, webhook_url) VALUES (?, ?)`
+	}
+	if _, err := m.db.Exec(q, phone, url); err != nil {
 		slog.Error("failed to save webhook url", "phone", phone, "err", err)
 	}
 }
 
 func (m *Manager) deleteWebhookURL(phone string) {
-	m.db.Exec(`DELETE FROM relix_device_webhooks WHERE phone = ?`, phone)
+	m.db.Exec(m.rewrite(`DELETE FROM relix_device_webhooks WHERE phone = ?`), phone)
 }
 
 // ConnectAll reconnects all previously linked devices from the store.
@@ -991,7 +1063,7 @@ func (m *Manager) ScheduleMessage(ctx context.Context, deviceID, phone, message 
 	id := uuid.New().String()
 	now := time.Now().UTC()
 	_, err := m.db.ExecContext(ctx,
-		`INSERT INTO relix_scheduled_messages (id, device_id, phone, message, scheduled_at, created_at, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
+		m.rewrite(`INSERT INTO relix_scheduled_messages (id, device_id, phone, message, scheduled_at, created_at, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')`),
 		id, deviceID, phone, message, scheduledAt.UTC(), now,
 	)
 	if err != nil {
@@ -1005,8 +1077,8 @@ func (m *Manager) ScheduleMessage(ctx context.Context, deviceID, phone, message 
 
 func (m *Manager) ListScheduledMessages(ctx context.Context, deviceID string) ([]ScheduledMessage, error) {
 	rows, err := m.db.QueryContext(ctx,
-		`SELECT id, device_id, phone, message, scheduled_at, created_at, sent_at, status
-		 FROM relix_scheduled_messages WHERE device_id = ? ORDER BY scheduled_at ASC`, deviceID)
+		m.rewrite(`SELECT id, device_id, phone, message, scheduled_at, created_at, sent_at, status
+		 FROM relix_scheduled_messages WHERE device_id = ? ORDER BY scheduled_at ASC`), deviceID)
 	if err != nil {
 		return nil, err
 	}
@@ -1029,7 +1101,7 @@ func (m *Manager) ListScheduledMessages(ctx context.Context, deviceID string) ([
 
 func (m *Manager) CancelScheduledMessage(ctx context.Context, id string) error {
 	res, err := m.db.ExecContext(ctx,
-		`UPDATE relix_scheduled_messages SET status='cancelled' WHERE id=? AND status='pending'`, id)
+		m.rewrite(`UPDATE relix_scheduled_messages SET status='cancelled' WHERE id=? AND status='pending'`), id)
 	if err != nil {
 		return err
 	}
@@ -1058,8 +1130,8 @@ func (m *Manager) startScheduler(ctx context.Context) {
 
 func (m *Manager) processScheduled(ctx context.Context) {
 	rows, err := m.db.QueryContext(ctx,
-		`SELECT id, device_id, phone, message FROM relix_scheduled_messages
-		 WHERE status='pending' AND scheduled_at <= ? LIMIT 50`,
+		m.rewrite(`SELECT id, device_id, phone, message FROM relix_scheduled_messages
+		 WHERE status='pending' AND scheduled_at <= ? LIMIT 50`),
 		time.Now().UTC())
 	if err != nil {
 		slog.Warn("scheduler query error", "err", err)
@@ -1084,7 +1156,7 @@ func (m *Manager) processScheduled(ctx context.Context) {
 		}
 		now := time.Now().UTC()
 		m.db.ExecContext(ctx,
-			`UPDATE relix_scheduled_messages SET status=?, sent_at=? WHERE id=?`,
+			m.rewrite(`UPDATE relix_scheduled_messages SET status=?, sent_at=? WHERE id=?`),
 			status, now, j.id)
 	}
 }

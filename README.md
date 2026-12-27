@@ -134,6 +134,23 @@ webhook_url: https://your-app.com/webhook/whatsapp
 rate_limit: 10  # requests per second, 0 = disabled
 ```
 
+### Database
+
+By default Relix uses an embedded **SQLite** database (`relix.db`). For production or multi-instance deployments you can switch to **PostgreSQL**:
+
+```yaml
+database:
+  driver: postgres
+  dsn: "host=localhost user=relix dbname=relix password=secret sslmode=disable"
+```
+
+For SQLite (the default) the `database` block is optional. The `db` key / `--db` flag is still supported for backward compatibility and acts as the SQLite file path when `database.dsn` is not set.
+
+| `database.driver` | Description |
+|-------------------|-------------|
+| `sqlite` _(default)_ | Embedded, zero-config, good for single-node |
+| `postgres` | PostgreSQL — suitable for high-volume or clustered deployments |
+
 ---
 
 ## Running the Server
