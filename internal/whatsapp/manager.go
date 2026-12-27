@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 	"sync"
@@ -82,6 +83,15 @@ func NewManager(ctx context.Context, dbPath, webhookURL, webhookSecret string, a
 		return nil, err
 	}
 	_, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS relix_device_webhooks (phone TEXT PRIMARY KEY, webhook_url TEXT NOT NULL)`)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	_, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS relix_device_proxy (
+		device_id  TEXT PRIMARY KEY,
+		proxy_url  TEXT NOT NULL,
+		updated_at DATETIME NOT NULL
+	)`)
 	if err != nil {
 		db.Close()
 		return nil, err
@@ -188,6 +198,12 @@ func (m *Manager) ConnectAll(ctx context.Context) error {
 			aiReply:       m.makeAIReplyFunc(),
 		}
 		d.wac.AddEventHandler(d.handleEvent)
+		// Apply per-device proxy if configured
+		if proxyURL, _ := m.GetDeviceProxy(ctx, phone); proxyURL != "" {
+			if err := d.wac.SetProxyAddress(proxyURL); err != nil {
+				slog.Warn("failed to set proxy for device", "phone", phone, "err", err)
+			}
+		}
 		if err := d.wac.Connect(); err != nil {
 			slog.Warn("failed to reconnect device", "phone", phone, "err", err)
 		} else {
@@ -1274,4 +1290,66 @@ func (m *Manager) ToggleNewsletterMute(ctx context.Context, deviceID, jid string
 		return err
 	}
 	return d.wac.NewsletterToggleMute(ctx, newsJID, muted)
+}
+
+// --- Per-device Proxy ---
+
+// validateProxyURL checks that the URL is parseable and uses a supported scheme (http, https, socks5).
+func validateProxyURL(raw string) error {
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("invalid proxy URL: %w", err)
+	}
+	switch u.Scheme {
+	case "http", "https", "socks5":
+	default:
+		return fmt.Errorf("unsupported proxy scheme %q; use http, https, or socks5", u.Scheme)
+	}
+	return nil
+}
+
+// SetDeviceProxy persists a proxy URL for a device. Changes take effect on next connect.
+// If the device is currently connected, SetProxyAddress is called immediately.
+func (m *Manager) SetDeviceProxy(ctx context.Context, deviceID, proxyURL string) error {
+	if err := validateProxyURL(proxyURL); err != nil {
+		return err
+	}
+	_, err := m.db.ExecContext(ctx,
+		`INSERT OR REPLACE INTO relix_device_proxy (device_id, proxy_url, updated_at) VALUES (?, ?, ?)`,
+		deviceID, proxyURL, time.Now().UTC(),
+	)
+	if err != nil {
+		return err
+	}
+	// Apply immediately to any connected device
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if ok {
+		d.wac.SetProxyAddress(proxyURL) //nolint:errcheck
+	}
+	return nil
+}
+
+// GetDeviceProxy returns the proxy URL for a device, or "" if none is set.
+func (m *Manager) GetDeviceProxy(ctx context.Context, deviceID string) (string, error) {
+	var proxyURL string
+	err := m.db.QueryRowContext(ctx,
+		`SELECT proxy_url FROM relix_device_proxy WHERE device_id = ?`, deviceID,
+	).Scan(&proxyURL)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return proxyURL, err
+}
+
+// RemoveDeviceProxy removes the proxy setting for a device.
+func (m *Manager) RemoveDeviceProxy(ctx context.Context, deviceID string) error {
+	_, err := m.db.ExecContext(ctx,
+		`DELETE FROM relix_device_proxy WHERE device_id = ?`, deviceID,
+	)
+	return err
 }

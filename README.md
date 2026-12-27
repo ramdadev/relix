@@ -33,6 +33,7 @@ Relix is a self-hosted WhatsApp gateway built on top of [whatsmeow](https://gith
 - **Scheduled messages** — schedule a message to be sent at a future time, stored in SQLite
 - **Webhook HMAC signing** — webhook payloads are signed with HMAC-SHA256 (`X-Relix-Signature`) for authenticity verification
 - **Newsletter management** — list, follow/unfollow, and mute WhatsApp newsletters (channels)
+- **Per-device proxy** — route each WhatsApp number through its own HTTP or SOCKS5 proxy
 - **AI auto-reply** — incoming messages can be automatically answered by an AI (Anthropic Claude or any OpenAI-compatible API including Ollama)
 - **MCP server** — expose Relix as a tool for AI agents via the Model Context Protocol (Claude Desktop, Cursor, etc.)
 - **API key auth** — protect all endpoints with an `X-API-Key` header
@@ -953,6 +954,49 @@ Content-Type: application/json
   "jid": "120363000000000001@newsletter",
   "muted": true
 }
+```
+
+---
+
+### Per-device Proxy
+
+Each WhatsApp device connection can be routed through its own HTTP or SOCKS5 proxy. This is useful when you want each number to appear from a different IP address.
+
+Supported URL formats: `http://host:port`, `http://user:pass@host:port`, `socks5://host:port`.
+
+Changes take effect on the next reconnect. If the device is already connected, the proxy is applied immediately.
+
+#### Get the proxy for a device
+
+```
+GET /api/devices/{id}/proxy
+```
+
+Response:
+```json
+{"device_id": "628123456789", "proxy_url": "http://user:pass@proxy.example.com:8080"}
+```
+
+If no proxy is set, `proxy_url` is `""`.
+
+#### Set or update the proxy for a device
+
+```
+PUT /api/devices/{id}/proxy
+Content-Type: application/json
+
+{"proxy_url": "http://user:pass@proxy.example.com:8080"}
+```
+
+#### Remove the proxy for a device
+
+Send an empty `proxy_url` to clear it:
+
+```
+PUT /api/devices/{id}/proxy
+Content-Type: application/json
+
+{"proxy_url": ""}
 ```
 
 ---

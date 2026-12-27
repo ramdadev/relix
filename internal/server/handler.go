@@ -796,6 +796,42 @@ func (h *handler) muteNewsletter(w http.ResponseWriter, r *http.Request) {
 	jsonOK(w, map[string]any{"muted": body.Muted})
 }
 
+// --- Per-device Proxy ---
+
+func (h *handler) getDeviceProxy(w http.ResponseWriter, r *http.Request) {
+	deviceID := r.PathValue("id")
+	proxyURL, err := h.mgr.GetDeviceProxy(r.Context(), deviceID)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"device_id": deviceID, "proxy_url": proxyURL})
+}
+
+func (h *handler) setDeviceProxy(w http.ResponseWriter, r *http.Request) {
+	deviceID := r.PathValue("id")
+	var body struct {
+		ProxyURL string `json:"proxy_url"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		jsonError(w, "invalid JSON body", http.StatusBadRequest)
+		return
+	}
+	if body.ProxyURL == "" {
+		if err := h.mgr.RemoveDeviceProxy(r.Context(), deviceID); err != nil {
+			jsonError(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		jsonOK(w, map[string]string{"device_id": deviceID, "proxy_url": ""})
+		return
+	}
+	if err := h.mgr.SetDeviceProxy(r.Context(), deviceID, body.ProxyURL); err != nil {
+		jsonError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	jsonOK(w, map[string]string{"device_id": deviceID, "proxy_url": body.ProxyURL})
+}
+
 func jsonOK(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(v)

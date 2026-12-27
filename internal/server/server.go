@@ -82,6 +82,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/devices/{id}/newsletter/{jid}", rl(h.auth(h.getNewsletter)))
 	s.mux.HandleFunc("POST /api/devices/{id}/newsletter/follow", rl(h.auth(h.followNewsletter)))
 	s.mux.HandleFunc("POST /api/devices/{id}/newsletter/mute", rl(h.auth(h.muteNewsletter)))
+	// per-device proxy
+	s.mux.HandleFunc("GET /api/devices/{id}/proxy", rl(h.auth(h.getDeviceProxy)))
+	s.mux.HandleFunc("PUT /api/devices/{id}/proxy", rl(h.auth(h.setDeviceProxy)))
 }
 
 func (s *Server) Start(ctx context.Context) error {
