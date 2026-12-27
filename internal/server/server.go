@@ -123,13 +123,22 @@ func (s *Server) Start(ctx context.Context) error {
 		return err
 	}
 
-	// Wrap the entire mux with IP allowlist check if configured.
-	var root http.Handler = s.mux
+	// Wrap the entire mux with CORS + optional IP allowlist.
+	var root http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-API-Key")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		s.mux.ServeHTTP(w, r)
+	})
 	if len(s.h.allowlist) > 0 {
-		mux := s.mux
 		h := s.h
+		inner := root
 		root = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			h.ipAllowlist(mux.ServeHTTP)(w, r)
+			h.ipAllowlist(inner.ServeHTTP)(w, r)
 		})
 	}
 
