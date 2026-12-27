@@ -2,7 +2,9 @@ package whatsapp
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"log/slog"
@@ -105,6 +107,16 @@ func NewManager(ctx context.Context, dbPath, webhookURL, webhookSecret string, a
 		created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 		sent_at      DATETIME,
 		status       TEXT NOT NULL DEFAULT 'pending'
+	)`)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	_, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS relix_device_keys (
+		key        TEXT PRIMARY KEY,
+		device_id  TEXT NOT NULL,
+		label      TEXT NOT NULL DEFAULT '',
+		created_at DATETIME NOT NULL
 	)`)
 	if err != nil {
 		db.Close()
@@ -1324,7 +1336,6 @@ func (m *Manager) SetDeviceProxy(ctx context.Context, deviceID, proxyURL string)
 	if err != nil {
 		return err
 	}
-	// Apply immediately to any connected device
 	m.mu.RLock()
 	d, ok := m.find(deviceID)
 	m.mu.RUnlock()
@@ -1352,4 +1363,76 @@ func (m *Manager) RemoveDeviceProxy(ctx context.Context, deviceID string) error 
 		`DELETE FROM relix_device_proxy WHERE device_id = ?`, deviceID,
 	)
 	return err
+}
+
+// --- Per-device API keys ---
+
+// DeviceKey represents an API key scoped to a specific device.
+type DeviceKey struct {
+	Key       string    `json:"key"`
+	DeviceID  string    `json:"device_id"`
+	Label     string    `json:"label"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// CreateDeviceKey generates and stores a new API key for the given device.
+func (m *Manager) CreateDeviceKey(ctx context.Context, deviceID, label string) (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	key := hex.EncodeToString(b)
+	now := time.Now().UTC()
+	_, err := m.db.ExecContext(ctx,
+		`INSERT INTO relix_device_keys (key, device_id, label, created_at) VALUES (?, ?, ?, ?)`,
+		key, deviceID, label, now,
+	)
+	if err != nil {
+		return "", err
+	}
+	return key, nil
+}
+
+// ListDeviceKeys returns all keys for a device.
+func (m *Manager) ListDeviceKeys(ctx context.Context, deviceID string) ([]DeviceKey, error) {
+	rows, err := m.db.QueryContext(ctx,
+		`SELECT key, device_id, label, created_at FROM relix_device_keys WHERE device_id = ? ORDER BY created_at ASC`,
+		deviceID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DeviceKey
+	for rows.Next() {
+		var dk DeviceKey
+		if err := rows.Scan(&dk.Key, &dk.DeviceID, &dk.Label, &dk.CreatedAt); err != nil {
+			continue
+		}
+		out = append(out, dk)
+	}
+	return out, nil
+}
+
+// RevokeDeviceKey deletes a key.
+func (m *Manager) RevokeDeviceKey(ctx context.Context, key string) error {
+	res, err := m.db.ExecContext(ctx, `DELETE FROM relix_device_keys WHERE key = ?`, key)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return fmt.Errorf("key not found: %s", key)
+	}
+	return nil
+}
+
+// LookupDeviceKey returns the deviceID for a given key, or "" if not found.
+func (m *Manager) LookupDeviceKey(ctx context.Context, key string) (string, error) {
+	var deviceID string
+	err := m.db.QueryRowContext(ctx, `SELECT device_id FROM relix_device_keys WHERE key = ?`, key).Scan(&deviceID)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return deviceID, err
 }

@@ -36,7 +36,7 @@ Relix is a self-hosted WhatsApp gateway built on top of [whatsmeow](https://gith
 - **Per-device proxy** — route each WhatsApp number through its own HTTP or SOCKS5 proxy
 - **AI auto-reply** — incoming messages can be automatically answered by an AI (Anthropic Claude or any OpenAI-compatible API including Ollama)
 - **MCP server** — expose Relix as a tool for AI agents via the Model Context Protocol (Claude Desktop, Cursor, etc.)
-- **API key auth** — protect all endpoints with an `X-API-Key` header
+- **API key auth** — protect all endpoints with an `X-API-Key` header; supports per-device keys scoped to a single WhatsApp number
 - **Rate limiting** — cap requests per second to prevent abuse
 - **Auto-reconnect** — previously linked devices reconnect automatically on server restart
 - **Single binary** — compile once, deploy anywhere without a Go installation
@@ -161,6 +161,43 @@ X-API-Key: <your-api-key>
 ```
 
 The `/health` and `/metrics` endpoints do not require authentication.
+
+### Per-device API Keys
+
+In addition to the single global key, you can create API keys scoped to a specific device. A device-scoped key can only access endpoints for that one WhatsApp number.
+
+| Key type | Access |
+|----------|--------|
+| Global (`--api-key`) | Full access — all devices and management endpoints |
+| Device key | Restricted — only endpoints for the specific `{device_id}` the key was created for |
+
+**Create a key for a device** (requires the global key):
+
+```bash
+curl -X POST http://localhost:8080/api/devices/{device_id}/keys \
+  -H "X-API-Key: <global-key>" \
+  -H "Content-Type: application/json" \
+  -d '{"label": "my-service"}'
+# Response: {"key": "abc123...", "device_id": "...", "label": "my-service"}
+```
+
+**List keys for a device** (requires the global key):
+
+```bash
+curl http://localhost:8080/api/devices/{device_id}/keys \
+  -H "X-API-Key: <global-key>"
+# Response: {"keys": [...]}
+```
+
+**Revoke a key** (requires the global key):
+
+```bash
+curl -X DELETE http://localhost:8080/api/keys/{key} \
+  -H "X-API-Key: <global-key>"
+# Response: {"revoked": true}
+```
+
+Once issued, a device key can call any `POST /api/devices/{device_id}/...` or `GET /api/devices/{device_id}/...` endpoint. Attempts to use a device key on a different device's endpoints, or on global endpoints (`GET /api/devices`, `POST /api/devices`), will be rejected with `403 Forbidden`.
 
 ---
 
