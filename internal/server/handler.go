@@ -614,6 +614,82 @@ func (h *handler) subscribePresence(w http.ResponseWriter, r *http.Request) {
 	jsonOK(w, map[string]string{"status": "ok"})
 }
 
+// --- Blast ---
+
+func (h *handler) sendBlast(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Phones  []string `json:"phones"`
+		Message string   `json:"message"`
+		DelayMs int      `json:"delay_ms"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Message == "" || len(body.Phones) == 0 {
+		jsonError(w, "phones and message required", http.StatusBadRequest)
+		return
+	}
+	results, err := h.mgr.SendBlast(r.Context(), r.PathValue("id"), body.Phones, body.Message, body.DelayMs)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]any{"results": results})
+}
+
+// --- Star / Unstar ---
+
+func (h *handler) starMessage(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Phone     string `json:"phone"`
+		MessageID string `json:"message_id"`
+		Starred   bool   `json:"starred"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Phone == "" || body.MessageID == "" {
+		jsonError(w, "phone and message_id required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.StarMessage(r.Context(), r.PathValue("id"), body.Phone, body.MessageID, body.Starred); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]any{"starred": body.Starred})
+}
+
+// --- Status / Story ---
+
+func (h *handler) sendStatusText(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Text            string `json:"text"`
+		BackgroundColor uint32 `json:"background_color"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Text == "" {
+		jsonError(w, "text required", http.StatusBadRequest)
+		return
+	}
+	if body.BackgroundColor == 0 {
+		body.BackgroundColor = 0xFF1FA9FF
+	}
+	if err := h.mgr.SendTextStatus(r.Context(), r.PathValue("id"), body.Text, body.BackgroundColor); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]any{"sent": true})
+}
+
+func (h *handler) sendStatusImage(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		URL     string `json:"url"`
+		Caption string `json:"caption"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.URL == "" {
+		jsonError(w, "url required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.SendImageStatus(r.Context(), r.PathValue("id"), body.URL, body.Caption); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]any{"sent": true})
+}
+
 func jsonOK(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(v)
