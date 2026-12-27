@@ -1273,8 +1273,31 @@ const swaggerHTML = `<!DOCTYPE html>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" type="text/css" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
+  <style>
+    body { margin: 0; }
+    #relix-header {
+      background: #1b1b2f;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 999;
+      box-shadow: 0 2px 8px rgba(0,0,0,.4);
+    }
+    #relix-header .title { color: #fff; font-size: 1.1rem; font-weight: 700; font-family: sans-serif; letter-spacing: .5px; }
+    #relix-header .badge { background: #25d366; color: #fff; font-size: .7rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; font-family: sans-serif; }
+    #relix-header .reset { margin-left: auto; color: #aaa; font-size: .8rem; font-family: sans-serif; cursor: pointer; text-decoration: underline; }
+    #relix-header .reset:hover { color: #fff; }
+  </style>
 </head>
 <body>
+<div id="relix-header">
+  <span class="title">Relix</span>
+  <span class="badge">WhatsApp Gateway</span>
+  <span class="reset" onclick="localStorage.removeItem('relix_api_key');location.reload()">Reset API Key</span>
+</div>
 <div id="swagger-ui"></div>
 <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
 <script>
@@ -1286,7 +1309,7 @@ SwaggerUIBundle({
   requestInterceptor: function(req) {
     var key = window.localStorage.getItem('relix_api_key');
     if (key === null) {
-      key = window.prompt('Enter X-API-Key (leave empty if authentication is not configured):') || '';
+      key = window.prompt('Enter X-API-Key (leave empty if not configured):') || '';
       window.localStorage.setItem('relix_api_key', key);
     }
     if (key) req.headers['X-API-Key'] = key;
