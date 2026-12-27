@@ -27,6 +27,12 @@ Relix is a self-hosted WhatsApp gateway built on top of [whatsmeow](https://gith
 - **Group management** — create groups, update participants, join via link, leave, get group info
 - **User operations** — get contact info (profile picture), block/unblock users, subscribe to presence updates
 - **Pairing code login** — link a device without scanning a QR code
+- **Blast messages** — send the same text to a list of recipients in one API call with optional per-message delay
+- **Star / unstar messages** — programmatically star or unstar any received message
+- **Status / Story** — post text or image WhatsApp Status visible to your contacts
+- **Scheduled messages** — schedule a message to be sent at a future time, stored in SQLite
+- **Webhook HMAC signing** — webhook payloads are signed with HMAC-SHA256 (`X-Relix-Signature`) for authenticity verification
+- **Newsletter management** — list, follow/unfollow, and mute WhatsApp newsletters (channels)
 - **AI auto-reply** — incoming messages can be automatically answered by an AI (Anthropic Claude or any OpenAI-compatible API including Ollama)
 - **MCP server** — expose Relix as a tool for AI agents via the Model Context Protocol (Claude Desktop, Cursor, etc.)
 - **API key auth** — protect all endpoints with an `X-API-Key` header
@@ -804,6 +810,153 @@ Response:
 
 ---
 
+### Blast Messages
+
+Send the same message to multiple recipients at once:
+
+```
+POST /api/devices/{id}/send/blast
+Content-Type: application/json
+
+{
+  "phones": ["6281234567890", "6289876543210"],
+  "message": "Hello everyone!",
+  "delay_ms": 500
+}
+```
+
+Response:
+```json
+{
+  "results": [
+    {"phone": "6281234567890", "success": true},
+    {"phone": "6289876543210", "success": true}
+  ]
+}
+```
+
+`delay_ms` adds a pause between sends (0 = no delay). Useful to avoid rate limits.
+
+---
+
+### Star / Unstar Message
+
+```
+POST /api/devices/{id}/message/star
+Content-Type: application/json
+
+{
+  "phone": "6281234567890",
+  "message_id": "ABCDEF1234567890",
+  "starred": true
+}
+```
+
+Response: `{"starred": true}`
+
+---
+
+### Send WhatsApp Status (Story)
+
+#### Text status
+
+```
+POST /api/devices/{id}/send/status/text
+Content-Type: application/json
+
+{
+  "text": "Hello world!",
+  "background_color": 4278215167
+}
+```
+
+`background_color` is an ARGB integer (default: `4278215167` = blue). Optional.
+
+#### Image status
+
+```
+POST /api/devices/{id}/send/status/image
+Content-Type: application/json
+
+{
+  "url": "https://example.com/image.jpg",
+  "caption": "Morning view"
+}
+```
+
+---
+
+### Scheduled Messages
+
+Schedule a message to be sent at a future time:
+
+```
+POST /api/devices/{id}/scheduled
+Content-Type: application/json
+
+{
+  "phone": "6281234567890",
+  "message": "Don't forget our meeting!",
+  "scheduled_at": "2026-01-15T09:00:00Z"
+}
+```
+
+Response: `201 Created` with the scheduled message object including `id`, `status`, `scheduled_at`.
+
+#### List scheduled messages
+
+```
+GET /api/devices/{id}/scheduled
+```
+
+#### Cancel a scheduled message
+
+```
+DELETE /api/scheduled/{id}
+```
+
+---
+
+### Newsletter Management
+
+#### List subscribed newsletters
+
+```
+GET /api/devices/{id}/newsletter
+```
+
+#### Get newsletter info
+
+```
+GET /api/devices/{id}/newsletter/{jid}
+```
+
+#### Follow / unfollow a newsletter
+
+```
+POST /api/devices/{id}/newsletter/follow
+Content-Type: application/json
+
+{
+  "jid": "120363000000000001@newsletter",
+  "follow": true
+}
+```
+
+#### Mute / unmute a newsletter
+
+```
+POST /api/devices/{id}/newsletter/mute
+Content-Type: application/json
+
+{
+  "jid": "120363000000000001@newsletter",
+  "muted": true
+}
+```
+
+---
+
 ## AI Auto-Reply
 
 Relix can automatically reply to incoming messages using any AI backend.
@@ -911,6 +1064,34 @@ curl -s -X POST http://localhost:8080/mcp \
 ## Incoming Webhook
 
 If `webhook_url` is configured, every incoming text or media message (not sent by yourself) will be delivered as an HTTP POST to that URL.
+
+### HMAC Signature Verification
+
+If `webhook_secret` is configured in `relix.yaml`, every webhook request includes an `X-Relix-Signature` header:
+
+```
+X-Relix-Signature: sha256=<hex-encoded HMAC-SHA256 of the request body>
+```
+
+Verify the signature in your receiver to confirm the payload came from Relix:
+
+```python
+import hmac, hashlib
+
+def verify(body: bytes, header: str, secret: str) -> bool:
+    expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, header)
+```
+
+```go
+// Go example
+mac := hmac.New(sha256.New, []byte(secret))
+mac.Write(body)
+expected := "sha256=" + hex.EncodeToString(mac.Sum(nil))
+ok := hmac.Equal([]byte(expected), []byte(header))
+```
+
+---
 
 ### Automatic Retry
 
