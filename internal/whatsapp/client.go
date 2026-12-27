@@ -16,6 +16,7 @@ type device struct {
 	id         string
 	wac        *whatsmeow.Client
 	webhookURL string
+	broadcast  func([]byte)
 	qrMu       sync.RWMutex
 	latestQR   string
 }
@@ -38,7 +39,7 @@ type webhookPayload struct {
 func (d *device) handleEvent(evt interface{}) {
 	switch v := evt.(type) {
 	case *events.Message:
-		if v.Info.IsFromMe || d.webhookURL == "" {
+		if v.Info.IsFromMe {
 			return
 		}
 
@@ -92,34 +93,44 @@ func (d *device) handleEvent(evt interface{}) {
 			return
 		}
 
-		go d.postWebhook(payload)
+		data, _ := json.Marshal(payload)
+		if d.broadcast != nil {
+			d.broadcast(data)
+		}
+		metricMessagesReceived.WithLabelValues(d.id).Inc()
+		if d.webhookURL != "" {
+			go d.postWebhook(payload, data)
+		}
 
 	case *events.Presence:
-		if d.webhookURL == "" {
-			return
-		}
 		avail := !v.Unavailable
-		go d.postWebhook(webhookPayload{
+		presencePayload := webhookPayload{
 			Event:     "presence",
 			DeviceID:  d.id,
 			From:      v.From.User,
 			Available: &avail,
 			Time:      time.Now(),
-		})
+		}
+		data, _ := json.Marshal(presencePayload)
+		if d.broadcast != nil {
+			d.broadcast(data)
+		}
+		if d.webhookURL != "" {
+			go d.postWebhook(presencePayload, data)
+		}
 	}
 }
 
 var webhookRetryDelays = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}
 
-func (d *device) postWebhook(payload webhookPayload) {
-	body, _ := json.Marshal(payload)
-
+func (d *device) postWebhook(payload webhookPayload, body []byte) {
 	for attempt := 0; ; attempt++ {
 		resp, err := http.Post(d.webhookURL, "application/json", bytes.NewReader(body))
 		if err == nil {
 			code := resp.StatusCode
 			resp.Body.Close()
 			if code < 500 {
+				metricWebhookDeliveries.WithLabelValues(d.id, "success").Inc()
 				return
 			}
 			slog.Warn("webhook server error", "attempt", attempt+1, "status", code)
@@ -129,6 +140,7 @@ func (d *device) postWebhook(payload webhookPayload) {
 
 		if attempt >= len(webhookRetryDelays) {
 			slog.Error("webhook gave up after retries", "url", d.webhookURL)
+			metricWebhookDeliveries.WithLabelValues(d.id, "failed").Inc()
 			return
 		}
 		time.Sleep(webhookRetryDelays[attempt])

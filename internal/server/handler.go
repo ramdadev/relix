@@ -3,12 +3,36 @@ package server
 import (
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 
+	"github.com/gorilla/websocket"
 	"github.com/matramdans/relix/internal/whatsapp"
 	qrcode "github.com/skip2/go-qrcode"
 )
+
+var wsUpgrader = websocket.Upgrader{
+	CheckOrigin: func(r *http.Request) bool { return true },
+}
+
+func (h *handler) wsEvents(w http.ResponseWriter, r *http.Request) {
+	conn, err := wsUpgrader.Upgrade(w, r, nil)
+	if err != nil {
+		slog.Warn("ws upgrade failed", "err", err)
+		return
+	}
+	h.mgr.Hub.Register(conn)
+	defer func() {
+		h.mgr.Hub.Unregister(conn)
+		conn.Close()
+	}()
+	for {
+		if _, _, err := conn.ReadMessage(); err != nil {
+			break
+		}
+	}
+}
 
 type handler struct {
 	mgr    *whatsapp.Manager
