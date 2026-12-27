@@ -50,6 +50,32 @@ func (h *handler) auth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// authDevice allows the global key (full access) or a device-specific key
+// (access only when the key's device_id matches the route's {id} path value).
+func (h *handler) authDevice(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if h.apiKey == "" {
+			next(w, r)
+			return
+		}
+		provided := r.Header.Get("X-API-Key")
+		if provided == h.apiKey {
+			next(w, r)
+			return
+		}
+		deviceID, err := h.mgr.LookupDeviceKey(r.Context(), provided)
+		if err != nil || deviceID == "" {
+			jsonError(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if r.PathValue("id") != deviceID {
+			jsonError(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		next(w, r)
+	}
+}
+
 func (h *handler) health(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Write([]byte(`{"status":"ok"}`))
@@ -794,6 +820,47 @@ func (h *handler) muteNewsletter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonOK(w, map[string]any{"muted": body.Muted})
+}
+
+// --- Per-device API key handlers ---
+
+func (h *handler) createDeviceKey(w http.ResponseWriter, r *http.Request) {
+	deviceID := r.PathValue("id")
+	var body struct {
+		Label string `json:"label"`
+	}
+	json.NewDecoder(r.Body).Decode(&body) // body optional
+	key, err := h.mgr.CreateDeviceKey(r.Context(), deviceID, body.Label)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusCreated)
+	jsonOK(w, map[string]string{
+		"key":       key,
+		"device_id": deviceID,
+		"label":     body.Label,
+	})
+}
+
+func (h *handler) listDeviceKeys(w http.ResponseWriter, r *http.Request) {
+	keys, err := h.mgr.ListDeviceKeys(r.Context(), r.PathValue("id"))
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if keys == nil {
+		keys = []whatsapp.DeviceKey{}
+	}
+	jsonOK(w, map[string]any{"keys": keys})
+}
+
+func (h *handler) revokeDeviceKey(w http.ResponseWriter, r *http.Request) {
+	if err := h.mgr.RevokeDeviceKey(r.Context(), r.PathValue("key")); err != nil {
+		jsonError(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	jsonOK(w, map[string]bool{"revoked": true})
 }
 
 func jsonOK(w http.ResponseWriter, v any) {
