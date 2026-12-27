@@ -1,0 +1,992 @@
+package server
+
+func buildOpenAPISpec() map[string]any {
+	idParam := map[string]any{
+		"name":        "id",
+		"in":          "path",
+		"required":    true,
+		"description": "Device ID (phone number after pairing, UUID before)",
+		"schema":      map[string]any{"type": "string"},
+		"example":     "628123456789",
+	}
+
+	return map[string]any{
+		"openapi": "3.1.0",
+		"info": map[string]any{
+			"title":       "Relix API",
+			"description": "Self-hosted WhatsApp gateway built on [whatsmeow](https://github.com/tulir/whatsmeow). Authenticate all `/api/*` endpoints with the `X-API-Key` header.",
+			"version":     "1.0.0",
+		},
+		"components": map[string]any{
+			"securitySchemes": map[string]any{
+				"ApiKeyAuth": map[string]any{
+					"type": "apiKey",
+					"in":   "header",
+					"name": "X-API-Key",
+				},
+			},
+		},
+		"security": []any{
+			map[string]any{"ApiKeyAuth": []any{}},
+		},
+		"tags": []any{
+			map[string]any{"name": "System", "description": "Health, metrics, WebSocket, MCP"},
+			map[string]any{"name": "Devices", "description": "Device lifecycle management"},
+			map[string]any{"name": "Send", "description": "Outbound messaging"},
+			map[string]any{"name": "Messages", "description": "Message actions (read, revoke, react, edit, pin, star, download)"},
+			map[string]any{"name": "Users", "description": "Contact & profile operations"},
+			map[string]any{"name": "Groups", "description": "Group management & admin"},
+			map[string]any{"name": "Scheduled", "description": "Scheduled messages"},
+			map[string]any{"name": "Queue", "description": "Persistent send queue with retry"},
+			map[string]any{"name": "Newsletter", "description": "WhatsApp newsletter (channel) management"},
+			map[string]any{"name": "Proxy", "description": "Per-device proxy settings"},
+			map[string]any{"name": "Keys", "description": "Per-device API key management"},
+		},
+		"paths": map[string]any{
+			// ── System ──────────────────────────────────────────────────────
+			"/health": map[string]any{
+				"get": map[string]any{
+					"tags":    []any{"System"},
+					"summary": "Health check",
+					"security": []any{},
+					"responses": map[string]any{
+						"200": resp(`{"status":"ok"}`),
+					},
+				},
+			},
+			"/metrics": map[string]any{
+				"get": map[string]any{
+					"tags":    []any{"System"},
+					"summary": "Prometheus metrics",
+					"security": []any{},
+					"responses": map[string]any{
+						"200": map[string]any{
+							"description": "Prometheus text format",
+							"content": map[string]any{
+								"text/plain": map[string]any{"schema": map[string]any{"type": "string"}},
+							},
+						},
+					},
+				},
+			},
+			"/ws": map[string]any{
+				"get": map[string]any{
+					"tags":    []any{"System"},
+					"summary": "WebSocket — real-time events for all devices",
+					"responses": map[string]any{
+						"101": map[string]any{"description": "Switching Protocols"},
+					},
+				},
+			},
+			"/mcp": map[string]any{
+				"post": map[string]any{
+					"tags":    []any{"System"},
+					"summary": "MCP server — JSON-RPC 2.0 endpoint for AI agents",
+					"requestBody": jsonBody(map[string]any{
+						"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": map[string]any{},
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"jsonrpc": "2.0", "id": 1, "result": map[string]any{"tools": []any{}}}),
+					},
+				},
+			},
+			"/openapi.json": map[string]any{
+				"get": map[string]any{
+					"tags":    []any{"System"},
+					"summary": "OpenAPI 3.1 spec",
+					"responses": map[string]any{
+						"200": map[string]any{"description": "OpenAPI spec JSON"},
+					},
+				},
+			},
+			"/docs": map[string]any{
+				"get": map[string]any{
+					"tags":    []any{"System"},
+					"summary": "Swagger UI — interactive API docs",
+					"responses": map[string]any{
+						"200": map[string]any{
+							"description": "HTML page",
+							"content":     map[string]any{"text/html": map[string]any{}},
+						},
+					},
+				},
+			},
+
+			// ── Devices ─────────────────────────────────────────────────────
+			"/api/devices": map[string]any{
+				"get": map[string]any{
+					"tags":    []any{"Devices"},
+					"summary": "List all devices",
+					"responses": map[string]any{
+						"200": resp([]any{map[string]any{
+							"id": "628123456789", "phone": "628123456789",
+							"connected": true, "logged_in": true, "qr_pending": false,
+							"webhook_url": "https://app.com/webhook/number-a",
+						}}),
+					},
+				},
+				"post": map[string]any{
+					"tags":    []any{"Devices"},
+					"summary": "Add a new device (QR scan flow)",
+					"requestBody": jsonBody(map[string]any{
+						"webhook_url": "https://app.com/webhook/number-a",
+					}),
+					"responses": map[string]any{
+						"201": resp(map[string]any{"device_id": "550e8400-e29b-41d4-a716-446655440000"}),
+					},
+				},
+			},
+			"/api/devices/pair": map[string]any{
+				"post": map[string]any{
+					"tags":    []any{"Devices"},
+					"summary": "Add a new device (pairing code, no QR needed)",
+					"requestBody": jsonBody(map[string]any{
+						"phone": "628123456789", "webhook_url": "https://app.com/webhook/number-a",
+					}),
+					"responses": map[string]any{
+						"201": resp(map[string]any{"device_id": "uuid-xxx", "pairing_code": "ABCD-1234"}),
+					},
+				},
+			},
+			"/api/devices/{id}": map[string]any{
+				"delete": map[string]any{
+					"tags":       []any{"Devices"},
+					"summary":    "Remove a device (logout + delete session)",
+					"parameters": []any{idParam},
+					"responses": map[string]any{
+						"204": map[string]any{"description": "No Content"},
+					},
+				},
+			},
+			"/api/devices/{id}/qr": map[string]any{
+				"get": map[string]any{
+					"tags":       []any{"Devices"},
+					"summary":    "Get QR code PNG for linking",
+					"parameters": []any{idParam},
+					"responses": map[string]any{
+						"200": map[string]any{
+							"description": "PNG image",
+							"content":     map[string]any{"image/png": map[string]any{}},
+						},
+						"409": map[string]any{"description": "Already logged in"},
+						"503": map[string]any{"description": "QR not ready yet — retry"},
+					},
+				},
+			},
+			"/api/devices/{id}/status": map[string]any{
+				"get": map[string]any{
+					"tags":       []any{"Devices"},
+					"summary":    "Get device connection status",
+					"parameters": []any{idParam},
+					"responses": map[string]any{
+						"200": resp(map[string]any{
+							"id": "628123456789", "phone": "628123456789",
+							"connected": true, "logged_in": true, "qr_pending": false,
+						}),
+					},
+				},
+			},
+			"/api/devices/{id}/reconnect": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Devices"},
+					"summary":    "Trigger manual reconnect",
+					"parameters": []any{idParam},
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "reconnecting"}),
+					},
+				},
+			},
+
+			// ── Send ────────────────────────────────────────────────────────
+			"/api/devices/{id}/send": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Send"},
+					"summary":    "Send a text message (optionally as a reply)",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"phone": "628987654321", "message": "Hello from Relix!",
+						"quoted_id": "", "quoted_sender": "",
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "sent"}),
+					},
+				},
+			},
+			"/api/devices/{id}/send/media": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Send"},
+					"summary":    "Send media (image/audio/video/document) via URL or file upload",
+					"parameters": []any{idParam},
+					"requestBody": map[string]any{
+						"content": map[string]any{
+							"application/json": map[string]any{
+								"schema": map[string]any{"type": "object"},
+								"example": map[string]any{
+									"phone": "628987654321", "url": "https://example.com/photo.jpg", "caption": "Look at this",
+								},
+							},
+							"multipart/form-data": map[string]any{
+								"schema": map[string]any{
+									"type": "object",
+									"properties": map[string]any{
+										"phone":   map[string]any{"type": "string"},
+										"caption": map[string]any{"type": "string"},
+										"file":    map[string]any{"type": "string", "format": "binary"},
+									},
+								},
+							},
+						},
+					},
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "sent"}),
+					},
+				},
+			},
+			"/api/devices/{id}/send/sticker": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Send"},
+					"summary":    "Send a sticker (via URL or file upload)",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"phone": "628987654321", "url": "https://example.com/sticker.webp",
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "sent"}),
+					},
+				},
+			},
+			"/api/devices/{id}/send/location": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Send"},
+					"summary":    "Send a GPS location",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"phone": "628987654321", "latitude": -6.2088, "longitude": 106.8456, "name": "Jakarta, Indonesia",
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "sent"}),
+					},
+				},
+			},
+			"/api/devices/{id}/send/contact": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Send"},
+					"summary":    "Send a contact card (vCard)",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"phone": "628987654321", "contact_name": "John Doe", "contact_phone": "628111222333",
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "sent"}),
+					},
+				},
+			},
+			"/api/devices/{id}/send/poll": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Send"},
+					"summary":    "Send a poll (up to 12 options)",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"phone": "628987654321", "question": "Which day works best?",
+						"options": []any{"Monday", "Tuesday", "Wednesday"}, "selectable_count": 1,
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "sent"}),
+					},
+				},
+			},
+			"/api/devices/{id}/send/presence": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Send"},
+					"summary":    "Set typing indicator (composing / paused)",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"phone": "628987654321", "action": "composing",
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "ok"}),
+					},
+				},
+			},
+			"/api/devices/{id}/send/mention": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Send"},
+					"summary":    "Send a group message with @mentions",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"group_jid": "120363000000000001@g.us",
+						"message":   "Hey @6281234567890, please check this.",
+						"mentions":  []any{"6281234567890", "6289876543210"},
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"sent": true}),
+					},
+				},
+			},
+			"/api/devices/{id}/send/forward": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Send"},
+					"summary":    "Forward a cached received message to another recipient",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"message_id": "ABCDEF1234567890", "to": "6289876543210",
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"forwarded": true}),
+					},
+				},
+			},
+			"/api/devices/{id}/send/buttons": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Send"},
+					"summary":    "Send interactive buttons message (experimental)",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"phone": "6281234567890", "body": "Choose an option:", "footer": "Relix Bot",
+						"buttons": []any{
+							map[string]any{"id": "btn1", "text": "Option 1"},
+							map[string]any{"id": "btn2", "text": "Option 2"},
+						},
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"sent": true, "note": "buttons are experimental and may not display on all WhatsApp versions"}),
+					},
+				},
+			},
+			"/api/devices/{id}/send/blast": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Send"},
+					"summary":    "Send the same message to multiple recipients",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"phones":   []any{"6281234567890", "6289876543210"},
+						"message":  "Hello everyone!",
+						"delay_ms": 500,
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"results": []any{
+							map[string]any{"phone": "6281234567890", "success": true},
+							map[string]any{"phone": "6289876543210", "success": true},
+						}}),
+					},
+				},
+			},
+			"/api/devices/{id}/send/status/text": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Send"},
+					"summary":    "Post a text WhatsApp Status (Story)",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"text": "Hello world!", "background_color": 4278215167,
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "sent"}),
+					},
+				},
+			},
+			"/api/devices/{id}/send/status/image": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Send"},
+					"summary":    "Post an image WhatsApp Status (Story)",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"url": "https://example.com/image.jpg", "caption": "Morning view",
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "sent"}),
+					},
+				},
+			},
+
+			// ── Messages ────────────────────────────────────────────────────
+			"/api/devices/{id}/message/read": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Messages"},
+					"summary":    "Mark a message as read",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"phone": "628987654321", "message_id": "ABCD1234EFGH5678", "sender": "628987654321",
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "ok"}),
+					},
+				},
+			},
+			"/api/devices/{id}/message/revoke": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Messages"},
+					"summary":    "Delete a message for everyone (revoke)",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"phone": "628987654321", "message_id": "ABCD1234EFGH5678",
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "revoked"}),
+					},
+				},
+			},
+			"/api/devices/{id}/message/react": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Messages"},
+					"summary":    "React to a message with an emoji (empty string to remove)",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"phone": "628987654321", "message_id": "ABCD1234EFGH5678",
+						"sender": "628987654321", "emoji": "👍",
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "sent"}),
+					},
+				},
+			},
+			"/api/devices/{id}/message/edit": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Messages"},
+					"summary":    "Edit the text of a previously sent message",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"phone": "628987654321", "message_id": "ABCD1234EFGH5678", "new_text": "Updated message text",
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "sent"}),
+					},
+				},
+			},
+			"/api/devices/{id}/message/pin": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Messages"},
+					"summary":    "Pin or unpin a message in a chat",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"phone": "6281234567890", "message_id": "ABCDEF1234567890", "pinned": true, "duration": 86400,
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"pinned": true}),
+					},
+				},
+			},
+			"/api/devices/{id}/message/star": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Messages"},
+					"summary":    "Star or unstar a message",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"phone": "6281234567890", "message_id": "ABCDEF1234567890", "starred": true,
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"starred": true}),
+					},
+				},
+			},
+			"/api/devices/{id}/message/{msg_id}/download": map[string]any{
+				"get": map[string]any{
+					"tags":    []any{"Messages"},
+					"summary": "Download media from a received message (cached in memory)",
+					"parameters": []any{idParam, map[string]any{
+						"name": "msg_id", "in": "path", "required": true,
+						"description": "Message ID from webhook payload",
+						"schema":      map[string]any{"type": "string"},
+					}},
+					"responses": map[string]any{
+						"200": map[string]any{
+							"description": "Raw media file bytes",
+							"content": map[string]any{
+								"application/octet-stream": map[string]any{},
+							},
+						},
+						"404": map[string]any{"description": "Message not in cache"},
+					},
+				},
+			},
+
+			// ── Users ───────────────────────────────────────────────────────
+			"/api/devices/{id}/user/avatar": map[string]any{
+				"get": map[string]any{
+					"tags":    []any{"Users"},
+					"summary": "Get profile picture URL (own account if phone omitted)",
+					"parameters": []any{idParam, map[string]any{
+						"name": "phone", "in": "query", "required": false,
+						"schema":  map[string]any{"type": "string"},
+						"example": "628987654321",
+					}},
+					"responses": map[string]any{
+						"200": resp(map[string]any{"url": "https://pps.whatsapp.net/v/..."}),
+					},
+				},
+				"put": map[string]any{
+					"tags":    []any{"Users"},
+					"summary": "Set own profile photo (multipart, URL, or base64 JSON)",
+					"parameters": []any{idParam},
+					"requestBody": map[string]any{
+						"content": map[string]any{
+							"application/json": map[string]any{
+								"schema": map[string]any{"type": "object"},
+								"example": map[string]any{"url": "https://example.com/photo.jpg"},
+							},
+							"multipart/form-data": map[string]any{
+								"schema": map[string]any{
+									"type": "object",
+									"properties": map[string]any{
+										"file": map[string]any{"type": "string", "format": "binary"},
+									},
+								},
+							},
+						},
+					},
+					"responses": map[string]any{
+						"200": resp(map[string]any{"updated": true}),
+					},
+				},
+			},
+			"/api/devices/{id}/user/about": map[string]any{
+				"put": map[string]any{
+					"tags":        []any{"Users"},
+					"summary":     "Set the About / bio text for own account",
+					"parameters":  []any{idParam},
+					"requestBody": jsonBody(map[string]any{"text": "Available for messages"}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"updated": true}),
+					},
+				},
+			},
+			"/api/devices/{id}/user/check": map[string]any{
+				"post": map[string]any{
+					"tags":        []any{"Users"},
+					"summary":     "Check if phone numbers are registered on WhatsApp",
+					"parameters":  []any{idParam},
+					"requestBody": jsonBody(map[string]any{"phones": []any{"628111222333", "628444555666"}}),
+					"responses": map[string]any{
+						"200": resp([]any{
+							map[string]any{"phone": "628111222333", "is_on_whatsapp": true, "jid": "628111222333@s.whatsapp.net"},
+							map[string]any{"phone": "628444555666", "is_on_whatsapp": false, "jid": ""},
+						}),
+					},
+				},
+			},
+			"/api/devices/{id}/user/info": map[string]any{
+				"post": map[string]any{
+					"tags":        []any{"Users"},
+					"summary":     "Get contact info (profile picture URL)",
+					"parameters":  []any{idParam},
+					"requestBody": jsonBody(map[string]any{"phone": "628987654321"}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{
+							"jid": "628987654321@s.whatsapp.net", "profile_picture_url": "https://...",
+						}),
+					},
+				},
+			},
+			"/api/devices/{id}/user/block": map[string]any{
+				"post": map[string]any{
+					"tags":        []any{"Users"},
+					"summary":     "Block or unblock a contact",
+					"parameters":  []any{idParam},
+					"requestBody": jsonBody(map[string]any{"phone": "628987654321", "action": "block"}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "ok"}),
+					},
+				},
+			},
+			"/api/devices/{id}/user/presence/subscribe": map[string]any{
+				"post": map[string]any{
+					"tags":        []any{"Users"},
+					"summary":     "Subscribe to online/offline presence updates for a contact",
+					"parameters":  []any{idParam},
+					"requestBody": jsonBody(map[string]any{"phone": "628987654321"}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "subscribed"}),
+					},
+				},
+			},
+			"/api/devices/{id}/user/blocklist": map[string]any{
+				"get": map[string]any{
+					"tags":       []any{"Users"},
+					"summary":    "List all blocked contacts for a device",
+					"parameters": []any{idParam},
+					"responses": map[string]any{
+						"200": resp(map[string]any{"blocked": []any{"628987654321", "628111222333"}}),
+					},
+				},
+			},
+
+			// ── Groups ──────────────────────────────────────────────────────
+			"/api/devices/{id}/group": map[string]any{
+				"get": map[string]any{
+					"tags":    []any{"Groups"},
+					"summary": "Get group info",
+					"parameters": []any{idParam, map[string]any{
+						"name": "jid", "in": "query", "required": true,
+						"schema":  map[string]any{"type": "string"},
+						"example": "120363000000000001@g.us",
+					}},
+					"responses": map[string]any{
+						"200": resp(map[string]any{
+							"jid": "120363000000000001@g.us", "name": "My Group",
+							"owner": "628123456789@s.whatsapp.net",
+							"participants": []any{
+								map[string]any{"jid": "628123456789@s.whatsapp.net", "is_admin": true},
+								map[string]any{"jid": "628987654321@s.whatsapp.net", "is_admin": false},
+							},
+						}),
+					},
+				},
+				"post": map[string]any{
+					"tags":    []any{"Groups"},
+					"summary": "Create a new group",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"name": "My New Group", "participants": []any{"628987654321", "628111222333"},
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"jid": "120363000000000001@g.us"}),
+					},
+				},
+			},
+			"/api/devices/{id}/group/list": map[string]any{
+				"get": map[string]any{
+					"tags":       []any{"Groups"},
+					"summary":    "List all groups the device is a member of",
+					"parameters": []any{idParam},
+					"responses": map[string]any{
+						"200": resp(map[string]any{"groups": []any{
+							map[string]any{"jid": "120363000000000001@g.us", "name": "My Group"},
+						}}),
+					},
+				},
+			},
+			"/api/devices/{id}/group/participants": map[string]any{
+				"post": map[string]any{
+					"tags":    []any{"Groups"},
+					"summary": "Add, remove, promote, or demote group participants",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"jid": "120363000000000001@g.us", "action": "add",
+						"participants": []any{"628444555666"},
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "ok"}),
+					},
+				},
+			},
+			"/api/devices/{id}/group/join": map[string]any{
+				"post": map[string]any{
+					"tags":        []any{"Groups"},
+					"summary":     "Join a group via invite link",
+					"parameters":  []any{idParam},
+					"requestBody": jsonBody(map[string]any{"link": "https://chat.whatsapp.com/XXXXXXXXXXXXXXXXXX"}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"jid": "120363000000000001@g.us"}),
+					},
+				},
+			},
+			"/api/devices/{id}/group/leave": map[string]any{
+				"post": map[string]any{
+					"tags":        []any{"Groups"},
+					"summary":     "Leave a group",
+					"parameters":  []any{idParam},
+					"requestBody": jsonBody(map[string]any{"jid": "120363000000000001@g.us"}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "ok"}),
+					},
+				},
+			},
+			"/api/devices/{id}/group/name": map[string]any{
+				"put": map[string]any{
+					"tags":    []any{"Groups"},
+					"summary": "Rename a group",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"group_jid": "120363000000000001@g.us", "name": "New Group Name",
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"updated": true}),
+					},
+				},
+			},
+			"/api/devices/{id}/group/description": map[string]any{
+				"put": map[string]any{
+					"tags":    []any{"Groups"},
+					"summary": "Set group description / topic",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"group_jid": "120363000000000001@g.us", "description": "Project updates only.",
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"updated": true}),
+					},
+				},
+			},
+			"/api/devices/{id}/group/icon": map[string]any{
+				"put": map[string]any{
+					"tags":    []any{"Groups"},
+					"summary": "Set group photo (multipart, URL, or base64 JSON)",
+					"parameters": []any{idParam, map[string]any{
+						"name": "group_jid", "in": "query", "required": true,
+						"schema":  map[string]any{"type": "string"},
+						"example": "120363000000000001@g.us",
+					}},
+					"requestBody": jsonBody(map[string]any{"url": "https://example.com/icon.jpg"}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"updated": true}),
+					},
+				},
+			},
+			"/api/devices/{id}/group/settings": map[string]any{
+				"put": map[string]any{
+					"tags":    []any{"Groups"},
+					"summary": "Set announce-only or locked mode for a group",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"group_jid": "120363000000000001@g.us", "announce": true, "locked": false,
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"updated": true}),
+					},
+				},
+			},
+			"/api/devices/{id}/group/invite-link": map[string]any{
+				"get": map[string]any{
+					"tags":    []any{"Groups"},
+					"summary": "Get (or revoke+regenerate) group invite link",
+					"parameters": []any{idParam,
+						map[string]any{
+							"name": "group_jid", "in": "query", "required": true,
+							"schema":  map[string]any{"type": "string"},
+							"example": "120363000000000001@g.us",
+						},
+						map[string]any{
+							"name": "reset", "in": "query", "required": false,
+							"description": "Set to true to revoke current link and get a new one",
+							"schema":      map[string]any{"type": "boolean"},
+						},
+					},
+					"responses": map[string]any{
+						"200": resp(map[string]any{"link": "https://chat.whatsapp.com/XXXXXXXXXXXXXXXXXX"}),
+					},
+				},
+			},
+
+			// ── Scheduled ───────────────────────────────────────────────────
+			"/api/devices/{id}/scheduled": map[string]any{
+				"post": map[string]any{
+					"tags":    []any{"Scheduled"},
+					"summary": "Schedule a message for future delivery",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"phone": "6281234567890", "message": "Don't forget our meeting!",
+						"scheduled_at": "2026-01-15T09:00:00Z",
+					}),
+					"responses": map[string]any{
+						"201": resp(map[string]any{
+							"id": "550e8400-e29b-41d4-a716-446655440000",
+							"device_id": "628123456789", "phone": "6281234567890",
+							"message": "Don't forget our meeting!", "status": "pending",
+							"scheduled_at": "2026-01-15T09:00:00Z",
+						}),
+					},
+				},
+				"get": map[string]any{
+					"tags":       []any{"Scheduled"},
+					"summary":    "List all scheduled messages for a device",
+					"parameters": []any{idParam},
+					"responses": map[string]any{
+						"200": resp(map[string]any{"scheduled": []any{}}),
+					},
+				},
+			},
+			"/api/scheduled/{id}": map[string]any{
+				"delete": map[string]any{
+					"tags":    []any{"Scheduled"},
+					"summary": "Cancel a pending scheduled message",
+					"parameters": []any{map[string]any{
+						"name": "id", "in": "path", "required": true,
+						"description": "Scheduled message ID",
+						"schema":      map[string]any{"type": "string"},
+					}},
+					"responses": map[string]any{
+						"200": resp(map[string]any{"cancelled": true}),
+					},
+				},
+			},
+
+			// ── Queue ────────────────────────────────────────────────────────
+			"/api/devices/{id}/queue": map[string]any{
+				"post": map[string]any{
+					"tags":        []any{"Queue"},
+					"summary":     "Enqueue a message for persistent delivery with retry",
+					"parameters":  []any{idParam},
+					"requestBody": jsonBody(map[string]any{"phone": "628987654321", "message": "Hello from the queue!"}),
+					"responses": map[string]any{
+						"201": resp(map[string]any{
+							"id": "550e8400-e29b-41d4-a716-446655440000",
+							"device_id": "628123456789", "phone": "628987654321",
+							"message": "Hello from the queue!", "status": "pending",
+							"retry_count": 0, "max_retries": 5,
+							"created_at": "2026-01-15T09:00:00Z", "next_retry": "2026-01-15T09:00:00Z",
+						}),
+					},
+				},
+				"get": map[string]any{
+					"tags":       []any{"Queue"},
+					"summary":    "List all queued messages for a device",
+					"parameters": []any{idParam},
+					"responses": map[string]any{
+						"200": resp(map[string]any{"queued": []any{}}),
+					},
+				},
+			},
+			"/api/queue/{id}": map[string]any{
+				"delete": map[string]any{
+					"tags":    []any{"Queue"},
+					"summary": "Cancel a pending queued message",
+					"parameters": []any{map[string]any{
+						"name": "id", "in": "path", "required": true,
+						"description": "Queue entry ID",
+						"schema":      map[string]any{"type": "string"},
+					}},
+					"responses": map[string]any{
+						"200": resp(map[string]any{"cancelled": true}),
+					},
+				},
+			},
+
+			// ── Newsletter ───────────────────────────────────────────────────
+			"/api/devices/{id}/newsletter": map[string]any{
+				"get": map[string]any{
+					"tags":       []any{"Newsletter"},
+					"summary":    "List subscribed newsletters (WhatsApp channels)",
+					"parameters": []any{idParam},
+					"responses": map[string]any{
+						"200": resp(map[string]any{"newsletters": []any{}}),
+					},
+				},
+			},
+			"/api/devices/{id}/newsletter/{jid}": map[string]any{
+				"get": map[string]any{
+					"tags":    []any{"Newsletter"},
+					"summary": "Get info about a specific newsletter",
+					"parameters": []any{idParam, map[string]any{
+						"name": "jid", "in": "path", "required": true,
+						"schema":  map[string]any{"type": "string"},
+						"example": "120363000000000001@newsletter",
+					}},
+					"responses": map[string]any{
+						"200": resp(map[string]any{}),
+					},
+				},
+			},
+			"/api/devices/{id}/newsletter/follow": map[string]any{
+				"post": map[string]any{
+					"tags":    []any{"Newsletter"},
+					"summary": "Follow or unfollow a newsletter",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"jid": "120363000000000001@newsletter", "follow": true,
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "ok"}),
+					},
+				},
+			},
+			"/api/devices/{id}/newsletter/mute": map[string]any{
+				"post": map[string]any{
+					"tags":    []any{"Newsletter"},
+					"summary": "Mute or unmute a newsletter",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"jid": "120363000000000001@newsletter", "muted": true,
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "ok"}),
+					},
+				},
+			},
+
+			// ── Proxy ────────────────────────────────────────────────────────
+			"/api/devices/{id}/proxy": map[string]any{
+				"get": map[string]any{
+					"tags":       []any{"Proxy"},
+					"summary":    "Get proxy settings for a device",
+					"parameters": []any{idParam},
+					"responses": map[string]any{
+						"200": resp(map[string]any{
+							"device_id": "628123456789", "proxy_url": "http://user:pass@proxy.example.com:8080",
+						}),
+					},
+				},
+				"put": map[string]any{
+					"tags":        []any{"Proxy"},
+					"summary":     "Set or clear the proxy for a device (empty string to clear)",
+					"parameters":  []any{idParam},
+					"requestBody": jsonBody(map[string]any{"proxy_url": "http://user:pass@proxy.example.com:8080"}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"status": "ok"}),
+					},
+				},
+			},
+
+			// ── Keys ─────────────────────────────────────────────────────────
+			"/api/devices/{id}/keys": map[string]any{
+				"post": map[string]any{
+					"tags":        []any{"Keys"},
+					"summary":     "Create a device-scoped API key (global key required)",
+					"parameters":  []any{idParam},
+					"requestBody": jsonBody(map[string]any{"label": "my-service"}),
+					"responses": map[string]any{
+						"201": resp(map[string]any{
+							"key": "abc123...", "device_id": "628123456789", "label": "my-service",
+						}),
+					},
+				},
+				"get": map[string]any{
+					"tags":       []any{"Keys"},
+					"summary":    "List all API keys for a device (global key required)",
+					"parameters": []any{idParam},
+					"responses": map[string]any{
+						"200": resp(map[string]any{"keys": []any{}}),
+					},
+				},
+			},
+			"/api/keys/{key}": map[string]any{
+				"delete": map[string]any{
+					"tags":    []any{"Keys"},
+					"summary": "Revoke a device API key (global key required)",
+					"parameters": []any{map[string]any{
+						"name": "key", "in": "path", "required": true,
+						"description": "The API key to revoke",
+						"schema":      map[string]any{"type": "string"},
+					}},
+					"responses": map[string]any{
+						"200": resp(map[string]any{"revoked": true}),
+					},
+				},
+			},
+		},
+	}
+}
+
+// resp builds a 200 OK response object with a JSON example.
+func resp(example any) map[string]any {
+	return map[string]any{
+		"description": "OK",
+		"content": map[string]any{
+			"application/json": map[string]any{
+				"schema":  map[string]any{"type": "object"},
+				"example": example,
+			},
+		},
+	}
+}
+
+// jsonBody builds a requestBody with a JSON content type and example.
+func jsonBody(example any) map[string]any {
+	return map[string]any{
+		"required": true,
+		"content": map[string]any{
+			"application/json": map[string]any{
+				"schema":  map[string]any{"type": "object"},
+				"example": example,
+			},
+		},
+	}
+}

@@ -34,6 +34,8 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /metrics", promhttp.Handler())
 	s.mux.HandleFunc("GET /ws", h.auth(h.wsEvents))
 	s.mux.HandleFunc("POST /mcp", h.auth(h.mcpServe))
+	s.mux.HandleFunc("GET /openapi.json", h.auth(h.serveOpenAPI))
+	s.mux.HandleFunc("GET /docs",         h.auth(h.serveDocs))
 
 	// devices (global-key only — no {id}, or destructive ops)
 	s.mux.HandleFunc("GET /api/devices", rl(h.auth(h.listDevices)))

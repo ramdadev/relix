@@ -1256,6 +1256,47 @@ func imageBytes(r *http.Request) ([]byte, error) {
 	return base64.StdEncoding.DecodeString(body.Image)
 }
 
+func (h *handler) serveOpenAPI(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(buildOpenAPISpec())
+}
+
+func (h *handler) serveDocs(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprint(w, swaggerHTML)
+}
+
+const swaggerHTML = `<!DOCTYPE html>
+<html>
+<head>
+  <title>Relix API Docs</title>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" type="text/css" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
+</head>
+<body>
+<div id="swagger-ui"></div>
+<script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+<script>
+SwaggerUIBundle({
+  url: "/openapi.json",
+  dom_id: '#swagger-ui',
+  presets: [SwaggerUIBundle.presets.apis, SwaggerUIBundle.SwaggerUIStandalonePreset],
+  layout: "BaseLayout",
+  requestInterceptor: function(req) {
+    var key = window.localStorage.getItem('relix_api_key');
+    if (key === null) {
+      key = window.prompt('Enter X-API-Key (leave empty if authentication is not configured):') || '';
+      window.localStorage.setItem('relix_api_key', key);
+    }
+    if (key) req.headers['X-API-Key'] = key;
+    return req;
+  }
+});
+</script>
+</body>
+</html>`
+
 func jsonOK(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(v)
