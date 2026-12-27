@@ -8,9 +8,10 @@ Relix adalah WhatsApp gateway mandiri (*self-hosted*) yang dibangun di atas [wha
 
 - **Multi-device** — satu instance bisa mengelola beberapa nomor WhatsApp sekaligus
 - **Kirim pesan teks** — kirim pesan ke nomor mana pun
-- **Kirim media** — kirim gambar (image) atau dokumen (PDF, dll.) dari URL
-- **Webhook incoming** — setiap pesan masuk diteruskan ke URL yang dikonfigurasi
+- **Kirim media** — kirim gambar atau dokumen dari URL maupun upload file langsung
+- **Webhook incoming** — setiap pesan masuk diteruskan ke URL yang dikonfigurasi, dengan retry otomatis
 - **API Key auth** — proteksi endpoint dengan header `X-API-Key`
+- **Rate limiting** — batasi jumlah request per detik untuk mencegah abuse
 - **Reconnect otomatis** — device yang sudah terhubung akan otomatis reconnect saat server restart
 - **Build binary** — dikompilasi jadi satu file, bisa jalan di server tanpa perlu Go
 
@@ -40,9 +41,9 @@ Relix dirancang minimalis — tidak ada browser, tidak ada runtime berat, tidak 
 
 ### Keterbatasan saat ini
 
-- Webhook tidak di-retry jika gagal
-- Belum ada rate limiting pada endpoint
-- Hanya mendukung pesan teks dan media dari URL (belum upload langsung)
+- Webhook tidak di-retry pada error 4xx (payload dianggap salah, retry percuma)
+- Rate limiter bersifat global, belum per-IP
+- Belum mendukung pesan masuk selain teks (gambar, dokumen, audio, dll.)
 
 ---
 
@@ -84,6 +85,7 @@ Relix bisa dikonfigurasi lewat **flag CLI**, **environment variable**, atau file
 | `--db` | `relix.db` | Path file SQLite untuk sesi WhatsApp |
 | `--api-key` | _(kosong)_ | API key untuk autentikasi; kosongkan untuk nonaktifkan |
 | `--webhook-url` | _(kosong)_ | URL tujuan POST untuk pesan masuk |
+| `--rate-limit` | `10` | Maksimal request per detik (0 = nonaktif) |
 
 ### File `relix.yaml`
 
@@ -99,6 +101,7 @@ port: 8080
 db: relix.db
 api_key: ganti-dengan-kunci-rahasia
 webhook_url: https://aplikasi-kamu.com/webhook/whatsapp
+rate_limit: 10  # requests per second, 0 = nonaktif
 ```
 
 ---
@@ -252,6 +255,10 @@ Respon:
 
 ### Kirim Media
 
+Endpoint ini mendukung dua cara pengiriman media — via URL atau upload file langsung.
+
+#### Via URL
+
 ```
 POST /api/devices/{id}/send/media
 Content-Type: application/json
@@ -263,8 +270,28 @@ Content-Type: application/json
 }
 ```
 
-- URL dengan MIME type `image/*` akan dikirim sebagai **gambar**
-- Selain itu dikirim sebagai **dokumen**
+#### Upload File Langsung
+
+```
+POST /api/devices/{id}/send/media
+Content-Type: multipart/form-data
+
+phone=628987654321
+caption=Foto dari Relix
+file=<binary>
+```
+
+```bash
+curl -X POST http://localhost:8080/api/devices/628123456789/send/media \
+  -H "X-API-Key: rahasia" \
+  -F "phone=628987654321" \
+  -F "caption=Foto dari Relix" \
+  -F "file=@/path/ke/foto.jpg"
+```
+
+- MIME type `image/*` → dikirim sebagai **gambar**
+- Selain itu → dikirim sebagai **dokumen**
+- Ukuran file maksimal: **32 MB**
 
 Respon:
 ```json
@@ -276,6 +303,19 @@ Respon:
 ## Webhook Pesan Masuk
 
 Jika `webhook_url` dikonfigurasi, setiap pesan teks masuk (bukan dari diri sendiri) akan dikirim sebagai HTTP POST ke URL tersebut.
+
+### Retry Otomatis
+
+Jika pengiriman webhook gagal (network error atau server membalas HTTP 5xx), Relix akan otomatis mencoba ulang sebanyak **3 kali** dengan jeda eksponensial:
+
+| Percobaan | Jeda sebelum retry |
+|-----------|-------------------|
+| 1 (awal) | — |
+| 2 | 1 detik |
+| 3 | 2 detik |
+| 4 | 4 detik |
+
+Error HTTP 4xx tidak di-retry karena dianggap kesalahan payload (retry tidak akan mengubah hasilnya).
 
 ### Format Payload
 
@@ -341,7 +381,7 @@ flowchart TD
 
 ---
 
-### 3. Menerima Pesan Masuk (Webhook)
+### 3. Menerima Pesan Masuk (Webhook + Retry)
 
 ```mermaid
 flowchart TD
@@ -352,9 +392,13 @@ flowchart TD
     D -- Ya --> E{webhook_url dikonfigurasi?}
     E -- Tidak --> C
     E -- Ya --> F[Kirim HTTP POST\nke webhook_url]
-    F --> G{Berhasil?}
-    G -- Gagal --> H[Log warning\ntidak retry]
-    G -- Berhasil --> I([Selesai])
+    F --> G{Respon?}
+    G -- 2xx / 3xx / 4xx --> I([Selesai])
+    G -- 5xx atau error --> H{Sudah 3x retry?}
+    H -- Belum --> J[Tunggu 1s / 2s / 4s]
+    J --> F
+    H -- Ya --> K[Log error\nberhenti]
+    K --> I
 ```
 
 ---
@@ -363,19 +407,22 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A([Mulai]) --> B[POST /api/devices/id/send/media\ndengan phone, url, caption]
-    B --> C[Download file dari URL]
-    C --> D{Download berhasil?}
-    D -- Gagal --> E[500 Error]
-    D -- Berhasil --> F[Deteksi MIME type\ndari Content-Type header]
-    F --> G{image/*?}
-    G -- Ya --> H[Upload ke WA\nsebagai MediaImage]
-    G -- Tidak --> I[Upload ke WA\nsebagai MediaDocument]
-    H --> J[Kirim ImageMessage]
-    I --> K[Kirim DocumentMessage]
-    J --> L[200 OK\nstatus: sent]
-    K --> L
-    L --> M([Selesai])
+    A([Mulai]) --> B{Content-Type?}
+    B -- application/json --> C[Baca phone + url + caption]
+    B -- multipart/form-data --> D[Baca phone + caption + file binary]
+    C --> E[Download file dari URL]
+    E --> F{Download berhasil?}
+    F -- Gagal --> G[500 Error]
+    F -- Berhasil --> H[Deteksi MIME type]
+    D --> H
+    H --> I{image/*?}
+    I -- Ya --> J[Upload ke WA\nsebagai MediaImage]
+    I -- Tidak --> K[Upload ke WA\nsebagai MediaDocument]
+    J --> L[Kirim ImageMessage]
+    K --> M[Kirim DocumentMessage]
+    L --> N[200 OK\nstatus: sent]
+    M --> N
+    N --> O([Selesai])
 ```
 
 ---
@@ -405,7 +452,7 @@ flowchart TD
 
 ```bash
 # 1. Jalankan server
-./relix serve --api-key rahasia --webhook-url https://app.com/webhook
+./relix serve --api-key rahasia --webhook-url https://app.com/webhook --rate-limit 10
 
 # 2. Tambah device baru
 curl -X POST http://localhost:8080/api/devices \
@@ -426,11 +473,18 @@ curl -X POST http://localhost:8080/api/devices/628123456789/send \
   -H "Content-Type: application/json" \
   -d '{"phone": "628987654321", "message": "Halo dari Relix!"}'
 
-# 6. Kirim gambar
+# 6a. Kirim gambar via URL
 curl -X POST http://localhost:8080/api/devices/628123456789/send/media \
   -H "X-API-Key: rahasia" \
   -H "Content-Type: application/json" \
   -d '{"phone": "628987654321", "url": "https://contoh.com/foto.jpg", "caption": "Ini foto"}'
+
+# 6b. Kirim gambar via upload langsung
+curl -X POST http://localhost:8080/api/devices/628123456789/send/media \
+  -H "X-API-Key: rahasia" \
+  -F "phone=628987654321" \
+  -F "caption=Ini foto" \
+  -F "file=@/path/ke/foto.jpg"
 
 # 7. Hapus device
 curl -X DELETE http://localhost:8080/api/devices/628123456789 \
