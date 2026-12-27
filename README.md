@@ -1,63 +1,63 @@
 # Relix
 
-Relix adalah WhatsApp gateway mandiri (*self-hosted*) yang dibangun di atas [whatsmeow](https://github.com/tulir/whatsmeow). Relix menyediakan HTTP API sederhana untuk mengirim pesan, menerima pesan masuk via webhook, dan mengelola beberapa nomor WhatsApp dalam satu instance.
+Relix is a self-hosted WhatsApp gateway built on top of [whatsmeow](https://github.com/tulir/whatsmeow). It provides a simple HTTP API for sending messages, receiving incoming messages via webhook, and managing multiple WhatsApp numbers in a single instance.
 
 ---
 
-## Fitur
+## Features
 
-- **Multi-device** — satu instance bisa mengelola beberapa nomor WhatsApp sekaligus
-- **Kirim pesan teks** — kirim pesan biasa atau sebagai balasan (reply) ke pesan tertentu
-- **Kirim media** — kirim gambar, audio, atau dokumen dari URL maupun upload file langsung
-- **Mark as read** — tandai pesan sebagai sudah dibaca
-- **Cek nomor** — validasi apakah nomor terdaftar di WhatsApp sebelum kirim
-- **Webhook incoming** — pesan masuk (teks & media) diteruskan ke URL yang dikonfigurasi, dengan retry otomatis
-- **Webhook per-device** — tiap nomor bisa punya URL webhook berbeda
-- **API Key auth** — proteksi endpoint dengan header `X-API-Key`
-- **Rate limiting** — batasi jumlah request per detik untuk mencegah abuse
-- **Reconnect otomatis** — device yang sudah terhubung akan otomatis reconnect saat server restart
-- **Build binary** — dikompilasi jadi satu file, bisa jalan di server tanpa perlu Go
+- **Multi-device** — manage multiple WhatsApp numbers from one instance
+- **Send text** — plain messages or as a reply to a specific message
+- **Send media** — image, audio, or document via URL or direct file upload
+- **Mark as read** — programmatically mark messages as read
+- **Check phone numbers** — verify if a number is registered on WhatsApp before sending
+- **Incoming webhook** — received messages (text & media) are forwarded to a configured URL with automatic retry
+- **Per-device webhook** — each number can have its own webhook URL
+- **API key auth** — protect all endpoints with an `X-API-Key` header
+- **Rate limiting** — cap requests per second to prevent abuse
+- **Auto-reconnect** — previously linked devices reconnect automatically on server restart
+- **Single binary** — compile once, deploy anywhere without a Go installation
 
 ---
 
-## Performa & Keunggulan
+## Performance & Advantages
 
-Relix dirancang minimalis — tidak ada browser, tidak ada runtime berat, tidak ada framework yang tidak perlu.
+Relix is designed to be minimal — no browser, no heavy runtime, no unnecessary framework.
 
-### Arsitektur ringan
+### Lightweight architecture
 
-| Aspek | Relix | Solusi berbasis Baileys (Node.js) | Solusi berbasis Puppeteer |
-|-------|-------|-----------------------------------|--------------------------|
-| Runtime | Tidak ada (binary tunggal) | Node.js | Node.js + Chrome |
+| Aspect | Relix | Baileys-based (Node.js) | Puppeteer-based |
+|--------|-------|------------------------|-----------------|
+| Runtime | None (single binary) | Node.js | Node.js + Chrome |
 | Memory per device (idle) | ~20–30 MB | ~100–200 MB | ~300–500 MB |
-| Startup | < 1 detik | 3–10 detik | 15–30 detik (browser launch) |
-| Koneksi ke WA | Langsung via WebSocket | Langsung via WebSocket | Melalui browser headless |
-| Binary siap deploy | Ya | Tidak | Tidak |
+| Startup time | < 1 second | 3–10 seconds | 15–30 seconds (browser launch) |
+| WA connection | Direct via WebSocket | Direct via WebSocket | Through headless browser |
+| Deploy-ready binary | Yes | No | No |
 
-### Kenapa efisien
+### Why it's efficient
 
-- **Tanpa browser** — whatsmeow mengimplementasikan protokol WA Web secara langsung. Tidak ada Puppeteer, tidak ada Chrome yang perlu jalan di background.
-- **Go goroutine** — setiap koneksi device dihandle oleh goroutine yang jauh lebih ringan dibanding thread OS, sehingga ratusan device bisa berjalan dalam satu proses dengan memory kecil.
-- **Pure Go SQLite** — tidak butuh CGO atau server database terpisah. Database berjalan dalam proses yang sama, latensi nyaris nol.
-- **Standard library HTTP** — tanpa overhead framework, request langsung diproses dengan `net/http` bawaan Go.
-- **Single binary** — tidak ada dependency runtime. Copy binary ke server, langsung jalan.
+- **No browser** — whatsmeow implements the WA Web protocol directly. No Puppeteer, no Chrome running in the background.
+- **Go goroutines** — each device connection is handled by a goroutine, far lighter than OS threads. Hundreds of devices can run in one process with low memory.
+- **Pure Go SQLite** — no CGO or separate database server required. The database runs in-process with near-zero latency.
+- **Standard library HTTP** — no framework overhead; requests are handled directly by Go's `net/http`.
+- **Single binary** — no runtime dependencies. Copy the binary to a server and run.
 
-### Keterbatasan saat ini
+### Current limitations
 
-- Webhook tidak di-retry pada error 4xx (payload dianggap salah, retry percuma)
-- Rate limiter bersifat global, belum per-IP
-- Pesan media masuk terdeteksi di webhook (tipe & MIME), tapi konten belum bisa diunduh via API
-
----
-
-## Prasyarat
-
-- [Go](https://golang.org/dl/) 1.22 atau lebih baru (hanya untuk build)
-- Server Linux/macOS
+- Webhooks are not retried on 4xx errors (payload is assumed invalid; retrying would not help)
+- Rate limiting is global, not per-IP
+- Incoming media messages are detected in the webhook (type & MIME), but the content cannot be downloaded via the API
 
 ---
 
-## Instalasi
+## Requirements
+
+- [Go](https://golang.org/dl/) 1.22 or later (for building from source)
+- Linux or macOS server
+
+---
+
+## Installation
 
 ```bash
 git clone https://github.com/ramdadev/relix.git
@@ -71,28 +71,28 @@ go mod tidy
 go build -o relix .
 ```
 
-Binary `relix` siap digunakan tanpa Go terinstall di server tujuan.
+The `relix` binary runs without Go installed on the target server.
 
 ---
 
-## Konfigurasi
+## Configuration
 
-Relix bisa dikonfigurasi lewat **flag CLI**, **environment variable**, atau file **`relix.yaml`** di direktori yang sama.
+Relix can be configured via **CLI flags**, **environment variables**, or a **`relix.yaml`** file in the working directory.
 
-### Flag CLI
+### CLI flags
 
-| Flag | Default | Keterangan |
-|------|---------|-----------|
-| `--host` | `0.0.0.0` | Host yang digunakan server |
-| `--port` | `8080` | Port server |
-| `--db` | `relix.db` | Path file SQLite untuk sesi WhatsApp |
-| `--api-key` | _(kosong)_ | API key untuk autentikasi; kosongkan untuk nonaktifkan |
-| `--webhook-url` | _(kosong)_ | URL tujuan POST untuk pesan masuk |
-| `--rate-limit` | `10` | Maksimal request per detik (0 = nonaktif) |
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--host` | `0.0.0.0` | Server listen address |
+| `--port` | `8080` | Server port |
+| `--db` | `relix.db` | SQLite file path for WhatsApp sessions |
+| `--api-key` | _(empty)_ | API key for authentication; leave empty to disable |
+| `--webhook-url` | _(empty)_ | URL to POST incoming messages to |
+| `--rate-limit` | `10` | Max requests per second (0 = disabled) |
 
-### File `relix.yaml`
+### `relix.yaml`
 
-Salin dari contoh lalu sesuaikan:
+Copy from the example and adjust:
 
 ```bash
 cp relix.example.yaml relix.yaml
@@ -102,37 +102,37 @@ cp relix.example.yaml relix.yaml
 host: 0.0.0.0
 port: 8080
 db: relix.db
-api_key: ganti-dengan-kunci-rahasia
-webhook_url: https://aplikasi-kamu.com/webhook/whatsapp
-rate_limit: 10  # requests per second, 0 = nonaktif
+api_key: replace-with-your-secret
+webhook_url: https://your-app.com/webhook/whatsapp
+rate_limit: 10  # requests per second, 0 = disabled
 ```
 
 ---
 
-## Menjalankan Server
+## Running the Server
 
 ```bash
-# Tanpa auth
+# Without auth
 ./relix serve
 
-# Dengan API key dan webhook
-./relix serve --api-key rahasia --webhook-url https://app.com/webhook
+# With API key and webhook
+./relix serve --api-key secret --webhook-url https://app.com/webhook
 
-# Atau lewat konfigurasi file
+# Or via config file
 ./relix serve
 ```
 
 ---
 
-## Autentikasi
+## Authentication
 
-Jika `--api-key` di-set, semua endpoint `/api/*` wajib menyertakan header:
+If `--api-key` is set, all `/api/*` endpoints require the following header:
 
 ```
-X-API-Key: <api-key-kamu>
+X-API-Key: <your-api-key>
 ```
 
-Endpoint `/health` tidak memerlukan autentikasi.
+The `/health` endpoint does not require authentication.
 
 ---
 
@@ -144,20 +144,20 @@ Endpoint `/health` tidak memerlukan autentikasi.
 GET /health
 ```
 
-Respon:
+Response:
 ```json
 {"status": "ok"}
 ```
 
 ---
 
-### Daftar Semua Device
+### List All Devices
 
 ```
 GET /api/devices
 ```
 
-Respon:
+Response:
 ```json
 [
   {
@@ -166,59 +166,59 @@ Respon:
     "connected": true,
     "logged_in": true,
     "qr_pending": false,
-    "webhook_url": "https://app.com/webhook/nomor-a"
+    "webhook_url": "https://app.com/webhook/number-a"
   }
 ]
 ```
 
 ---
 
-### Tambah Device Baru
+### Add a New Device
 
 ```
 POST /api/devices
 Content-Type: application/json
 
 {
-  "webhook_url": "https://app.com/webhook/nomor-a"
+  "webhook_url": "https://app.com/webhook/number-a"
 }
 ```
 
-Memulai proses QR scan untuk menghubungkan nomor WhatsApp baru. Body bersifat **opsional** — jika `webhook_url` dikosongkan, digunakan webhook global dari konfigurasi.
+Starts the QR scan flow to link a new WhatsApp number. The request body is **optional** — if `webhook_url` is omitted, the global webhook from config is used.
 
-Respon (`201 Created`):
+Response (`201 Created`):
 ```json
 {"device_id": "550e8400-e29b-41d4-a716-446655440000"}
 ```
 
-> `device_id` ini bersifat sementara (UUID). Setelah QR berhasil discan, ID berubah menjadi nomor HP.
+> `device_id` is temporary (UUID). After the QR is successfully scanned, the ID changes to the phone number.
 
 ---
 
-### QR Code Device
+### QR Code
 
 ```
 GET /api/devices/{id}/qr
 ```
 
-Mengembalikan gambar PNG QR code yang bisa langsung dibuka di browser atau digunakan di aplikasi.
+Returns a PNG image of the QR code, suitable for opening in a browser or embedding in an application.
 
-| Kondisi | HTTP Status |
-|---------|-------------|
-| QR tersedia | `200 OK` + gambar PNG |
-| Sudah login | `409 Conflict` |
-| QR belum siap | `503 Service Unavailable` — coba lagi sebentar |
-| Device tidak ditemukan | `404 Not Found` |
+| Condition | HTTP Status |
+|-----------|-------------|
+| QR available | `200 OK` + PNG image |
+| Already logged in | `409 Conflict` |
+| QR not ready yet | `503 Service Unavailable` — retry in a moment |
+| Device not found | `404 Not Found` |
 
 ---
 
-### Status Device
+### Device Status
 
 ```
 GET /api/devices/{id}/status
 ```
 
-Respon:
+Response:
 ```json
 {
   "id": "628123456789",
@@ -231,19 +231,19 @@ Respon:
 
 ---
 
-### Hapus Device
+### Remove a Device
 
 ```
 DELETE /api/devices/{id}
 ```
 
-Logout dari WhatsApp dan hapus sesi device.
+Logs out of WhatsApp and removes the device session.
 
-Respon: `204 No Content`
+Response: `204 No Content`
 
 ---
 
-### Kirim Pesan Teks
+### Send Text Message
 
 ```
 POST /api/devices/{id}/send
@@ -251,22 +251,22 @@ Content-Type: application/json
 
 {
   "phone": "628987654321",
-  "message": "Halo dari Relix!"
+  "message": "Hello from Relix!"
 }
 ```
 
-Untuk **membalas (reply)** pesan tertentu, tambahkan `quoted_id` dan `quoted_sender`. Nilai keduanya tersedia di payload webhook incoming.
+To **reply** to a specific message, include `quoted_id` and `quoted_sender`. Both values are available in the incoming webhook payload.
 
 ```json
 {
   "phone": "628987654321",
-  "message": "Balas nih!",
+  "message": "Got it!",
   "quoted_id": "ABCD1234EFGH5678",
   "quoted_sender": "628987654321"
 }
 ```
 
-Respon:
+Response:
 ```json
 {"status": "sent"}
 ```
@@ -286,18 +286,18 @@ Content-Type: application/json
 }
 ```
 
-- `phone` — nomor chat (atau JID grup)
-- `message_id` — dari field `message_id` di webhook incoming
-- `sender` — siapa yang mengirim pesan; untuk chat pribadi sama dengan `phone`, untuk grup isi nomor pengirimnya
+- `phone` — chat phone number (or group JID)
+- `message_id` — from the `message_id` field in the incoming webhook payload
+- `sender` — who sent the message; same as `phone` for private chats, use the sender's number for groups
 
-Respon:
+Response:
 ```json
 {"status": "ok"}
 ```
 
 ---
 
-### Cek Nomor di WhatsApp
+### Check Phone Numbers
 
 ```
 POST /api/devices/{id}/user/check
@@ -308,7 +308,7 @@ Content-Type: application/json
 }
 ```
 
-Respon:
+Response:
 ```json
 [
   {"phone": "628111222333", "is_on_whatsapp": true,  "jid": "628111222333@s.whatsapp.net"},
@@ -318,9 +318,9 @@ Respon:
 
 ---
 
-### Kirim Media
+### Send Media
 
-Endpoint ini mendukung dua cara pengiriman media — via URL atau upload file langsung.
+Supports two delivery methods — via URL or direct file upload.
 
 #### Via URL
 
@@ -330,60 +330,60 @@ Content-Type: application/json
 
 {
   "phone": "628987654321",
-  "url": "https://contoh.com/gambar.jpg",
-  "caption": "Foto dari Relix"
+  "url": "https://example.com/image.jpg",
+  "caption": "Photo from Relix"
 }
 ```
 
-#### Upload File Langsung
+#### Direct File Upload
 
 ```
 POST /api/devices/{id}/send/media
 Content-Type: multipart/form-data
 
 phone=628987654321
-caption=Foto dari Relix
+caption=Photo from Relix
 file=<binary>
 ```
 
 ```bash
 curl -X POST http://localhost:8080/api/devices/628123456789/send/media \
-  -H "X-API-Key: rahasia" \
+  -H "X-API-Key: secret" \
   -F "phone=628987654321" \
-  -F "caption=Foto dari Relix" \
-  -F "file=@/path/ke/foto.jpg"
+  -F "caption=Photo from Relix" \
+  -F "file=@/path/to/photo.jpg"
 ```
 
-- MIME type `image/*` → dikirim sebagai **gambar**
-- MIME type `audio/*` → dikirim sebagai **audio**
-- Selain itu → dikirim sebagai **dokumen**
-- Ukuran file maksimal: **32 MB**
+- MIME type `image/*` → sent as an **image**
+- MIME type `audio/*` → sent as **audio**
+- Anything else → sent as a **document**
+- Max file size: **50 MB**
 
-Respon:
+Response:
 ```json
 {"status": "sent"}
 ```
 
 ---
 
-## Webhook Pesan Masuk
+## Incoming Webhook
 
-Jika `webhook_url` dikonfigurasi, setiap pesan teks masuk (bukan dari diri sendiri) akan dikirim sebagai HTTP POST ke URL tersebut.
+If `webhook_url` is configured, every incoming text or media message (not sent by yourself) will be delivered as an HTTP POST to that URL.
 
-### Retry Otomatis
+### Automatic Retry
 
-Jika pengiriman webhook gagal (network error atau server membalas HTTP 5xx), Relix akan otomatis mencoba ulang sebanyak **3 kali** dengan jeda eksponensial:
+If delivery fails (network error or HTTP 5xx response), Relix retries up to **3 times** with exponential backoff:
 
-| Percobaan | Jeda sebelum retry |
-|-----------|-------------------|
-| 1 (awal) | — |
-| 2 | 1 detik |
-| 3 | 2 detik |
-| 4 | 4 detik |
+| Attempt | Delay before retry |
+|---------|--------------------|
+| 1 (initial) | — |
+| 2 | 1 second |
+| 3 | 2 seconds |
+| 4 | 4 seconds |
 
-Error HTTP 4xx tidak di-retry karena dianggap kesalahan payload (retry tidak akan mengubah hasilnya).
+HTTP 4xx responses are not retried — the payload is considered invalid and retrying will not help.
 
-### Format Payload
+### Payload Format
 
 ```json
 {
@@ -391,195 +391,195 @@ Error HTTP 4xx tidak di-retry karena dianggap kesalahan payload (retry tidak aka
   "message_id": "ABCD1234EFGH5678",
   "device_id": "628123456789",
   "from": "628111222333",
-  "push_name": "Budi",
-  "message": "Halo!",
+  "push_name": "John",
+  "message": "Hello!",
   "media_type": "image",
   "media_mime": "image/jpeg",
-  "caption": "foto ini",
+  "caption": "check this out",
   "is_group": false,
   "time": "2026-12-27T13:00:00Z"
 }
 ```
 
-| Field | Keterangan |
-|-------|-----------|
-| `message_id` | ID pesan — gunakan untuk reply (`quoted_id`) dan mark as read |
-| `device_id` | Nomor WhatsApp yang menerima pesan |
-| `from` | Nomor pengirim — gunakan sebagai `quoted_sender` saat reply |
-| `push_name` | Nama tampilan pengirim |
-| `message` | Isi teks (kosong jika pesan media) |
-| `media_type` | `image`, `audio`, `video`, atau `document` (kosong jika pesan teks) |
-| `media_mime` | MIME type media |
-| `caption` | Caption media jika ada |
-| `is_group` | `true` jika pesan dari grup |
+| Field | Description |
+|-------|-------------|
+| `message_id` | Message ID — use as `quoted_id` for replies and for mark as read |
+| `device_id` | The WhatsApp number that received the message |
+| `from` | Sender's phone number — use as `quoted_sender` when replying |
+| `push_name` | Sender's display name |
+| `message` | Text content (empty for media messages) |
+| `media_type` | `image`, `audio`, `video`, or `document` (empty for text messages) |
+| `media_mime` | Media MIME type |
+| `caption` | Media caption if present |
+| `is_group` | `true` if the message is from a group |
 
 ---
 
-## Activity Diagram
+## Activity Diagrams
 
-### 1. Menghubungkan Device Baru (QR Scan)
+### 1. Linking a New Device (QR Scan)
 
 ```mermaid
 flowchart TD
-    A([Mulai]) --> B[POST /api/devices]
-    B --> C[Server buat device baru\ndan mulai QR session]
-    C --> D[Terima device_id UUID]
-    D --> E[Buka GET /api/devices/uuid/qr\ndi browser]
-    E --> F{QR tersedia?}
-    F -- Belum siap 503 --> E
-    F -- Tersedia --> G[Tampilkan QR PNG]
-    G --> H[Scan QR dengan\nWhatsApp di HP]
-    H --> I{Berhasil?}
-    I -- Gagal/Timeout --> J([Ulangi dari awal])
-    I -- Berhasil --> K[Device terhubung\nID berubah jadi nomor HP]
-    K --> L[GET /api/devices\nuntuk lihat nomor HP]
-    L --> M([Selesai])
+    A([Start]) --> B[POST /api/devices]
+    B --> C[Server creates a new device\nand starts QR session]
+    C --> D[Receive device_id UUID]
+    D --> E[Open GET /api/devices/uuid/qr\nin browser]
+    E --> F{QR available?}
+    F -- Not ready 503 --> E
+    F -- Available --> G[Display QR PNG]
+    G --> H[Scan QR with\nWhatsApp on phone]
+    H --> I{Success?}
+    I -- Failed/Timeout --> J([Start over])
+    I -- Success --> K[Device linked\nID changes to phone number]
+    K --> L[GET /api/devices\nto see phone number]
+    L --> M([Done])
 ```
 
 ---
 
-### 2. Mengirim Pesan Teks
+### 2. Sending a Text Message
 
 ```mermaid
 flowchart TD
-    A([Mulai]) --> B[POST /api/devices/id/send\ndengan phone dan message]
-    B --> C{Device ditemukan?}
-    C -- Tidak --> D[404 Not Found]
-    C -- Ya --> E{Device terhubung?}
-    E -- Tidak --> F[Error: not connected]
-    E -- Ya --> G[Kirim pesan via whatsmeow]
-    G --> H{Berhasil?}
-    H -- Gagal --> I[500 Internal Server Error]
-    H -- Berhasil --> J[200 OK\nstatus: sent]
-    J --> K([Selesai])
+    A([Start]) --> B[POST /api/devices/id/send\nwith phone and message]
+    B --> C{Device found?}
+    C -- No --> D[404 Not Found]
+    C -- Yes --> E{Device connected?}
+    E -- No --> F[Error: not connected]
+    E -- Yes --> G[Send message via whatsmeow]
+    G --> H{Success?}
+    H -- Failed --> I[500 Internal Server Error]
+    H -- Success --> J[200 OK\nstatus: sent]
+    J --> K([Done])
 ```
 
 ---
 
-### 3. Menerima Pesan Masuk (Webhook + Retry)
+### 3. Receiving an Incoming Message (Webhook + Retry)
 
 ```mermaid
 flowchart TD
-    A([Pesan masuk dari WhatsApp]) --> B{Dari diri sendiri?}
-    B -- Ya --> C([Abaikan])
-    B -- Tidak --> D{Teks atau media\nyang dikenali?}
-    D -- Tidak --> C
-    D -- Ya --> E{webhook_url dikonfigurasi?}
-    E -- Tidak --> C
-    E -- Ya --> F[Susun payload:\nmessage_id, from, media_type, dll]
-    F --> G[Kirim HTTP POST\nke webhook_url]
-    G --> H{Respon?}
-    H -- 2xx / 3xx / 4xx --> I([Selesai])
-    H -- 5xx atau error --> J{Sudah 3x retry?}
-    J -- Belum --> K[Tunggu 1s / 2s / 4s]
+    A([Incoming message from WhatsApp]) --> B{Sent by myself?}
+    B -- Yes --> C([Ignore])
+    B -- No --> D{Recognized text\nor media?}
+    D -- No --> C
+    D -- Yes --> E{webhook_url configured?}
+    E -- No --> C
+    E -- Yes --> F[Build payload:\nmessage_id, from, media_type, etc.]
+    F --> G[HTTP POST\nto webhook_url]
+    G --> H{Response?}
+    H -- 2xx / 3xx / 4xx --> I([Done])
+    H -- 5xx or error --> J{Retried 3 times?}
+    J -- No --> K[Wait 1s / 2s / 4s]
     K --> G
-    J -- Ya --> L[Log error\nberhenti]
+    J -- Yes --> L[Log error\nstop]
     L --> I
 ```
 
 ---
 
-### 4. Mengirim Media
+### 4. Sending Media
 
 ```mermaid
 flowchart TD
-    A([Mulai]) --> B{Content-Type?}
-    B -- application/json --> C[Baca phone + url + caption]
-    B -- multipart/form-data --> D[Baca phone + caption + file binary]
-    C --> E[Download file dari URL]
-    E --> F{Download berhasil?}
-    F -- Gagal --> G[500 Error]
-    F -- Berhasil --> H[Deteksi MIME type]
+    A([Start]) --> B{Content-Type?}
+    B -- application/json --> C[Read phone + url + caption]
+    B -- multipart/form-data --> D[Read phone + caption + binary file]
+    C --> E[Download file from URL]
+    E --> F{Download OK?}
+    F -- Failed --> G[500 Error]
+    F -- Success --> H[Detect MIME type]
     D --> H
     H --> I{MIME type?}
-    I -- image/* --> J[Upload sebagai\nMediaImage]
-    I -- audio/* --> K[Upload sebagai\nMediaAudio]
-    I -- lainnya --> L[Upload sebagai\nMediaDocument]
-    J --> M[Kirim ImageMessage]
-    K --> N[Kirim AudioMessage]
-    L --> O[Kirim DocumentMessage]
+    I -- image/* --> J[Upload as\nMediaImage]
+    I -- audio/* --> K[Upload as\nMediaAudio]
+    I -- other --> L[Upload as\nMediaDocument]
+    J --> M[Send ImageMessage]
+    K --> N[Send AudioMessage]
+    L --> O[Send DocumentMessage]
     M & N & O --> P[200 OK\nstatus: sent]
-    P --> Q([Selesai])
+    P --> Q([Done])
 ```
 
 ---
 
-### 5. Restart Server (Reconnect Otomatis)
+### 5. Server Restart (Auto-Reconnect)
 
 ```mermaid
 flowchart TD
-    A([Server start]) --> B[Baca semua device\ndari SQLite]
-    B --> C{Ada device\ntersimpan?}
-    C -- Tidak --> D[Server siap\ntanpa device aktif]
-    C -- Ya --> E[Loop tiap device]
-    E --> F[Buat whatsmeow client\ndan connect]
-    F --> G{Connect berhasil?}
-    G -- Gagal --> H[Log warning\nlanjut device berikutnya]
-    G -- Berhasil --> I[Device aktif]
+    A([Server start]) --> B[Load all devices\nfrom SQLite]
+    B --> C{Saved devices\nexist?}
+    C -- No --> D[Server ready\nno active devices]
+    C -- Yes --> E[Loop through each device]
+    E --> F[Create whatsmeow client\nand connect]
+    F --> G{Connect OK?}
+    G -- Failed --> H[Log warning\ncontinue to next device]
+    G -- Success --> I[Device active]
     H --> E
     I --> E
-    E --> J[Semua device diproses]
+    E --> J[All devices processed]
     J --> K[Server listening]
     K --> D
 ```
 
 ---
 
-## Contoh Penggunaan Lengkap
+## Full Usage Example
 
 ```bash
-# 1. Jalankan server
-./relix serve --api-key rahasia --webhook-url https://app.com/webhook --rate-limit 10
+# 1. Start the server
+./relix serve --api-key secret --webhook-url https://app.com/webhook --rate-limit 10
 
-# 2. Tambah device baru (opsional: webhook per-device)
+# 2. Add a new device (optional: per-device webhook)
 curl -X POST http://localhost:8080/api/devices \
-  -H "X-API-Key: rahasia" \
+  -H "X-API-Key: secret" \
   -H "Content-Type: application/json" \
-  -d '{"webhook_url": "https://app.com/webhook/nomor-a"}'
+  -d '{"webhook_url": "https://app.com/webhook/number-a"}'
 # → {"device_id": "uuid-xxx"}
 
-# 3. Scan QR (buka di browser)
+# 3. Scan the QR code (open in browser)
 # http://localhost:8080/api/devices/uuid-xxx/qr
 
-# 4. Cek list device (setelah scan berhasil)
+# 4. List devices (after scan succeeds)
 curl http://localhost:8080/api/devices \
-  -H "X-API-Key: rahasia"
+  -H "X-API-Key: secret"
 # → [{"id": "628123...", "phone": "628123...", "connected": true, ...}]
 
-# 5. Kirim pesan teks
+# 5. Send a text message
 curl -X POST http://localhost:8080/api/devices/628123456789/send \
-  -H "X-API-Key: rahasia" \
+  -H "X-API-Key: secret" \
   -H "Content-Type: application/json" \
-  -d '{"phone": "628987654321", "message": "Halo dari Relix!"}'
+  -d '{"phone": "628987654321", "message": "Hello from Relix!"}'
 
-# 6a. Kirim gambar via URL
+# 6a. Send an image via URL
 curl -X POST http://localhost:8080/api/devices/628123456789/send/media \
-  -H "X-API-Key: rahasia" \
+  -H "X-API-Key: secret" \
   -H "Content-Type: application/json" \
-  -d '{"phone": "628987654321", "url": "https://contoh.com/foto.jpg", "caption": "Ini foto"}'
+  -d '{"phone": "628987654321", "url": "https://example.com/photo.jpg", "caption": "Look at this"}'
 
-# 6b. Kirim gambar via upload langsung
+# 6b. Send an image via direct upload
 curl -X POST http://localhost:8080/api/devices/628123456789/send/media \
-  -H "X-API-Key: rahasia" \
+  -H "X-API-Key: secret" \
   -F "phone=628987654321" \
-  -F "caption=Ini foto" \
-  -F "file=@/path/ke/foto.jpg"
+  -F "caption=Look at this" \
+  -F "file=@/path/to/photo.jpg"
 
-# 7. Reply (balas) pesan tertentu
-# message_id dan from tersedia di payload webhook incoming
+# 7. Reply to a specific message
+# message_id and from are available in the incoming webhook payload
 curl -X POST http://localhost:8080/api/devices/628123456789/send \
-  -H "X-API-Key: rahasia" \
+  -H "X-API-Key: secret" \
   -H "Content-Type: application/json" \
   -d '{
     "phone": "628987654321",
-    "message": "Oke, sip!",
+    "message": "Got it!",
     "quoted_id": "ABCD1234EFGH5678",
     "quoted_sender": "628987654321"
   }'
 
-# 8. Tandai pesan sebagai sudah dibaca
+# 8. Mark a message as read
 curl -X POST http://localhost:8080/api/devices/628123456789/message/read \
-  -H "X-API-Key: rahasia" \
+  -H "X-API-Key: secret" \
   -H "Content-Type: application/json" \
   -d '{
     "phone": "628987654321",
@@ -587,20 +587,20 @@ curl -X POST http://localhost:8080/api/devices/628123456789/message/read \
     "sender": "628987654321"
   }'
 
-# 9. Cek apakah nomor terdaftar di WhatsApp
+# 9. Check if numbers are registered on WhatsApp
 curl -X POST http://localhost:8080/api/devices/628123456789/user/check \
-  -H "X-API-Key: rahasia" \
+  -H "X-API-Key: secret" \
   -H "Content-Type: application/json" \
   -d '{"phones": ["628987654321", "628111222333"]}'
 # → [{"phone": "628987654321", "is_on_whatsapp": true, "jid": "628987654321@s.whatsapp.net"}, ...]
 
-# 10. Hapus device
+# 10. Remove a device
 curl -X DELETE http://localhost:8080/api/devices/628123456789 \
-  -H "X-API-Key: rahasia"
+  -H "X-API-Key: secret"
 ```
 
 ---
 
-## Lisensi
+## License
 
 MIT
