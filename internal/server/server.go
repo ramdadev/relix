@@ -66,6 +66,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/devices/{id}/group/participants", rl(h.auth(h.updateGroupParticipants)))
 	s.mux.HandleFunc("POST /api/devices/{id}/group/join", rl(h.auth(h.joinGroup)))
 	s.mux.HandleFunc("POST /api/devices/{id}/group/leave", rl(h.auth(h.leaveGroup)))
+	// scheduled messages
+	s.mux.HandleFunc("POST /api/devices/{id}/scheduled",   rl(h.auth(h.createScheduled)))
+	s.mux.HandleFunc("GET /api/devices/{id}/scheduled",    rl(h.auth(h.listScheduled)))
+	s.mux.HandleFunc("DELETE /api/scheduled/{id}",         rl(h.auth(h.cancelScheduled)))
 }
 
 func (s *Server) Start(ctx context.Context) error {

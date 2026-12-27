@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/matramdans/relix/internal/whatsapp"
@@ -612,6 +613,53 @@ func (h *handler) subscribePresence(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonOK(w, map[string]string{"status": "ok"})
+}
+
+// --- Scheduled messages ---
+
+func (h *handler) createScheduled(w http.ResponseWriter, r *http.Request) {
+	deviceID := r.PathValue("id")
+	var body struct {
+		Phone       string    `json:"phone"`
+		Message     string    `json:"message"`
+		ScheduledAt time.Time `json:"scheduled_at"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Phone == "" || body.Message == "" || body.ScheduledAt.IsZero() {
+		jsonError(w, "phone, message, and scheduled_at required", http.StatusBadRequest)
+		return
+	}
+	if body.ScheduledAt.Before(time.Now()) {
+		jsonError(w, "scheduled_at must be in the future", http.StatusBadRequest)
+		return
+	}
+	msg, err := h.mgr.ScheduleMessage(r.Context(), deviceID, body.Phone, body.Message, body.ScheduledAt)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(msg)
+}
+
+func (h *handler) listScheduled(w http.ResponseWriter, r *http.Request) {
+	msgs, err := h.mgr.ListScheduledMessages(r.Context(), r.PathValue("id"))
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if msgs == nil {
+		msgs = []whatsapp.ScheduledMessage{}
+	}
+	jsonOK(w, map[string]any{"scheduled": msgs})
+}
+
+func (h *handler) cancelScheduled(w http.ResponseWriter, r *http.Request) {
+	if err := h.mgr.CancelScheduledMessage(r.Context(), r.PathValue("id")); err != nil {
+		jsonError(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	jsonOK(w, map[string]any{"cancelled": true})
 }
 
 func jsonOK(w http.ResponseWriter, v any) {

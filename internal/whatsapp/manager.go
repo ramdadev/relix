@@ -84,12 +84,26 @@ func NewManager(ctx context.Context, dbPath, webhookURL string, aiCfg config.AIC
 		db.Close()
 		return nil, err
 	}
+	_, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS relix_scheduled_messages (
+		id           TEXT PRIMARY KEY,
+		device_id    TEXT NOT NULL,
+		phone        TEXT NOT NULL,
+		message      TEXT NOT NULL,
+		scheduled_at DATETIME NOT NULL,
+		created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		sent_at      DATETIME,
+		status       TEXT NOT NULL DEFAULT 'pending'
+	)`)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
 	var replier *ai.Replier
 	if aiCfg.Provider != "" {
 		replier = ai.New(aiCfg.Provider, aiCfg.APIKey, aiCfg.Model, aiCfg.SystemPrompt, aiCfg.BaseURL, aiCfg.Headers, aiCfg.MaxTokens)
 	}
 
-	return &Manager{
+	m := &Manager{
 		linked:       make(map[string]*device),
 		pending:      make(map[string]*device),
 		container:    container,
@@ -98,7 +112,9 @@ func NewManager(ctx context.Context, dbPath, webhookURL string, aiCfg config.AIC
 		Hub:          newHub(),
 		aiReplier:    replier,
 		skipGroupsAI: aiCfg.SkipGroups,
-	}, nil
+	}
+	m.startScheduler(ctx)
+	return m, nil
 }
 
 func (m *Manager) makeAIReplyFunc() func(ctx context.Context, from string, isGroup bool, msg string) (string, error) {
@@ -952,4 +968,119 @@ func (m *Manager) SubscribePresence(ctx context.Context, deviceID, phone string)
 		return fmt.Errorf("device %q not found", deviceID)
 	}
 	return d.wac.SubscribePresence(ctx, parseJID(phone))
+}
+
+// --- Scheduled messages ---
+
+type ScheduledMessage struct {
+	ID          string     `json:"id"`
+	DeviceID    string     `json:"device_id"`
+	Phone       string     `json:"phone"`
+	Message     string     `json:"message"`
+	ScheduledAt time.Time  `json:"scheduled_at"`
+	CreatedAt   time.Time  `json:"created_at"`
+	SentAt      *time.Time `json:"sent_at,omitempty"`
+	Status      string     `json:"status"` // pending, sent, failed, cancelled
+}
+
+func (m *Manager) ScheduleMessage(ctx context.Context, deviceID, phone, message string, scheduledAt time.Time) (*ScheduledMessage, error) {
+	id := uuid.New().String()
+	now := time.Now().UTC()
+	_, err := m.db.ExecContext(ctx,
+		`INSERT INTO relix_scheduled_messages (id, device_id, phone, message, scheduled_at, created_at, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
+		id, deviceID, phone, message, scheduledAt.UTC(), now,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &ScheduledMessage{
+		ID: id, DeviceID: deviceID, Phone: phone, Message: message,
+		ScheduledAt: scheduledAt, CreatedAt: now, Status: "pending",
+	}, nil
+}
+
+func (m *Manager) ListScheduledMessages(ctx context.Context, deviceID string) ([]ScheduledMessage, error) {
+	rows, err := m.db.QueryContext(ctx,
+		`SELECT id, device_id, phone, message, scheduled_at, created_at, sent_at, status
+		 FROM relix_scheduled_messages WHERE device_id = ? ORDER BY scheduled_at ASC`, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ScheduledMessage
+	for rows.Next() {
+		var s ScheduledMessage
+		var sentAt sql.NullTime
+		if err := rows.Scan(&s.ID, &s.DeviceID, &s.Phone, &s.Message, &s.ScheduledAt, &s.CreatedAt, &sentAt, &s.Status); err != nil {
+			continue
+		}
+		if sentAt.Valid {
+			t := sentAt.Time
+			s.SentAt = &t
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+func (m *Manager) CancelScheduledMessage(ctx context.Context, id string) error {
+	res, err := m.db.ExecContext(ctx,
+		`UPDATE relix_scheduled_messages SET status='cancelled' WHERE id=? AND status='pending'`, id)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return fmt.Errorf("scheduled message not found or already sent: %s", id)
+	}
+	return nil
+}
+
+func (m *Manager) startScheduler(ctx context.Context) {
+	go func() {
+		ticker := time.NewTicker(30 * time.Second)
+		defer ticker.Stop()
+		m.processScheduled(ctx)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				m.processScheduled(ctx)
+			}
+		}
+	}()
+}
+
+func (m *Manager) processScheduled(ctx context.Context) {
+	rows, err := m.db.QueryContext(ctx,
+		`SELECT id, device_id, phone, message FROM relix_scheduled_messages
+		 WHERE status='pending' AND scheduled_at <= ? LIMIT 50`,
+		time.Now().UTC())
+	if err != nil {
+		slog.Warn("scheduler query error", "err", err)
+		return
+	}
+	type job struct{ id, deviceID, phone, message string }
+	var jobs []job
+	for rows.Next() {
+		var j job
+		if err := rows.Scan(&j.id, &j.deviceID, &j.phone, &j.message); err == nil {
+			jobs = append(jobs, j)
+		}
+	}
+	rows.Close()
+
+	for _, j := range jobs {
+		sendErr := m.SendText(ctx, j.deviceID, j.phone, j.message, "", "")
+		status := "sent"
+		if sendErr != nil {
+			status = "failed"
+			slog.Warn("scheduled send failed", "id", j.id, "err", sendErr)
+		}
+		now := time.Now().UTC()
+		m.db.ExecContext(ctx,
+			`UPDATE relix_scheduled_messages SET status=?, sent_at=? WHERE id=?`,
+			status, now, j.id)
+	}
 }
