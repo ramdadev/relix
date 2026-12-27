@@ -1290,6 +1290,124 @@ func imageBytes(r *http.Request) ([]byte, error) {
 	return base64.StdEncoding.DecodeString(body.Image)
 }
 
+// sendImage and sendVideo are semantic aliases for sendMedia —
+// MIME type is detected automatically; they accept the same payload.
+func (h *handler) sendImage(w http.ResponseWriter, r *http.Request) { h.sendMedia(w, r) }
+func (h *handler) sendVideo(w http.ResponseWriter, r *http.Request) { h.sendMedia(w, r) }
+
+func (h *handler) sendAudio(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		h.sendAudioUpload(w, r)
+		return
+	}
+	var req struct {
+		Phone string `json:"phone"`
+		URL   string `json:"url"`
+		PTT   bool   `json:"ptt"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || req.URL == "" {
+		jsonError(w, "phone and url required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.SendAudio(r.Context(), r.PathValue("id"), req.Phone, req.URL, req.PTT); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"status": "sent"})
+}
+
+func (h *handler) sendAudioUpload(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		jsonError(w, "failed to parse form", http.StatusBadRequest)
+		return
+	}
+	phone := r.FormValue("phone")
+	if phone == "" {
+		jsonError(w, "phone required", http.StatusBadRequest)
+		return
+	}
+	ptt := r.FormValue("ptt") == "true"
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		jsonError(w, "file required", http.StatusBadRequest)
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(file)
+	if err != nil {
+		jsonError(w, "failed to read file", http.StatusInternalServerError)
+		return
+	}
+	mimeType := header.Header.Get("Content-Type")
+	if mimeType == "" {
+		mimeType = http.DetectContentType(data)
+	}
+	if err := h.mgr.SendAudioData(r.Context(), r.PathValue("id"), phone, data, mimeType, ptt); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"status": "sent"})
+}
+
+func (h *handler) sendDocument(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		h.sendDocumentUpload(w, r)
+		return
+	}
+	var req struct {
+		Phone    string `json:"phone"`
+		URL      string `json:"url"`
+		Filename string `json:"filename"`
+		Caption  string `json:"caption"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || req.URL == "" {
+		jsonError(w, "phone and url required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.SendDocument(r.Context(), r.PathValue("id"), req.Phone, req.URL, req.Filename, req.Caption); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"status": "sent"})
+}
+
+func (h *handler) sendDocumentUpload(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		jsonError(w, "failed to parse form", http.StatusBadRequest)
+		return
+	}
+	phone := r.FormValue("phone")
+	if phone == "" {
+		jsonError(w, "phone required", http.StatusBadRequest)
+		return
+	}
+	caption := r.FormValue("caption")
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		jsonError(w, "file required", http.StatusBadRequest)
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(file)
+	if err != nil {
+		jsonError(w, "failed to read file", http.StatusInternalServerError)
+		return
+	}
+	mimeType := header.Header.Get("Content-Type")
+	if mimeType == "" {
+		mimeType = http.DetectContentType(data)
+	}
+	filename := r.FormValue("filename")
+	if filename == "" {
+		filename = header.Filename
+	}
+	if err := h.mgr.SendDocumentData(r.Context(), r.PathValue("id"), phone, data, mimeType, filename, caption); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"status": "sent"})
+}
+
 func (h *handler) serveOpenAPI(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(buildOpenAPISpec())

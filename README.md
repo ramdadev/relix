@@ -8,7 +8,8 @@ Relix is a self-hosted WhatsApp gateway built on top of [whatsmeow](https://gith
 
 - **Multi-device** — manage multiple WhatsApp numbers from one instance
 - **Send text** — plain messages or as a reply to a specific message
-- **Send media** — image, audio, video, or document via URL or direct file upload
+- **Send media** — generic endpoint (auto-detects MIME type) or explicit `/send/image`, `/send/video`, `/send/audio`, `/send/document` endpoints
+- **Voice note** — send audio as a push-to-talk voice note with `ptt: true` on `/send/audio`
 - **Send sticker** — send sticker images to any chat
 - **Send location** — send geographic coordinates with optional label
 - **Send contact** — share a vCard contact
@@ -479,9 +480,102 @@ Response:
 
 ---
 
-### Send Media
+### Send Image
 
-Supports two delivery methods — via URL or direct file upload.
+```
+POST /api/devices/{id}/send/image
+Content-Type: application/json
+
+{
+  "phone": "628987654321",
+  "url": "https://example.com/photo.jpg",
+  "caption": "Look at this"
+}
+```
+
+Or via file upload (`multipart/form-data` with `phone`, `caption`, and `file` fields).
+
+Response:
+```json
+{"status": "sent"}
+```
+
+---
+
+### Send Video
+
+```
+POST /api/devices/{id}/send/video
+Content-Type: application/json
+
+{
+  "phone": "628987654321",
+  "url": "https://example.com/clip.mp4",
+  "caption": "Check this out"
+}
+```
+
+Or via file upload (`multipart/form-data` with `phone`, `caption`, and `file` fields).
+
+Response:
+```json
+{"status": "sent"}
+```
+
+---
+
+### Send Audio / Voice Note
+
+```
+POST /api/devices/{id}/send/audio
+Content-Type: application/json
+
+{
+  "phone": "628987654321",
+  "url": "https://example.com/audio.ogg",
+  "ptt": true
+}
+```
+
+Set `ptt: true` to deliver as a **voice note** (push-to-talk); `false` (default) sends as a regular audio file.
+
+For file upload (`multipart/form-data`): use `phone`, `file`, and `ptt=true` fields.
+
+Response:
+```json
+{"status": "sent"}
+```
+
+---
+
+### Send Document
+
+```
+POST /api/devices/{id}/send/document
+Content-Type: application/json
+
+{
+  "phone": "628987654321",
+  "url": "https://example.com/report.pdf",
+  "filename": "monthly-report.pdf",
+  "caption": "Monthly report"
+}
+```
+
+`filename` overrides the displayed name; if omitted it is derived from the URL path.
+
+For file upload (`multipart/form-data`): use `phone`, `file`, `filename` (optional), and `caption` fields.
+
+Response:
+```json
+{"status": "sent"}
+```
+
+---
+
+### Send Media (generic)
+
+The generic endpoint auto-detects MIME type and routes accordingly. Prefer the explicit endpoints above when you know the media type.
 
 #### Via URL
 

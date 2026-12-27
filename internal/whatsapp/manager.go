@@ -734,6 +734,147 @@ func (m *Manager) SendMediaData(ctx context.Context, deviceID, phone string, dat
 	return m.uploadAndSend(ctx, d, phone, data, mimeType, filename, caption)
 }
 
+// SendAudio downloads audio from a URL and sends it.
+// Set ptt=true to send as a voice note (push-to-talk).
+func (m *Manager) SendAudio(ctx context.Context, deviceID, phone, audioURL string, ptt bool) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	resp, err := http.Get(audioURL)
+	if err != nil {
+		return fmt.Errorf("download: %w", err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxMediaBytes+1))
+	if err != nil {
+		return fmt.Errorf("read body: %w", err)
+	}
+	if int64(len(data)) > maxMediaBytes {
+		return fmt.Errorf("media too large (max 50 MB)")
+	}
+	mimeType := strings.Split(resp.Header.Get("Content-Type"), ";")[0]
+	if mimeType == "" {
+		mimeType = http.DetectContentType(data)
+	}
+	return m.uploadAndSendAudio(ctx, d, phone, data, mimeType, ptt)
+}
+
+// SendAudioData sends audio from raw bytes.
+// Set ptt=true to send as a voice note (push-to-talk).
+func (m *Manager) SendAudioData(ctx context.Context, deviceID, phone string, data []byte, mimeType string, ptt bool) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	return m.uploadAndSendAudio(ctx, d, phone, data, mimeType, ptt)
+}
+
+func (m *Manager) uploadAndSendAudio(ctx context.Context, d *device, phone string, data []byte, mimeType string, ptt bool) error {
+	jid := parseJID(phone)
+	up, err := d.wac.Upload(ctx, data, whatsmeow.MediaAudio)
+	if err != nil {
+		return fmt.Errorf("upload: %w", err)
+	}
+	_, err = d.wac.SendMessage(ctx, jid, &waE2E.Message{
+		AudioMessage: &waE2E.AudioMessage{
+			URL:           proto.String(up.URL),
+			DirectPath:    proto.String(up.DirectPath),
+			MediaKey:      up.MediaKey,
+			FileEncSHA256: up.FileEncSHA256,
+			FileSHA256:    up.FileSHA256,
+			FileLength:    proto.Uint64(up.FileLength),
+			Mimetype:      proto.String(mimeType),
+			PTT:           proto.Bool(ptt),
+		},
+	})
+	if err == nil {
+		metricMessagesSent.WithLabelValues(d.id).Inc()
+	}
+	return err
+}
+
+// SendDocument downloads a file from a URL and sends it as a document.
+// If filename is empty it is derived from the URL path.
+func (m *Manager) SendDocument(ctx context.Context, deviceID, phone, docURL, filename, caption string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	resp, err := http.Get(docURL)
+	if err != nil {
+		return fmt.Errorf("download: %w", err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxMediaBytes+1))
+	if err != nil {
+		return fmt.Errorf("read body: %w", err)
+	}
+	if int64(len(data)) > maxMediaBytes {
+		return fmt.Errorf("media too large (max 50 MB)")
+	}
+	mimeType := strings.Split(resp.Header.Get("Content-Type"), ";")[0]
+	if mimeType == "" {
+		mimeType = http.DetectContentType(data)
+	}
+	if filename == "" {
+		filename = path.Base(docURL)
+		if filename == "." || filename == "/" {
+			filename = "file"
+		}
+	}
+	return m.uploadAndSendDocument(ctx, d, phone, data, mimeType, filename, caption)
+}
+
+// SendDocumentData sends a document from raw bytes.
+func (m *Manager) SendDocumentData(ctx context.Context, deviceID, phone string, data []byte, mimeType, filename, caption string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	return m.uploadAndSendDocument(ctx, d, phone, data, mimeType, filename, caption)
+}
+
+func (m *Manager) uploadAndSendDocument(ctx context.Context, d *device, phone string, data []byte, mimeType, filename, caption string) error {
+	jid := parseJID(phone)
+	if filename == "" {
+		if exts, _ := mime.ExtensionsByType(mimeType); len(exts) > 0 {
+			filename = "file" + exts[0]
+		} else {
+			filename = "file"
+		}
+	}
+	up, err := d.wac.Upload(ctx, data, whatsmeow.MediaDocument)
+	if err != nil {
+		return fmt.Errorf("upload: %w", err)
+	}
+	_, err = d.wac.SendMessage(ctx, jid, &waE2E.Message{
+		DocumentMessage: &waE2E.DocumentMessage{
+			URL:           proto.String(up.URL),
+			DirectPath:    proto.String(up.DirectPath),
+			MediaKey:      up.MediaKey,
+			FileEncSHA256: up.FileEncSHA256,
+			FileSHA256:    up.FileSHA256,
+			FileLength:    proto.Uint64(up.FileLength),
+			Mimetype:      proto.String(mimeType),
+			FileName:      proto.String(filename),
+			Caption:       proto.String(caption),
+		},
+	})
+	if err == nil {
+		metricMessagesSent.WithLabelValues(d.id).Inc()
+	}
+	return err
+}
+
 func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, data []byte, mimeType, filename, caption string) error {
 	jid := parseJID(phone)
 

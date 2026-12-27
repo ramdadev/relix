@@ -242,6 +242,111 @@ func buildOpenAPISpec() map[string]any {
 					},
 				},
 			},
+			"/api/devices/{id}/send/image": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Send"},
+					"summary":    "Send an image (URL or file upload)",
+					"parameters": []any{idParam},
+					"requestBody": map[string]any{
+						"content": map[string]any{
+							"application/json": map[string]any{
+								"schema":  map[string]any{"type": "object"},
+								"example": map[string]any{"phone": "628987654321", "url": "https://example.com/photo.jpg", "caption": "Look at this"},
+							},
+							"multipart/form-data": map[string]any{
+								"schema": map[string]any{
+									"type": "object",
+									"properties": map[string]any{
+										"phone":   map[string]any{"type": "string"},
+										"caption": map[string]any{"type": "string"},
+										"file":    map[string]any{"type": "string", "format": "binary"},
+									},
+								},
+							},
+						},
+					},
+					"responses": map[string]any{"200": resp(map[string]any{"status": "sent"})},
+				},
+			},
+			"/api/devices/{id}/send/video": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Send"},
+					"summary":    "Send a video (URL or file upload)",
+					"parameters": []any{idParam},
+					"requestBody": map[string]any{
+						"content": map[string]any{
+							"application/json": map[string]any{
+								"schema":  map[string]any{"type": "object"},
+								"example": map[string]any{"phone": "628987654321", "url": "https://example.com/clip.mp4", "caption": "Check this out"},
+							},
+							"multipart/form-data": map[string]any{
+								"schema": map[string]any{
+									"type": "object",
+									"properties": map[string]any{
+										"phone":   map[string]any{"type": "string"},
+										"caption": map[string]any{"type": "string"},
+										"file":    map[string]any{"type": "string", "format": "binary"},
+									},
+								},
+							},
+						},
+					},
+					"responses": map[string]any{"200": resp(map[string]any{"status": "sent"})},
+				},
+			},
+			"/api/devices/{id}/send/audio": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Send"},
+					"summary":    "Send audio or voice note (URL or file upload); set ptt=true for voice note",
+					"parameters": []any{idParam},
+					"requestBody": map[string]any{
+						"content": map[string]any{
+							"application/json": map[string]any{
+								"schema":  map[string]any{"type": "object"},
+								"example": map[string]any{"phone": "628987654321", "url": "https://example.com/audio.ogg", "ptt": true},
+							},
+							"multipart/form-data": map[string]any{
+								"schema": map[string]any{
+									"type": "object",
+									"properties": map[string]any{
+										"phone": map[string]any{"type": "string"},
+										"ptt":   map[string]any{"type": "string", "enum": []any{"true", "false"}, "description": "Send as voice note"},
+										"file":  map[string]any{"type": "string", "format": "binary"},
+									},
+								},
+							},
+						},
+					},
+					"responses": map[string]any{"200": resp(map[string]any{"status": "sent"})},
+				},
+			},
+			"/api/devices/{id}/send/document": map[string]any{
+				"post": map[string]any{
+					"tags":       []any{"Send"},
+					"summary":    "Send a document/file with an explicit filename (URL or file upload)",
+					"parameters": []any{idParam},
+					"requestBody": map[string]any{
+						"content": map[string]any{
+							"application/json": map[string]any{
+								"schema":  map[string]any{"type": "object"},
+								"example": map[string]any{"phone": "628987654321", "url": "https://example.com/report.pdf", "filename": "report.pdf", "caption": "Monthly report"},
+							},
+							"multipart/form-data": map[string]any{
+								"schema": map[string]any{
+									"type": "object",
+									"properties": map[string]any{
+										"phone":    map[string]any{"type": "string"},
+										"filename": map[string]any{"type": "string", "description": "Override the displayed filename"},
+										"caption":  map[string]any{"type": "string"},
+										"file":     map[string]any{"type": "string", "format": "binary"},
+									},
+								},
+							},
+						},
+					},
+					"responses": map[string]any{"200": resp(map[string]any{"status": "sent"})},
+				},
+			},
 			"/api/devices/{id}/send/sticker": map[string]any{
 				"post": map[string]any{
 					"tags":       []any{"Send"},
