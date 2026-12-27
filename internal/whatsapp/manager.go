@@ -86,7 +86,7 @@ func NewManager(ctx context.Context, dbPath, webhookURL string, aiCfg config.AIC
 	}
 	var replier *ai.Replier
 	if aiCfg.Provider != "" {
-		replier = ai.New(aiCfg.Provider, aiCfg.APIKey, aiCfg.Model, aiCfg.SystemPrompt, aiCfg.BaseURL, aiCfg.URL, aiCfg.Headers, aiCfg.MaxTokens)
+		replier = ai.New(aiCfg.Provider, aiCfg.APIKey, aiCfg.Model, aiCfg.SystemPrompt, aiCfg.BaseURL, aiCfg.Headers, aiCfg.MaxTokens)
 	}
 
 	return &Manager{

@@ -5,15 +5,14 @@ import (
 )
 
 type AIConfig struct {
-	// Provider selects the backend: "openai" (default, works with any OpenAI-compatible API),
-	// "anthropic", or "webhook" (fully custom — Relix POSTs context and reads the reply).
+	// Provider selects the backend: "openai" (default, works with any OpenAI-compatible API)
+	// or "anthropic". Use base_url to point openai at any compatible endpoint.
 	Provider     string            `mapstructure:"provider"`
 	APIKey       string            `mapstructure:"api_key"`
 	Model        string            `mapstructure:"model"`
 	SystemPrompt string            `mapstructure:"system_prompt"`
-	BaseURL      string            `mapstructure:"base_url"`    // override endpoint for openai-compatible APIs
-	URL          string            `mapstructure:"url"`         // used by provider=webhook
-	Headers      map[string]string `mapstructure:"headers"`     // extra HTTP headers for any provider
+	BaseURL      string            `mapstructure:"base_url"` // override for openai-compatible APIs (Groq, Ollama, Mistral, …)
+	Headers      map[string]string `mapstructure:"headers"`  // extra HTTP headers for any provider
 	MaxTokens    int               `mapstructure:"max_tokens"`
 	SkipGroups   bool              `mapstructure:"skip_groups"`
 }

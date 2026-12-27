@@ -802,7 +802,7 @@ Response:
 
 ## AI Auto-Reply
 
-Relix can automatically reply to incoming messages using any AI backend. It is not tied to a specific provider — choose whichever fits your stack.
+Relix can automatically reply to incoming messages using any AI backend.
 
 ### Option A — Anthropic Claude
 
@@ -816,44 +816,30 @@ ai_reply:
   skip_groups: true
 ```
 
-### Option B — OpenAI-compatible (OpenAI, Groq, Mistral, Together, Fireworks, Ollama, LM Studio, …)
+### Option B — OpenAI-compatible
+
+Covers OpenAI, Groq, Mistral, Together, Fireworks, Ollama, LM Studio, and any other service that speaks `/v1/chat/completions`. Set `base_url` to point at any compatible endpoint.
 
 ```yaml
 ai_reply:
   provider: openai
   api_key: sk-...
   model: gpt-4o-mini
-  base_url: https://api.groq.com/openai/v1   # omit to use OpenAI
+  base_url: https://api.groq.com/openai/v1   # omit to use OpenAI default
   system_prompt: "Reply concisely and helpfully."
   max_tokens: 1024
   skip_groups: true
+  headers:                        # optional — extra headers for any provider
+    X-Custom-Header: "value"
 ```
 
-### Option C — Custom webhook (fully provider-agnostic)
-
-Point Relix to any HTTP endpoint you control. Relix sends:
-
-```json
-{ "message": "Ada diskon hari ini?", "from": "628123456789", "is_group": false }
-```
-
-Your endpoint returns JSON with any of `reply`, `text`, `message`, `content`, or `response` — or just plain text. Behind it you can call Gemini, DeepSeek, Llama, Cohere, or anything else.
-
-```yaml
-ai_reply:
-  provider: webhook
-  url: https://your-ai-proxy.com/reply
-  headers:                          # optional — add any HTTP headers
-    Authorization: "Bearer your-token"
-  skip_groups: true
-```
-
-**Common options (all providers):**
+**All options:**
 
 | Field | Description |
 |-------|-------------|
 | `skip_groups` | Don't reply in group chats (default: `false`) |
 | `max_tokens` | Max tokens in the AI response (default: `1024`) |
+| `base_url` | Override the API endpoint (openai provider only) |
 | `headers` | Extra HTTP headers sent with every AI request |
 
 Each incoming text message triggers a goroutine that calls the configured backend and sends the reply back to the sender. Errors are logged and silently dropped — the original webhook delivery is not affected.

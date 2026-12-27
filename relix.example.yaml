@@ -7,7 +7,7 @@ rate_limit: 10  # requests per second, 0 = disabled
 
 # ── AI auto-reply (optional) ──────────────────────────────────────────────────
 # Relix can automatically reply to incoming text messages using any AI backend.
-# Pick ONE of the three provider modes below.
+# Pick ONE of the two provider modes below.
 
 # --- Option A: Anthropic Claude ---
 # ai_reply:
@@ -18,7 +18,10 @@ rate_limit: 10  # requests per second, 0 = disabled
 #   max_tokens: 1024
 #   skip_groups: true   # jangan balas pesan grup
 
-# --- Option B: OpenAI-compatible (OpenAI, Groq, Mistral, Together, Fireworks, Ollama, LM Studio, …) ---
+# --- Option B: OpenAI-compatible ---
+# Covers OpenAI, Groq, Mistral, Together, Fireworks, Ollama, LM Studio,
+# and any other service that speaks /v1/chat/completions.
+# Just set base_url to point at your endpoint.
 # ai_reply:
 #   provider: openai
 #   api_key: sk-...
@@ -27,14 +30,5 @@ rate_limit: 10  # requests per second, 0 = disabled
 #   system_prompt: "Balas dengan singkat dan ramah."
 #   max_tokens: 1024
 #   skip_groups: true
-
-# --- Option C: Custom webhook (bebas provider — Gemini, DeepSeek, Llama, dll.) ---
-# Relix POST ke URL-mu dengan body:  {"message":"...", "from":"628...", "is_group":false}
-# Endpoint-mu kembalikan JSON: {"reply":"..."} atau plain text.
-# ai_reply:
-#   provider: webhook
-#   url: https://your-ai-proxy.com/reply
 #   headers:                     # opsional — tambah header apapun
-#     Authorization: "Bearer your-token"
-#     X-Custom: "value"
-#   skip_groups: true
+#     X-Custom-Header: "value"
