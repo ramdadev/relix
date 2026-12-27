@@ -1,0 +1,5 @@
+host: 0.0.0.0
+port: 8080
+db: relix.db
+api_key: your-secret-key
+webhook_url: https://your-app.com/webhook/whatsapp

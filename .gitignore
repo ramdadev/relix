@@ -1,0 +1,6 @@
+relix
+*.db
+*.db-shm
+*.db-wal
+relix.yaml
+.env
