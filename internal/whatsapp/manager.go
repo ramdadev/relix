@@ -14,6 +14,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"text/template"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -22,6 +23,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/matramdans/relix/config"
 	"github.com/matramdans/relix/internal/ai"
+	"github.com/matramdans/relix/internal/chatwoot"
+	"github.com/matramdans/relix/internal/n8n"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/appstate"
 	"go.mau.fi/whatsmeow/proto/waCommon"
@@ -64,19 +67,22 @@ func (d *device) info() DeviceInfo {
 // Manager holds all WhatsApp device connections.
 // Linked devices are keyed by phone number; pending (pre-scan) by UUID.
 type Manager struct {
-	mu            sync.RWMutex
-	linked        map[string]*device // phone -> device
-	pending       map[string]*device // uuid -> device
-	container     *sqlstore.Container
-	webhookURL    string  // global default
-	webhookSecret string  // HMAC-SHA256 signing secret (optional)
-	db            *sql.DB // stores per-device webhook URLs
-	Hub           *Hub
-	aiReplier     *ai.Replier
-	skipGroupsAI  bool
-	maxHistory    int
-	historyTTL    time.Duration
-	dbDriver      string // "sqlite" or "pgx"
+	mu              sync.RWMutex
+	linked          map[string]*device // phone -> device
+	pending         map[string]*device // uuid -> device
+	container       *sqlstore.Container
+	webhookURL      string             // global default
+	webhookSecret   string             // HMAC-SHA256 signing secret (optional)
+	webhookTemplate *template.Template // nil = use default JSON
+	db              *sql.DB            // stores per-device webhook URLs
+	Hub             *Hub
+	aiReplier       *ai.Replier
+	skipGroupsAI    bool
+	maxHistory      int
+	historyTTL      time.Duration
+	dbDriver        string // "sqlite" or "pgx"
+	chatwootClient  *chatwoot.Client
+	n8nClient       *n8n.Client
 }
 
 // rewrite replaces ? placeholders with $1, $2, … for PostgreSQL.
@@ -98,7 +104,7 @@ func (m *Manager) rewrite(query string) string {
 	return b.String()
 }
 
-func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, webhookSecret string, aiCfg config.AIConfig) (*Manager, error) {
+func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, webhookSecret, webhookTemplateStr string, aiCfg config.AIConfig, chatwootCfg config.ChatwootConfig, n8nCfg config.N8nConfig) (*Manager, error) {
 	driver := dbCfg.Driver
 	if driver == "" {
 		driver = "sqlite"
@@ -193,22 +199,71 @@ func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, we
 		replier = ai.New(aiCfg.Provider, aiCfg.APIKey, aiCfg.Model, aiCfg.SystemPrompt, aiCfg.BaseURL, aiCfg.Headers, aiCfg.MaxTokens)
 	}
 
+	var webhookTmpl *template.Template
+	if webhookTemplateStr != "" {
+		t, err := template.New("webhook").Parse(webhookTemplateStr)
+		if err != nil {
+			slog.Warn("webhook_template parse failed, using default JSON", "err", err)
+		} else {
+			webhookTmpl = t
+		}
+	}
+
+	var chatwootClient *chatwoot.Client
+	if chatwootCfg.URL != "" {
+		chatwootClient = chatwoot.New(chatwootCfg.URL, chatwootCfg.APIKey, chatwootCfg.AccountID, chatwootCfg.InboxID)
+		slog.Info("chatwoot integration enabled", "url", chatwootCfg.URL)
+	}
+
+	var n8nClient *n8n.Client
+	if n8nCfg.WebhookURL != "" {
+		n8nClient = n8n.New(n8nCfg.WebhookURL, n8nCfg.APIKey)
+		slog.Info("n8n integration enabled", "webhook_url", n8nCfg.WebhookURL)
+	}
+
 	m := &Manager{
-		linked:        make(map[string]*device),
-		pending:       make(map[string]*device),
-		container:     container,
-		webhookURL:    webhookURL,
-		webhookSecret: webhookSecret,
-		db:            db,
-		Hub:           newHub(),
-		aiReplier:     replier,
-		skipGroupsAI:  aiCfg.SkipGroups,
-		maxHistory:    aiCfg.MaxHistory,
-		historyTTL:    time.Duration(aiCfg.HistoryTTL) * time.Second,
-		dbDriver:      driver,
+		linked:          make(map[string]*device),
+		pending:         make(map[string]*device),
+		container:       container,
+		webhookURL:      webhookURL,
+		webhookSecret:   webhookSecret,
+		webhookTemplate: webhookTmpl,
+		db:              db,
+		Hub:             newHub(),
+		aiReplier:       replier,
+		skipGroupsAI:    aiCfg.SkipGroups,
+		maxHistory:      aiCfg.MaxHistory,
+		historyTTL:      time.Duration(aiCfg.HistoryTTL) * time.Second,
+		dbDriver:        driver,
+		chatwootClient:  chatwootClient,
+		n8nClient:       n8nClient,
 	}
 	m.startScheduler(ctx)
 	return m, nil
+}
+
+func (m *Manager) makeChatwootPostFunc() func(ctx context.Context, phone, pushName, message string) {
+	if m.chatwootClient == nil {
+		return nil
+	}
+	cl := m.chatwootClient
+	return func(ctx context.Context, phone, pushName, message string) {
+		if err := cl.SendMessage(ctx, phone, pushName, message); err != nil {
+			slog.Warn("chatwoot delivery failed", "phone", phone, "err", err)
+		}
+	}
+}
+
+func (m *Manager) makeN8nPostFunc() func(ctx context.Context, from, pushName, messageID, message string, ts time.Time) {
+	if m.n8nClient == nil {
+		return nil
+	}
+	cl := m.n8nClient
+	return func(ctx context.Context, from, pushName, messageID, message string, ts time.Time) {
+		if err := cl.Send(ctx, from, pushName, messageID, message, ts); err != nil {
+			slog.Warn("n8n delivery failed", "from", from, "err", err)
+		}
+	}
 }
 
 func (m *Manager) makeAIReplyFunc() func(ctx context.Context, d *device, from string, isGroup bool, msg string) (string, error) {
@@ -314,13 +369,16 @@ func (m *Manager) ConnectAll(ctx context.Context) error {
 			webhookURL = m.webhookURL
 		}
 		d := &device{
-			id:            phone,
-			wac:           whatsmeow.NewClient(ds, waLog.Noop),
-			webhookURL:    webhookURL,
-			webhookSecret: m.webhookSecret,
-			broadcast:     m.Hub.Broadcast,
-			msgCache:      make(map[string]*events.Message),
-			aiReply:       m.makeAIReplyFunc(),
+			id:              phone,
+			wac:             whatsmeow.NewClient(ds, waLog.Noop),
+			webhookURL:      webhookURL,
+			webhookSecret:   m.webhookSecret,
+			webhookTemplate: m.webhookTemplate,
+			broadcast:       m.Hub.Broadcast,
+			msgCache:        make(map[string]*events.Message),
+			aiReply:         m.makeAIReplyFunc(),
+			chatwootPost:    m.makeChatwootPostFunc(),
+			n8nPost:         m.makeN8nPostFunc(),
 		}
 		d.wac.AddEventHandler(d.handleEvent)
 		// Apply per-device proxy if configured
@@ -375,7 +433,18 @@ func (m *Manager) AddDevice(ctx context.Context, webhookURL string) (string, err
 	wac := whatsmeow.NewClient(ds, waLog.Noop)
 
 	id := uuid.New().String()
-	d := &device{id: id, wac: wac, webhookURL: webhookURL, webhookSecret: m.webhookSecret, broadcast: m.Hub.Broadcast, msgCache: make(map[string]*events.Message), aiReply: m.makeAIReplyFunc()}
+	d := &device{
+		id:              id,
+		wac:             wac,
+		webhookURL:      webhookURL,
+		webhookSecret:   m.webhookSecret,
+		webhookTemplate: m.webhookTemplate,
+		broadcast:       m.Hub.Broadcast,
+		msgCache:        make(map[string]*events.Message),
+		aiReply:         m.makeAIReplyFunc(),
+		chatwootPost:    m.makeChatwootPostFunc(),
+		n8nPost:         m.makeN8nPostFunc(),
+	}
 	wac.AddEventHandler(d.handleEvent)
 
 	qrChan, err := wac.GetQRChannel(ctx)
@@ -942,7 +1011,15 @@ func (m *Manager) AddDeviceWithPairing(ctx context.Context, phone, webhookURL st
 	ds := m.container.NewDevice()
 	wac := whatsmeow.NewClient(ds, waLog.Noop)
 	id := uuid.New().String()
-	d := &device{id: id, wac: wac, webhookURL: webhookURL, webhookSecret: m.webhookSecret}
+	d := &device{
+		id:              id,
+		wac:             wac,
+		webhookURL:      webhookURL,
+		webhookSecret:   m.webhookSecret,
+		webhookTemplate: m.webhookTemplate,
+		chatwootPost:    m.makeChatwootPostFunc(),
+		n8nPost:         m.makeN8nPostFunc(),
+	}
 	wac.AddEventHandler(d.handleEvent)
 
 	if err := wac.Connect(); err != nil {

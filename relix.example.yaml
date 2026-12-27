@@ -45,3 +45,40 @@ rate_limit: 10  # requests per second, 0 = disabled
 #   history_ttl: 3600            # seconds of inactivity before history resets (default: 3600 = 1h)
 #   headers:                     # opsional — tambah header apapun
 #     X-Custom-Header: "value"
+
+# ── Webhook template (optional) ───────────────────────────────────────────────
+# Override the default JSON webhook payload with a custom Go template.
+# The template data is the incoming message payload struct (same fields as the
+# default JSON: .Event, .MessageID, .DeviceID, .From, .PushName, .Message,
+# .MediaType, .MediaMime, .Caption, .IsGroup, .Time).
+# Leave this key absent or empty to use the default JSON format.
+#
+# webhook_template: |
+#   {
+#     "type": "whatsapp_message",
+#     "from": "{{.From}}",
+#     "text": "{{.Message}}",
+#     "timestamp": "{{.Time.Unix}}"
+#   }
+
+# ── Chatwoot integration (optional) ───────────────────────────────────────────
+# When enabled, every incoming WhatsApp text message is forwarded to Chatwoot:
+# a contact is found (or created) for the sender, a conversation is opened (or
+# reused), and the message is posted as an incoming message.
+# Leave url empty (or remove the block) to disable.
+#
+# chatwoot:
+#   url: https://chatwoot.example.com
+#   api_key: your-agent-bot-token
+#   account_id: 1
+#   inbox_id: 1
+
+# ── n8n integration (optional) ────────────────────────────────────────────────
+# When enabled, every incoming WhatsApp text message is posted to the n8n
+# webhook URL in WhatsApp Business API format, compatible with n8n's WhatsApp
+# trigger node.
+# Leave webhook_url empty (or remove the block) to disable.
+#
+# n8n:
+#   webhook_url: https://your-n8n.com/webhook/abc123
+#   api_key: ""   # optional — sent as X-N8N-API-KEY header when non-empty
