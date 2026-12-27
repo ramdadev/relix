@@ -9,7 +9,7 @@ import (
 )
 
 type handler struct {
-	wa     *whatsapp.Client
+	mgr    *whatsapp.Manager
 	apiKey string
 }
 
@@ -28,53 +28,94 @@ func (h *handler) health(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(`{"status":"ok"}`))
 }
 
-func (h *handler) status(w http.ResponseWriter, r *http.Request) {
-	jsonOK(w, h.wa.Status())
+func (h *handler) listDevices(w http.ResponseWriter, r *http.Request) {
+	jsonOK(w, h.mgr.Devices())
 }
 
-func (h *handler) qr(w http.ResponseWriter, r *http.Request) {
-	code := h.wa.GetQR()
+func (h *handler) addDevice(w http.ResponseWriter, r *http.Request) {
+	id, err := h.mgr.AddDevice(r.Context())
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusCreated)
+	jsonOK(w, map[string]string{"device_id": id})
+}
+
+func (h *handler) removeDevice(w http.ResponseWriter, r *http.Request) {
+	if err := h.mgr.RemoveDevice(r.Context(), r.PathValue("id")); err != nil {
+		jsonError(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) deviceQR(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	code := h.mgr.GetQR(id)
 	if code == "" {
-		s := h.wa.Status()
-		if s.LoggedIn {
+		info, ok := h.mgr.DeviceStatus(id)
+		if !ok {
+			jsonError(w, "device not found", http.StatusNotFound)
+		} else if info.LoggedIn {
 			jsonError(w, "already logged in", http.StatusConflict)
 		} else {
-			jsonError(w, "no QR available yet, retry in a moment", http.StatusServiceUnavailable)
+			jsonError(w, "no QR yet, retry in a moment", http.StatusServiceUnavailable)
 		}
 		return
 	}
-
 	png, err := qrcode.Encode(code, qrcode.Medium, 256)
 	if err != nil {
-		jsonError(w, "failed to generate QR", http.StatusInternalServerError)
+		jsonError(w, "qr encode failed", http.StatusInternalServerError)
 		return
 	}
-
 	w.Header().Set("Content-Type", "image/png")
 	w.Write(png)
 }
 
-type sendRequest struct {
+func (h *handler) deviceStatus(w http.ResponseWriter, r *http.Request) {
+	info, ok := h.mgr.DeviceStatus(r.PathValue("id"))
+	if !ok {
+		jsonError(w, "device not found", http.StatusNotFound)
+		return
+	}
+	jsonOK(w, info)
+}
+
+type sendTextReq struct {
 	Phone   string `json:"phone"`
 	Message string `json:"message"`
 }
 
-func (h *handler) send(w http.ResponseWriter, r *http.Request) {
-	var req sendRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		jsonError(w, "invalid request body", http.StatusBadRequest)
+func (h *handler) sendText(w http.ResponseWriter, r *http.Request) {
+	var req sendTextReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || req.Message == "" {
+		jsonError(w, "phone and message required", http.StatusBadRequest)
 		return
 	}
-	if req.Phone == "" || req.Message == "" {
-		jsonError(w, "phone and message are required", http.StatusBadRequest)
-		return
-	}
-
-	if err := h.wa.SendText(r.Context(), req.Phone, req.Message); err != nil {
+	if err := h.mgr.SendText(r.Context(), r.PathValue("id"), req.Phone, req.Message); err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	jsonOK(w, map[string]string{"status": "sent"})
+}
 
+type sendMediaReq struct {
+	Phone   string `json:"phone"`
+	URL     string `json:"url"`
+	Caption string `json:"caption"`
+}
+
+func (h *handler) sendMedia(w http.ResponseWriter, r *http.Request) {
+	var req sendMediaReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || req.URL == "" {
+		jsonError(w, "phone and url required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.SendMedia(r.Context(), r.PathValue("id"), req.Phone, req.URL, req.Caption); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	jsonOK(w, map[string]string{"status": "sent"})
 }
 

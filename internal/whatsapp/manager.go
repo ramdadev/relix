@@ -1,0 +1,310 @@
+package whatsapp
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"log/slog"
+	"mime"
+	"net/http"
+	"path"
+	"strings"
+	"sync"
+
+	_ "modernc.org/sqlite"
+
+	"github.com/google/uuid"
+	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/store/sqlstore"
+	"go.mau.fi/whatsmeow/types"
+	waLog "go.mau.fi/whatsmeow/util/log"
+	"google.golang.org/protobuf/proto"
+)
+
+type DeviceInfo struct {
+	ID        string `json:"id"`
+	Phone     string `json:"phone,omitempty"`
+	Connected bool   `json:"connected"`
+	LoggedIn  bool   `json:"logged_in"`
+	QRPending bool   `json:"qr_pending"`
+}
+
+func (d *device) info() DeviceInfo {
+	d.qrMu.RLock()
+	qr := d.latestQR
+	d.qrMu.RUnlock()
+
+	phone := ""
+	if d.wac.Store.ID != nil {
+		phone = d.wac.Store.ID.User
+	}
+	return DeviceInfo{
+		ID:        d.id,
+		Phone:     phone,
+		Connected: d.wac.IsConnected(),
+		LoggedIn:  d.wac.IsLoggedIn(),
+		QRPending: qr != "",
+	}
+}
+
+// Manager holds all WhatsApp device connections.
+// Linked devices are keyed by phone number; pending (pre-scan) by UUID.
+type Manager struct {
+	mu         sync.RWMutex
+	linked     map[string]*device // phone -> device
+	pending    map[string]*device // uuid -> device
+	container  *sqlstore.Container
+	webhookURL string
+}
+
+func NewManager(ctx context.Context, dbPath, webhookURL string) (*Manager, error) {
+	container, err := sqlstore.New(ctx, "sqlite", "file:"+dbPath+"?_foreign_keys=on", waLog.Noop)
+	if err != nil {
+		return nil, err
+	}
+	return &Manager{
+		linked:     make(map[string]*device),
+		pending:    make(map[string]*device),
+		container:  container,
+		webhookURL: webhookURL,
+	}, nil
+}
+
+// ConnectAll reconnects all previously linked devices from the store.
+func (m *Manager) ConnectAll(ctx context.Context) error {
+	devices, err := m.container.GetAllDevices(ctx)
+	if err != nil {
+		return err
+	}
+	for _, ds := range devices {
+		if ds.ID == nil {
+			continue
+		}
+		phone := ds.ID.User
+		d := &device{
+			id:         phone,
+			wac:        whatsmeow.NewClient(ds, waLog.Noop),
+			webhookURL: m.webhookURL,
+		}
+		d.wac.AddEventHandler(d.handleEvent)
+		if err := d.wac.Connect(); err != nil {
+			slog.Warn("failed to reconnect device", "phone", phone, "err", err)
+		}
+		m.linked[phone] = d
+	}
+	return nil
+}
+
+func (m *Manager) DisconnectAll() {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, d := range m.linked {
+		d.wac.Disconnect()
+	}
+	for _, d := range m.pending {
+		d.wac.Disconnect()
+	}
+}
+
+func (m *Manager) Devices() []DeviceInfo {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := make([]DeviceInfo, 0, len(m.linked)+len(m.pending))
+	for _, d := range m.linked {
+		out = append(out, d.info())
+	}
+	for _, d := range m.pending {
+		out = append(out, d.info())
+	}
+	return out
+}
+
+// AddDevice starts a new QR scan flow. Returns a temporary UUID to poll for the QR.
+// After the user scans, the device moves to linked and its ID becomes the phone number.
+func (m *Manager) AddDevice(ctx context.Context) (string, error) {
+	ds := m.container.NewDevice()
+	wac := whatsmeow.NewClient(ds, waLog.Noop)
+
+	id := uuid.New().String()
+	d := &device{id: id, wac: wac, webhookURL: m.webhookURL}
+	wac.AddEventHandler(d.handleEvent)
+
+	qrChan, err := wac.GetQRChannel(ctx)
+	if err != nil {
+		return "", err
+	}
+	if err := wac.Connect(); err != nil {
+		return "", err
+	}
+
+	go func() {
+		for evt := range qrChan {
+			switch evt.Event {
+			case "code":
+				d.qrMu.Lock()
+				d.latestQR = evt.Code
+				d.qrMu.Unlock()
+			case "success":
+				d.qrMu.Lock()
+				d.latestQR = ""
+				d.qrMu.Unlock()
+
+				m.mu.Lock()
+				delete(m.pending, id)
+				phone := wac.Store.ID.User
+				d.id = phone
+				m.linked[phone] = d
+				m.mu.Unlock()
+
+				slog.Info("device linked", "phone", phone)
+			}
+		}
+	}()
+
+	m.mu.Lock()
+	m.pending[id] = d
+	m.mu.Unlock()
+
+	return id, nil
+}
+
+func (m *Manager) find(id string) (*device, bool) {
+	if d, ok := m.linked[id]; ok {
+		return d, true
+	}
+	if d, ok := m.pending[id]; ok {
+		return d, true
+	}
+	return nil, false
+}
+
+func (m *Manager) GetQR(id string) string {
+	m.mu.RLock()
+	d, ok := m.find(id)
+	m.mu.RUnlock()
+	if !ok {
+		return ""
+	}
+	d.qrMu.RLock()
+	defer d.qrMu.RUnlock()
+	return d.latestQR
+}
+
+func (m *Manager) DeviceStatus(id string) (DeviceInfo, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	d, ok := m.find(id)
+	if !ok {
+		return DeviceInfo{}, false
+	}
+	return d.info(), true
+}
+
+func (m *Manager) SendText(ctx context.Context, deviceID, phone, text string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	jid := types.NewJID(phone, types.DefaultUserServer)
+	_, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+		Conversation: proto.String(text),
+	})
+	return err
+}
+
+func (m *Manager) SendMedia(ctx context.Context, deviceID, phone, mediaURL, caption string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+
+	resp, err := http.Get(mediaURL)
+	if err != nil {
+		return fmt.Errorf("download: %w", err)
+	}
+	defer resp.Body.Close()
+
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return fmt.Errorf("read body: %w", err)
+	}
+
+	mimeType := strings.Split(resp.Header.Get("Content-Type"), ";")[0]
+	if mimeType == "" {
+		mimeType = http.DetectContentType(data)
+	}
+
+	jid := types.NewJID(phone, types.DefaultUserServer)
+
+	if strings.HasPrefix(mimeType, "image/") {
+		up, err := d.wac.Upload(ctx, data, whatsmeow.MediaImage)
+		if err != nil {
+			return fmt.Errorf("upload: %w", err)
+		}
+		_, err = d.wac.SendMessage(ctx, jid, &waE2E.Message{
+			ImageMessage: &waE2E.ImageMessage{
+				URL:           proto.String(up.URL),
+				DirectPath:    proto.String(up.DirectPath),
+				MediaKey:      up.MediaKey,
+				FileEncSHA256: up.FileEncSHA256,
+				FileSHA256:    up.FileSHA256,
+				FileLength:    proto.Uint64(up.FileLength),
+				Mimetype:      proto.String(mimeType),
+				Caption:       proto.String(caption),
+			},
+		})
+		return err
+	}
+
+	// everything else as document
+	filename := path.Base(mediaURL)
+	if filename == "" || filename == "." || filename == "/" {
+		if exts, _ := mime.ExtensionsByType(mimeType); len(exts) > 0 {
+			filename = "file" + exts[0]
+		} else {
+			filename = "file"
+		}
+	}
+
+	up, err := d.wac.Upload(ctx, data, whatsmeow.MediaDocument)
+	if err != nil {
+		return fmt.Errorf("upload: %w", err)
+	}
+	_, err = d.wac.SendMessage(ctx, jid, &waE2E.Message{
+		DocumentMessage: &waE2E.DocumentMessage{
+			URL:           proto.String(up.URL),
+			DirectPath:    proto.String(up.DirectPath),
+			MediaKey:      up.MediaKey,
+			FileEncSHA256: up.FileEncSHA256,
+			FileSHA256:    up.FileSHA256,
+			FileLength:    proto.Uint64(up.FileLength),
+			Mimetype:      proto.String(mimeType),
+			FileName:      proto.String(filename),
+			Caption:       proto.String(caption),
+		},
+	})
+	return err
+}
+
+func (m *Manager) RemoveDevice(ctx context.Context, id string) error {
+	m.mu.Lock()
+	d, ok := m.find(id)
+	if !ok {
+		m.mu.Unlock()
+		return fmt.Errorf("device %q not found", id)
+	}
+	delete(m.linked, id)
+	delete(m.pending, id)
+	m.mu.Unlock()
+
+	if err := d.wac.Logout(ctx); err != nil {
+		slog.Warn("logout error (continuing)", "err", err)
+	}
+	d.wac.Disconnect()
+	return nil
+}

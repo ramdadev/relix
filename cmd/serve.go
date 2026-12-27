@@ -26,18 +26,17 @@ var serveCmd = &cobra.Command{
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer cancel()
 
-		wa, err := whatsapp.New(ctx, cfg.DB, cfg.WebhookURL)
+		mgr, err := whatsapp.NewManager(ctx, cfg.DB, cfg.WebhookURL)
 		if err != nil {
 			return fmt.Errorf("whatsapp init: %w", err)
 		}
-		defer wa.Disconnect()
+		defer mgr.DisconnectAll()
 
-		if err := wa.Connect(ctx); err != nil {
+		if err := mgr.ConnectAll(ctx); err != nil {
 			return fmt.Errorf("whatsapp connect: %w", err)
 		}
 
-		srv := server.New(cfg, wa)
-		return srv.Start(ctx)
+		return server.New(cfg, mgr).Start(ctx)
 	},
 }
 
@@ -45,7 +44,7 @@ func init() {
 	serveCmd.Flags().String("host", "0.0.0.0", "Host to listen on")
 	serveCmd.Flags().Int("port", 8080, "Port to listen on")
 	serveCmd.Flags().String("db", "relix.db", "SQLite database path")
-	serveCmd.Flags().String("api-key", "", "API key for authentication (leave empty to disable)")
+	serveCmd.Flags().String("api-key", "", "API key (X-API-Key header); leave empty to disable auth")
 	serveCmd.Flags().String("webhook-url", "", "URL to POST incoming messages to")
 
 	viper.BindPFlag("host", serveCmd.Flags().Lookup("host"))

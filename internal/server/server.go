@@ -13,23 +13,28 @@ import (
 
 type Server struct {
 	cfg *config.Config
-	wa  *whatsapp.Client
+	mgr *whatsapp.Manager
 	mux *http.ServeMux
 }
 
-func New(cfg *config.Config, wa *whatsapp.Client) *Server {
-	s := &Server{cfg: cfg, wa: wa, mux: http.NewServeMux()}
+func New(cfg *config.Config, mgr *whatsapp.Manager) *Server {
+	s := &Server{cfg: cfg, mgr: mgr, mux: http.NewServeMux()}
 	s.routes()
 	return s
 }
 
 func (s *Server) routes() {
-	h := &handler{wa: s.wa, apiKey: s.cfg.APIKey}
+	h := &handler{mgr: s.mgr, apiKey: s.cfg.APIKey}
 
 	s.mux.HandleFunc("GET /health", h.health)
-	s.mux.HandleFunc("GET /api/status", h.auth(h.status))
-	s.mux.HandleFunc("GET /api/qr", h.auth(h.qr))
-	s.mux.HandleFunc("POST /api/send", h.auth(h.send))
+
+	s.mux.HandleFunc("GET /api/devices", h.auth(h.listDevices))
+	s.mux.HandleFunc("POST /api/devices", h.auth(h.addDevice))
+	s.mux.HandleFunc("DELETE /api/devices/{id}", h.auth(h.removeDevice))
+	s.mux.HandleFunc("GET /api/devices/{id}/qr", h.auth(h.deviceQR))
+	s.mux.HandleFunc("GET /api/devices/{id}/status", h.auth(h.deviceStatus))
+	s.mux.HandleFunc("POST /api/devices/{id}/send", h.auth(h.sendText))
+	s.mux.HandleFunc("POST /api/devices/{id}/send/media", h.auth(h.sendMedia))
 }
 
 func (s *Server) Start(ctx context.Context) error {
@@ -40,7 +45,6 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 
 	srv := &http.Server{Handler: s.mux}
-
 	go func() {
 		<-ctx.Done()
 		srv.Shutdown(context.Background())
