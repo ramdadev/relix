@@ -17,9 +17,11 @@ import (
 
 	"github.com/google/uuid"
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
 	waLog "go.mau.fi/whatsmeow/util/log"
 	"google.golang.org/protobuf/proto"
 )
@@ -135,6 +137,7 @@ func (m *Manager) ConnectAll(ctx context.Context) error {
 			id:         phone,
 			wac:        whatsmeow.NewClient(ds, waLog.Noop),
 			webhookURL: webhookURL,
+			msgCache:   make(map[string]*events.Message),
 		}
 		d.wac.AddEventHandler(d.handleEvent)
 		if err := d.wac.Connect(); err != nil {
@@ -180,7 +183,7 @@ func (m *Manager) AddDevice(ctx context.Context, webhookURL string) (string, err
 	wac := whatsmeow.NewClient(ds, waLog.Noop)
 
 	id := uuid.New().String()
-	d := &device{id: id, wac: wac, webhookURL: webhookURL}
+	d := &device{id: id, wac: wac, webhookURL: webhookURL, msgCache: make(map[string]*events.Message)}
 	wac.AddEventHandler(d.handleEvent)
 
 	qrChan, err := wac.GetQRChannel(ctx)
@@ -406,6 +409,26 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 		return err
 	}
 
+	if strings.HasPrefix(mimeType, "video/") {
+		up, err := d.wac.Upload(ctx, data, whatsmeow.MediaVideo)
+		if err != nil {
+			return fmt.Errorf("upload: %w", err)
+		}
+		_, err = d.wac.SendMessage(ctx, jid, &waE2E.Message{
+			VideoMessage: &waE2E.VideoMessage{
+				URL:           proto.String(up.URL),
+				DirectPath:    proto.String(up.DirectPath),
+				MediaKey:      up.MediaKey,
+				FileEncSHA256: up.FileEncSHA256,
+				FileSHA256:    up.FileSHA256,
+				FileLength:    proto.Uint64(up.FileLength),
+				Mimetype:      proto.String(mimeType),
+				Caption:       proto.String(caption),
+			},
+		})
+		return err
+	}
+
 	if strings.HasPrefix(mimeType, "audio/") {
 		up, err := d.wac.Upload(ctx, data, whatsmeow.MediaAudio)
 		if err != nil {
@@ -452,6 +475,206 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 		},
 	})
 	return err
+}
+
+// SendSticker sends a sticker (webp) to the given phone.
+func (m *Manager) SendSticker(ctx context.Context, deviceID, phone string, data []byte) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	jid := types.NewJID(phone, types.DefaultUserServer)
+	up, err := d.wac.Upload(ctx, data, whatsmeow.MediaImage)
+	if err != nil {
+		return fmt.Errorf("upload: %w", err)
+	}
+	_, err = d.wac.SendMessage(ctx, jid, &waE2E.Message{
+		StickerMessage: &waE2E.StickerMessage{
+			URL:           proto.String(up.URL),
+			DirectPath:    proto.String(up.DirectPath),
+			MediaKey:      up.MediaKey,
+			FileEncSHA256: up.FileEncSHA256,
+			FileSHA256:    up.FileSHA256,
+			FileLength:    proto.Uint64(up.FileLength),
+			Mimetype:      proto.String("image/webp"),
+		},
+	})
+	return err
+}
+
+// SendLocation sends a location message.
+func (m *Manager) SendLocation(ctx context.Context, deviceID, phone string, lat, lng float64, name, address string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	jid := types.NewJID(phone, types.DefaultUserServer)
+	_, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+		LocationMessage: &waE2E.LocationMessage{
+			DegreesLatitude:  proto.Float64(lat),
+			DegreesLongitude: proto.Float64(lng),
+			Name:             proto.String(name),
+			Address:          proto.String(address),
+		},
+	})
+	return err
+}
+
+// SendContact sends a contact vCard message.
+func (m *Manager) SendContact(ctx context.Context, deviceID, phone, contactName, contactPhone string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	jid := types.NewJID(phone, types.DefaultUserServer)
+	vcard := "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:" + contactName +
+		"\r\nTEL;type=CELL;type=VOICE;waid=" + contactPhone + ":+" + contactPhone +
+		"\r\nEND:VCARD"
+	_, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+		ContactMessage: &waE2E.ContactMessage{
+			DisplayName: proto.String(contactName),
+			Vcard:       proto.String(vcard),
+		},
+	})
+	return err
+}
+
+// SendPoll sends a poll message.
+func (m *Manager) SendPoll(ctx context.Context, deviceID, phone, question string, options []string, selectableCount uint32) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	jid := types.NewJID(phone, types.DefaultUserServer)
+	opts := make([]*waE2E.PollCreationMessage_Option, len(options))
+	for i, o := range options {
+		opts[i] = &waE2E.PollCreationMessage_Option{OptionName: proto.String(o)}
+	}
+	_, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+		PollCreationMessage: &waE2E.PollCreationMessage{
+			Name:                   proto.String(question),
+			Options:                opts,
+			SelectableOptionsCount: proto.Uint32(selectableCount),
+		},
+	})
+	return err
+}
+
+// SetTyping sends a typing or paused presence to the chat.
+func (m *Manager) SetTyping(ctx context.Context, deviceID, phone string, composing bool) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	jid := types.NewJID(phone, types.DefaultUserServer)
+	state := types.ChatPresenceComposing
+	if !composing {
+		state = types.ChatPresencePaused
+	}
+	return d.wac.SendChatPresence(ctx, jid, state, types.ChatPresenceMediaText)
+}
+
+// RevokeMessage deletes a sent message for everyone.
+func (m *Manager) RevokeMessage(ctx context.Context, deviceID, phone, messageID, senderPhone string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	chatJID := types.NewJID(phone, types.DefaultUserServer)
+	senderJID := types.NewJID(senderPhone, types.DefaultUserServer)
+	_, err := d.wac.SendMessage(ctx, chatJID, d.wac.BuildRevoke(chatJID, senderJID, messageID))
+	return err
+}
+
+// ReactMessage sends an emoji reaction to a message. Empty emoji removes the reaction.
+func (m *Manager) ReactMessage(ctx context.Context, deviceID, phone, messageID, senderPhone, emoji string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	chatJID := types.NewJID(phone, types.DefaultUserServer)
+	senderJID := types.NewJID(senderPhone, types.DefaultUserServer)
+	fromMe := senderPhone == d.id
+	_, err := d.wac.SendMessage(ctx, chatJID, &waE2E.Message{
+		ReactionMessage: &waE2E.ReactionMessage{
+			Key: &waCommon.MessageKey{
+				RemoteJID:   proto.String(chatJID.String()),
+				FromMe:      proto.Bool(fromMe),
+				ID:          proto.String(messageID),
+				Participant: proto.String(senderJID.String()),
+			},
+			Text:              proto.String(emoji),
+			SenderTimestampMS: proto.Int64(time.Now().UnixMilli()),
+		},
+	})
+	return err
+}
+
+// EditMessage edits a previously sent text message (within 15 minutes).
+func (m *Manager) EditMessage(ctx context.Context, deviceID, phone, messageID, newText string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	chatJID := types.NewJID(phone, types.DefaultUserServer)
+	_, err := d.wac.SendMessage(ctx, chatJID, d.wac.BuildEdit(chatJID, messageID, &waE2E.Message{
+		Conversation: proto.String(newText),
+	}))
+	return err
+}
+
+// DownloadMedia downloads a media file from an incoming cached message.
+func (m *Manager) DownloadMedia(ctx context.Context, deviceID, messageID string) ([]byte, string, error) {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return nil, "", fmt.Errorf("device %q not found", deviceID)
+	}
+
+	d.msgMu.RLock()
+	evt, ok := d.msgCache[messageID]
+	d.msgMu.RUnlock()
+	if !ok {
+		return nil, "", fmt.Errorf("message %q not found in cache", messageID)
+	}
+
+	data, err := d.wac.DownloadAny(ctx, evt.Message)
+	if err != nil {
+		return nil, "", fmt.Errorf("download: %w", err)
+	}
+
+	mimeType := ""
+	if img := evt.Message.GetImageMessage(); img != nil {
+		mimeType = img.GetMimetype()
+	} else if aud := evt.Message.GetAudioMessage(); aud != nil {
+		mimeType = aud.GetMimetype()
+	} else if vid := evt.Message.GetVideoMessage(); vid != nil {
+		mimeType = vid.GetMimetype()
+	} else if doc := evt.Message.GetDocumentMessage(); doc != nil {
+		mimeType = doc.GetMimetype()
+	}
+	if mimeType == "" {
+		mimeType = http.DetectContentType(data)
+	}
+
+	return data, mimeType, nil
 }
 
 func (m *Manager) RemoveDevice(ctx context.Context, id string) error {

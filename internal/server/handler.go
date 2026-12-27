@@ -217,6 +217,200 @@ func (h *handler) sendMediaUpload(w http.ResponseWriter, r *http.Request) {
 	jsonOK(w, map[string]string{"status": "sent"})
 }
 
+func (h *handler) sendSticker(w http.ResponseWriter, r *http.Request) {
+	var data []byte
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		if err := r.ParseMultipartForm(32 << 20); err != nil {
+			jsonError(w, "failed to parse form", http.StatusBadRequest)
+			return
+		}
+		phone := r.FormValue("phone")
+		if phone == "" {
+			jsonError(w, "phone required", http.StatusBadRequest)
+			return
+		}
+		file, _, err := r.FormFile("file")
+		if err != nil {
+			jsonError(w, "file required", http.StatusBadRequest)
+			return
+		}
+		defer file.Close()
+		b, err := io.ReadAll(file)
+		if err != nil {
+			jsonError(w, "failed to read file", http.StatusInternalServerError)
+			return
+		}
+		if err := h.mgr.SendSticker(r.Context(), r.PathValue("id"), phone, b); err != nil {
+			jsonError(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		jsonOK(w, map[string]string{"status": "sent"})
+		return
+	}
+	var req struct {
+		Phone string `json:"phone"`
+		URL   string `json:"url"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || req.URL == "" {
+		jsonError(w, "phone and url required", http.StatusBadRequest)
+		return
+	}
+	resp, err := http.Get(req.URL)
+	if err != nil {
+		jsonError(w, "download failed: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	defer resp.Body.Close()
+	data, err = io.ReadAll(io.LimitReader(resp.Body, 10<<20))
+	if err != nil {
+		jsonError(w, "failed to read sticker", http.StatusInternalServerError)
+		return
+	}
+	if err := h.mgr.SendSticker(r.Context(), r.PathValue("id"), req.Phone, data); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"status": "sent"})
+}
+
+func (h *handler) sendLocation(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Phone     string  `json:"phone"`
+		Latitude  float64 `json:"latitude"`
+		Longitude float64 `json:"longitude"`
+		Name      string  `json:"name"`
+		Address   string  `json:"address"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" {
+		jsonError(w, "phone, latitude, and longitude required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.SendLocation(r.Context(), r.PathValue("id"), req.Phone, req.Latitude, req.Longitude, req.Name, req.Address); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"status": "sent"})
+}
+
+func (h *handler) sendContact(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Phone        string `json:"phone"`
+		ContactName  string `json:"contact_name"`
+		ContactPhone string `json:"contact_phone"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || req.ContactPhone == "" {
+		jsonError(w, "phone, contact_name, and contact_phone required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.SendContact(r.Context(), r.PathValue("id"), req.Phone, req.ContactName, req.ContactPhone); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"status": "sent"})
+}
+
+func (h *handler) sendPoll(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Phone           string   `json:"phone"`
+		Question        string   `json:"question"`
+		Options         []string `json:"options"`
+		SelectableCount uint32   `json:"selectable_count"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || req.Question == "" || len(req.Options) < 2 {
+		jsonError(w, "phone, question, and at least 2 options required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.SendPoll(r.Context(), r.PathValue("id"), req.Phone, req.Question, req.Options, req.SelectableCount); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"status": "sent"})
+}
+
+func (h *handler) sendPresence(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Phone     string `json:"phone"`
+		Composing bool   `json:"composing"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" {
+		jsonError(w, "phone required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.SetTyping(r.Context(), r.PathValue("id"), req.Phone, req.Composing); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"status": "ok"})
+}
+
+func (h *handler) revokeMessage(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Phone     string `json:"phone"`
+		MessageID string `json:"message_id"`
+		Sender    string `json:"sender"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || req.MessageID == "" {
+		jsonError(w, "phone and message_id required", http.StatusBadRequest)
+		return
+	}
+	if req.Sender == "" {
+		req.Sender = req.Phone
+	}
+	if err := h.mgr.RevokeMessage(r.Context(), r.PathValue("id"), req.Phone, req.MessageID, req.Sender); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"status": "ok"})
+}
+
+func (h *handler) reactMessage(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Phone     string `json:"phone"`
+		MessageID string `json:"message_id"`
+		Sender    string `json:"sender"`
+		Emoji     string `json:"emoji"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || req.MessageID == "" {
+		jsonError(w, "phone and message_id required", http.StatusBadRequest)
+		return
+	}
+	if req.Sender == "" {
+		req.Sender = req.Phone
+	}
+	if err := h.mgr.ReactMessage(r.Context(), r.PathValue("id"), req.Phone, req.MessageID, req.Sender, req.Emoji); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"status": "ok"})
+}
+
+func (h *handler) editMessage(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Phone     string `json:"phone"`
+		MessageID string `json:"message_id"`
+		Message   string `json:"message"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || req.MessageID == "" || req.Message == "" {
+		jsonError(w, "phone, message_id, and message required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.EditMessage(r.Context(), r.PathValue("id"), req.Phone, req.MessageID, req.Message); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"status": "ok"})
+}
+
+func (h *handler) downloadMedia(w http.ResponseWriter, r *http.Request) {
+	data, mimeType, err := h.mgr.DownloadMedia(r.Context(), r.PathValue("id"), r.PathValue("msg_id"))
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", mimeType)
+	w.Write(data)
+}
+
 func jsonOK(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(v)
