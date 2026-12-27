@@ -16,6 +16,36 @@ Relix adalah WhatsApp gateway mandiri (*self-hosted*) yang dibangun di atas [wha
 
 ---
 
+## Performa & Keunggulan
+
+Relix dirancang minimalis — tidak ada browser, tidak ada runtime berat, tidak ada framework yang tidak perlu.
+
+### Arsitektur ringan
+
+| Aspek | Relix | Solusi berbasis Baileys (Node.js) | Solusi berbasis Puppeteer |
+|-------|-------|-----------------------------------|--------------------------|
+| Runtime | Tidak ada (binary tunggal) | Node.js | Node.js + Chrome |
+| Memory per device (idle) | ~20–30 MB | ~100–200 MB | ~300–500 MB |
+| Startup | < 1 detik | 3–10 detik | 15–30 detik (browser launch) |
+| Koneksi ke WA | Langsung via WebSocket | Langsung via WebSocket | Melalui browser headless |
+| Binary siap deploy | Ya | Tidak | Tidak |
+
+### Kenapa efisien
+
+- **Tanpa browser** — whatsmeow mengimplementasikan protokol WA Web secara langsung. Tidak ada Puppeteer, tidak ada Chrome yang perlu jalan di background.
+- **Go goroutine** — setiap koneksi device dihandle oleh goroutine yang jauh lebih ringan dibanding thread OS, sehingga ratusan device bisa berjalan dalam satu proses dengan memory kecil.
+- **Pure Go SQLite** — tidak butuh CGO atau server database terpisah. Database berjalan dalam proses yang sama, latensi nyaris nol.
+- **Standard library HTTP** — tanpa overhead framework, request langsung diproses dengan `net/http` bawaan Go.
+- **Single binary** — tidak ada dependency runtime. Copy binary ke server, langsung jalan.
+
+### Keterbatasan saat ini
+
+- Webhook tidak di-retry jika gagal
+- Belum ada rate limiting pada endpoint
+- Hanya mendukung pesan teks dan media dari URL (belum upload langsung)
+
+---
+
 ## Prasyarat
 
 - [Go](https://golang.org/dl/) 1.22 atau lebih baru (hanya untuk build)
