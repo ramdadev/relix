@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sync"
+	"text/template"
 	"time"
 
 	"github.com/matramdans/relix/internal/ai"
@@ -26,18 +27,21 @@ type chatHistory struct {
 }
 
 type device struct {
-	id            string
-	wac           *whatsmeow.Client
-	webhookURL    string
-	webhookSecret string
-	broadcast     func([]byte)
-	qrMu          sync.RWMutex
-	latestQR      string
-	msgMu         sync.RWMutex
-	msgCache      map[string]*events.Message
-	histMu        sync.Mutex
-	history       map[string]*chatHistory // chat key -> history
-	aiReply       func(ctx context.Context, d *device, from string, isGroup bool, msg string) (string, error)
+	id              string
+	wac             *whatsmeow.Client
+	webhookURL      string
+	webhookSecret   string
+	webhookTemplate *template.Template // nil = use default JSON
+	broadcast       func([]byte)
+	qrMu            sync.RWMutex
+	latestQR        string
+	msgMu           sync.RWMutex
+	msgCache        map[string]*events.Message
+	histMu          sync.Mutex
+	history         map[string]*chatHistory // chat key -> history
+	aiReply         func(ctx context.Context, d *device, from string, isGroup bool, msg string) (string, error)
+	chatwootPost    func(ctx context.Context, phone, pushName, message string)
+	n8nPost         func(ctx context.Context, from, pushName, messageID, message string, ts time.Time)
 }
 
 type webhookPayload struct {
@@ -134,6 +138,14 @@ func (d *device) handleEvent(evt interface{}) {
 			go d.postWebhook(payload, data)
 		}
 
+		if d.chatwootPost != nil && payload.Message != "" {
+			go d.chatwootPost(context.Background(), payload.From, payload.PushName, payload.Message)
+		}
+
+		if d.n8nPost != nil && payload.Message != "" {
+			go d.n8nPost(context.Background(), payload.From, payload.PushName, payload.MessageID, payload.Message, payload.Time)
+		}
+
 		if d.aiReply != nil && payload.Message != "" {
 			go func(from string, isGroup bool, text string) {
 				reply, err := d.aiReply(context.Background(), d, from, isGroup, text)
@@ -174,7 +186,16 @@ func (d *device) handleEvent(evt interface{}) {
 
 var webhookRetryDelays = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}
 
-func (d *device) postWebhook(payload webhookPayload, body []byte) {
+func (d *device) postWebhook(payload webhookPayload, defaultBody []byte) {
+	body := defaultBody
+	if d.webhookTemplate != nil {
+		var buf bytes.Buffer
+		if err := d.webhookTemplate.Execute(&buf, payload); err == nil {
+			body = buf.Bytes()
+		} else {
+			slog.Warn("webhook template render failed, using default JSON", "err", err)
+		}
+	}
 	for attempt := 0; ; attempt++ {
 		req, err := http.NewRequest(http.MethodPost, d.webhookURL, bytes.NewReader(body))
 		if err != nil {

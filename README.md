@@ -39,6 +39,9 @@ Relix is a self-hosted WhatsApp gateway built on top of [whatsmeow](https://gith
 - **Pin / Unpin message** — pin or unpin a message in any chat for all participants
 - **Buttons message** — send interactive messages with clickable buttons (experimental)
 - **AI auto-reply** — incoming messages can be automatically answered by an AI (Anthropic Claude or any OpenAI-compatible API including Ollama)
+- **Chatwoot integration** — automatically forward incoming messages to Chatwoot; contacts and conversations are created/reused automatically
+- **n8n integration** — post incoming messages to an n8n webhook in WhatsApp Business API format, compatible with n8n's WhatsApp trigger node
+- **Custom webhook payload template** — define a Go template to format the webhook body for any consumer (Zapier, Make, custom APIs) without code changes
 - **MCP server** — expose Relix as a tool for AI agents via the Model Context Protocol (Claude Desktop, Cursor, etc.)
 - **API key auth** — protect all endpoints with an `X-API-Key` header; supports per-device keys scoped to a single WhatsApp number
 - **Rate limiting** — cap requests per second to prevent abuse
@@ -1142,6 +1145,102 @@ Content-Type: application/json
 ```
 
 Response: `{"sent": true, "note": "buttons are experimental and may not display on all WhatsApp versions"}`
+
+---
+
+## Integrations
+
+### Chatwoot
+
+Forward incoming WhatsApp messages to [Chatwoot](https://www.chatwoot.com/) so your support team can respond from the Chatwoot UI. When a message arrives, Relix:
+
+1. Searches for an existing contact by phone number; creates one if not found.
+2. Finds the most recent open conversation for that contact; creates one if none exists.
+3. Posts the message as an incoming message to that conversation.
+
+Agents can reply from Chatwoot — to route those replies back through Relix, configure a Chatwoot webhook that calls Relix's send API (not implemented in Relix itself).
+
+```yaml
+chatwoot:
+  url: https://chatwoot.example.com
+  api_key: your-agent-bot-token
+  account_id: 1
+  inbox_id: 1
+```
+
+| Field | Description |
+|-------|-------------|
+| `url` | Base URL of your Chatwoot instance |
+| `api_key` | Agent bot API token (from Chatwoot Settings → Agent Bots) |
+| `account_id` | Your Chatwoot account ID (visible in the URL) |
+| `inbox_id` | The inbox ID to use for new conversations |
+
+Leave `url` empty or remove the block to disable Chatwoot integration.
+
+---
+
+### n8n
+
+Post incoming WhatsApp messages to an [n8n](https://n8n.io/) webhook in the WhatsApp Business API format expected by n8n's WhatsApp trigger node.
+
+```yaml
+n8n:
+  webhook_url: https://your-n8n.com/webhook/abc123
+  api_key: ""   # optional — sent as X-N8N-API-KEY header when non-empty
+```
+
+The payload sent to n8n looks like:
+
+```json
+{
+  "object": "whatsapp_business_account",
+  "entry": [{
+    "changes": [{
+      "value": {
+        "messages": [{"from": "628123456789", "id": "MSGID", "timestamp": "1700000000", "text": {"body": "Hello"}, "type": "text"}],
+        "contacts": [{"profile": {"name": "John"}, "wa_id": "628123456789"}]
+      },
+      "field": "messages"
+    }]
+  }]
+}
+```
+
+Leave `webhook_url` empty or remove the block to disable n8n integration.
+
+---
+
+### Custom Webhook Payload Template
+
+By default, Relix sends a fixed JSON payload to the webhook URL. You can override the format with a [Go template](https://pkg.go.dev/text/template) to match any downstream system (Zapier, Make, custom APIs) without changing code.
+
+```yaml
+webhook_template: |
+  {
+    "type": "whatsapp_message",
+    "from": "{{.From}}",
+    "text": "{{.Message}}",
+    "timestamp": "{{.Time.Unix}}"
+  }
+```
+
+**Available template fields:**
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `.Event` | string | Event type (`message`, `presence`) |
+| `.MessageID` | string | Unique message ID |
+| `.DeviceID` | string | Receiving WhatsApp number |
+| `.From` | string | Sender's phone number |
+| `.PushName` | string | Sender's display name |
+| `.Message` | string | Text content |
+| `.MediaType` | string | `image`, `audio`, `video`, `document`, or empty |
+| `.MediaMime` | string | MIME type of media |
+| `.Caption` | string | Media caption |
+| `.IsGroup` | bool | `true` for group messages |
+| `.Time` | time.Time | Message timestamp |
+
+Leave `webhook_template` absent or empty to use the default JSON format.
 
 ---
 
