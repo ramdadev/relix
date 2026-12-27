@@ -34,8 +34,15 @@ func (h *handler) listDevices(w http.ResponseWriter, r *http.Request) {
 	jsonOK(w, h.mgr.Devices())
 }
 
+type addDeviceReq struct {
+	WebhookURL string `json:"webhook_url"`
+}
+
 func (h *handler) addDevice(w http.ResponseWriter, r *http.Request) {
-	id, err := h.mgr.AddDevice(r.Context())
+	var req addDeviceReq
+	json.NewDecoder(r.Body).Decode(&req) // body is optional
+
+	id, err := h.mgr.AddDevice(r.Context(), req.WebhookURL)
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -85,8 +92,10 @@ func (h *handler) deviceStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 type sendTextReq struct {
-	Phone   string `json:"phone"`
-	Message string `json:"message"`
+	Phone         string `json:"phone"`
+	Message       string `json:"message"`
+	QuotedID      string `json:"quoted_id"`     // message ID to reply to
+	QuotedSender  string `json:"quoted_sender"` // phone of original sender
 }
 
 func (h *handler) sendText(w http.ResponseWriter, r *http.Request) {
@@ -95,11 +104,51 @@ func (h *handler) sendText(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "phone and message required", http.StatusBadRequest)
 		return
 	}
-	if err := h.mgr.SendText(r.Context(), r.PathValue("id"), req.Phone, req.Message); err != nil {
+	if err := h.mgr.SendText(r.Context(), r.PathValue("id"), req.Phone, req.Message, req.QuotedID, req.QuotedSender); err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	jsonOK(w, map[string]string{"status": "sent"})
+}
+
+type markReadReq struct {
+	Phone     string `json:"phone"`      // chat phone (or group JID)
+	MessageID string `json:"message_id"`
+	Sender    string `json:"sender"`     // who sent the message; same as phone for private chats
+}
+
+func (h *handler) markRead(w http.ResponseWriter, r *http.Request) {
+	var req markReadReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || req.MessageID == "" {
+		jsonError(w, "phone and message_id required", http.StatusBadRequest)
+		return
+	}
+	if req.Sender == "" {
+		req.Sender = req.Phone
+	}
+	if err := h.mgr.MarkRead(r.Context(), r.PathValue("id"), req.Phone, req.MessageID, req.Sender); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"status": "ok"})
+}
+
+type checkPhonesReq struct {
+	Phones []string `json:"phones"`
+}
+
+func (h *handler) checkPhones(w http.ResponseWriter, r *http.Request) {
+	var req checkPhonesReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Phones) == 0 {
+		jsonError(w, "phones array required", http.StatusBadRequest)
+		return
+	}
+	result, err := h.mgr.CheckPhones(r.Context(), r.PathValue("id"), req.Phones)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, result)
 }
 
 // sendMedia handles both JSON (URL-based) and multipart (file upload).
@@ -131,7 +180,7 @@ func (h *handler) sendMediaURL(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) sendMediaUpload(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseMultipartForm(32 << 20); err != nil { // 32 MB max
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		jsonError(w, "failed to parse form", http.StatusBadRequest)
 		return
 	}

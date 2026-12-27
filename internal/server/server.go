@@ -36,6 +36,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/devices/{id}/status", rl(h.auth(h.deviceStatus)))
 	s.mux.HandleFunc("POST /api/devices/{id}/send", rl(h.auth(h.sendText)))
 	s.mux.HandleFunc("POST /api/devices/{id}/send/media", rl(h.auth(h.sendMedia)))
+	s.mux.HandleFunc("POST /api/devices/{id}/message/read", rl(h.auth(h.markRead)))
+	s.mux.HandleFunc("POST /api/devices/{id}/user/check", rl(h.auth(h.checkPhones)))
 }
 
 func (s *Server) Start(ctx context.Context) error {

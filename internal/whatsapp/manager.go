@@ -10,6 +10,7 @@ import (
 	"path"
 	"strings"
 	"sync"
+	"time"
 
 	_ "modernc.org/sqlite"
 
@@ -23,11 +24,12 @@ import (
 )
 
 type DeviceInfo struct {
-	ID        string `json:"id"`
-	Phone     string `json:"phone,omitempty"`
-	Connected bool   `json:"connected"`
-	LoggedIn  bool   `json:"logged_in"`
-	QRPending bool   `json:"qr_pending"`
+	ID         string `json:"id"`
+	Phone      string `json:"phone,omitempty"`
+	Connected  bool   `json:"connected"`
+	LoggedIn   bool   `json:"logged_in"`
+	QRPending  bool   `json:"qr_pending"`
+	WebhookURL string `json:"webhook_url,omitempty"`
 }
 
 func (d *device) info() DeviceInfo {
@@ -40,11 +42,12 @@ func (d *device) info() DeviceInfo {
 		phone = d.wac.Store.ID.User
 	}
 	return DeviceInfo{
-		ID:        d.id,
-		Phone:     phone,
-		Connected: d.wac.IsConnected(),
-		LoggedIn:  d.wac.IsLoggedIn(),
-		QRPending: qr != "",
+		ID:         d.id,
+		Phone:      phone,
+		Connected:  d.wac.IsConnected(),
+		LoggedIn:   d.wac.IsLoggedIn(),
+		QRPending:  qr != "",
+		WebhookURL: d.webhookURL,
 	}
 }
 
@@ -55,7 +58,7 @@ type Manager struct {
 	linked     map[string]*device // phone -> device
 	pending    map[string]*device // uuid -> device
 	container  *sqlstore.Container
-	webhookURL string
+	webhookURL string // global default
 }
 
 func NewManager(ctx context.Context, dbPath, webhookURL string) (*Manager, error) {
@@ -120,14 +123,17 @@ func (m *Manager) Devices() []DeviceInfo {
 	return out
 }
 
-// AddDevice starts a new QR scan flow. Returns a temporary UUID to poll for the QR.
-// After the user scans, the device moves to linked and its ID becomes the phone number.
-func (m *Manager) AddDevice(ctx context.Context) (string, error) {
+// AddDevice starts a new QR scan flow. webhookURL overrides the global default for this device.
+func (m *Manager) AddDevice(ctx context.Context, webhookURL string) (string, error) {
+	if webhookURL == "" {
+		webhookURL = m.webhookURL
+	}
+
 	ds := m.container.NewDevice()
 	wac := whatsmeow.NewClient(ds, waLog.Noop)
 
 	id := uuid.New().String()
-	d := &device{id: id, wac: wac, webhookURL: m.webhookURL}
+	d := &device{id: id, wac: wac, webhookURL: webhookURL}
 	wac.AddEventHandler(d.handleEvent)
 
 	qrChan, err := wac.GetQRChannel(ctx)
@@ -201,18 +207,83 @@ func (m *Manager) DeviceStatus(id string) (DeviceInfo, bool) {
 	return d.info(), true
 }
 
-func (m *Manager) SendText(ctx context.Context, deviceID, phone, text string) error {
+// SendText sends a text message. If quotedID is set, the message is sent as a reply.
+func (m *Manager) SendText(ctx context.Context, deviceID, phone, text, quotedID, quotedSender string) error {
 	m.mu.RLock()
 	d, ok := m.find(deviceID)
 	m.mu.RUnlock()
 	if !ok {
 		return fmt.Errorf("device %q not found", deviceID)
 	}
+
 	jid := types.NewJID(phone, types.DefaultUserServer)
+
+	if quotedID != "" {
+		senderJID := types.NewJID(quotedSender, types.DefaultUserServer).String()
+		_, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+			ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+				Text: proto.String(text),
+				ContextInfo: &waE2E.ContextInfo{
+					StanzaID:      proto.String(quotedID),
+					Participant:   proto.String(senderJID),
+					QuotedMessage: &waE2E.Message{Conversation: proto.String("")},
+				},
+			},
+		})
+		return err
+	}
+
 	_, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
 		Conversation: proto.String(text),
 	})
 	return err
+}
+
+// MarkRead marks a message as read.
+func (m *Manager) MarkRead(ctx context.Context, deviceID, phone, messageID, senderPhone string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+
+	chatJID := types.NewJID(phone, types.DefaultUserServer)
+	senderJID := types.NewJID(senderPhone, types.DefaultUserServer)
+
+	return d.wac.MarkRead(ctx, []types.MessageID{messageID}, time.Now(), chatJID, senderJID)
+}
+
+// PhoneCheck is the result of checking whether a phone number is on WhatsApp.
+type PhoneCheck struct {
+	Phone  string `json:"phone"`
+	IsOnWA bool   `json:"is_on_whatsapp"`
+	JID    string `json:"jid,omitempty"`
+}
+
+// CheckPhones checks whether one or more phone numbers are registered on WhatsApp.
+func (m *Manager) CheckPhones(ctx context.Context, deviceID string, phones []string) ([]PhoneCheck, error) {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return nil, fmt.Errorf("device %q not found", deviceID)
+	}
+
+	resp, err := d.wac.IsOnWhatsApp(ctx, phones)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]PhoneCheck, 0, len(resp))
+	for _, r := range resp {
+		out = append(out, PhoneCheck{
+			Phone:  r.Query,
+			IsOnWA: r.IsIn,
+			JID:    r.JID.String(),
+		})
+	}
+	return out, nil
 }
 
 // SendMedia downloads media from a URL then sends it.
@@ -277,6 +348,26 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 				FileLength:    proto.Uint64(up.FileLength),
 				Mimetype:      proto.String(mimeType),
 				Caption:       proto.String(caption),
+			},
+		})
+		return err
+	}
+
+	if strings.HasPrefix(mimeType, "audio/") {
+		up, err := d.wac.Upload(ctx, data, whatsmeow.MediaAudio)
+		if err != nil {
+			return fmt.Errorf("upload: %w", err)
+		}
+		_, err = d.wac.SendMessage(ctx, jid, &waE2E.Message{
+			AudioMessage: &waE2E.AudioMessage{
+				URL:           proto.String(up.URL),
+				DirectPath:    proto.String(up.DirectPath),
+				MediaKey:      up.MediaKey,
+				FileEncSHA256: up.FileEncSHA256,
+				FileSHA256:    up.FileSHA256,
+				FileLength:    proto.Uint64(up.FileLength),
+				Mimetype:      proto.String(mimeType),
+				PTT:           proto.Bool(false),
 			},
 		})
 		return err

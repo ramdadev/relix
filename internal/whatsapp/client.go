@@ -21,13 +21,17 @@ type device struct {
 }
 
 type webhookPayload struct {
-	Event    string    `json:"event"`
-	DeviceID string    `json:"device_id"`
-	From     string    `json:"from"`
-	PushName string    `json:"push_name"`
-	Message  string    `json:"message"`
-	IsGroup  bool      `json:"is_group"`
-	Time     time.Time `json:"time"`
+	Event     string    `json:"event"`
+	MessageID string    `json:"message_id,omitempty"`
+	DeviceID  string    `json:"device_id"`
+	From      string    `json:"from"`
+	PushName  string    `json:"push_name"`
+	Message   string    `json:"message,omitempty"`
+	MediaType string    `json:"media_type,omitempty"` // image, audio, video, document
+	MediaMime string    `json:"media_mime,omitempty"`
+	Caption   string    `json:"caption,omitempty"`
+	IsGroup   bool      `json:"is_group"`
+	Time      time.Time `json:"time"`
 }
 
 func (d *device) handleEvent(evt interface{}) {
@@ -36,24 +40,58 @@ func (d *device) handleEvent(evt interface{}) {
 		if v.Info.IsFromMe || d.webhookURL == "" {
 			return
 		}
-		text := v.Message.GetConversation()
-		if text == "" {
-			if ext := v.Message.GetExtendedTextMessage(); ext != nil {
-				text = ext.GetText()
-			}
+
+		payload := webhookPayload{
+			Event:     "message",
+			MessageID: v.Info.ID,
+			DeviceID:  d.id,
+			From:      v.Info.Sender.User,
+			PushName:  v.Info.PushName,
+			IsGroup:   v.Info.IsGroup,
+			Time:      v.Info.Timestamp,
 		}
-		if text == "" {
+
+		msg := v.Message
+
+		// text
+		if text := msg.GetConversation(); text != "" {
+			payload.Message = text
+		} else if ext := msg.GetExtendedTextMessage(); ext != nil {
+			payload.Message = ext.GetText()
+		}
+
+		// image
+		if img := msg.GetImageMessage(); img != nil {
+			payload.MediaType = "image"
+			payload.MediaMime = img.GetMimetype()
+			payload.Caption = img.GetCaption()
+		}
+
+		// audio / voice note
+		if audio := msg.GetAudioMessage(); audio != nil {
+			payload.MediaType = "audio"
+			payload.MediaMime = audio.GetMimetype()
+		}
+
+		// video
+		if vid := msg.GetVideoMessage(); vid != nil {
+			payload.MediaType = "video"
+			payload.MediaMime = vid.GetMimetype()
+			payload.Caption = vid.GetCaption()
+		}
+
+		// document
+		if doc := msg.GetDocumentMessage(); doc != nil {
+			payload.MediaType = "document"
+			payload.MediaMime = doc.GetMimetype()
+			payload.Caption = doc.GetCaption()
+		}
+
+		if payload.Message == "" && payload.MediaType == "" {
 			return
 		}
-		go d.postWebhook(webhookPayload{
-			Event:    "message",
-			DeviceID: d.id,
-			From:     v.Info.Sender.User,
-			PushName: v.Info.PushName,
-			Message:  text,
-			IsGroup:  v.Info.IsGroup,
-			Time:     v.Info.Timestamp,
-		})
+
+		go d.postWebhook(payload)
 	}
 }
 
