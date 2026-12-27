@@ -27,6 +27,8 @@ Relix is a self-hosted WhatsApp gateway built on top of [whatsmeow](https://gith
 - **Group management** — create groups, update participants, join via link, leave, get group info
 - **User operations** — get contact info (profile picture), block/unblock users, subscribe to presence updates
 - **Pairing code login** — link a device without scanning a QR code
+- **AI auto-reply** — incoming messages can be automatically answered by an AI (Anthropic Claude or any OpenAI-compatible API including Ollama)
+- **MCP server** — expose Relix as a tool for AI agents via the Model Context Protocol (Claude Desktop, Cursor, etc.)
 - **API key auth** — protect all endpoints with an `X-API-Key` header
 - **Rate limiting** — cap requests per second to prevent abuse
 - **Auto-reconnect** — previously linked devices reconnect automatically on server restart
@@ -792,6 +794,92 @@ Content-Type: application/json
 Response:
 ```json
 {"status": "ok"}
+```
+
+---
+
+## AI Auto-Reply
+
+Relix can automatically reply to incoming messages using an AI provider. Configure it in `relix.yaml`:
+
+```yaml
+ai_reply:
+  provider: anthropic        # "anthropic" or "openai"
+  api_key: sk-ant-...
+  model: claude-haiku-5-5
+  system_prompt: "You are a helpful WhatsApp assistant. Reply concisely."
+  max_tokens: 1024
+  skip_groups: true          # don't reply in group chats
+  base_url: ""               # optional — override for OpenAI-compatible APIs (Ollama, etc.)
+```
+
+**Supported providers:**
+
+| Provider | `provider` value | Notes |
+|----------|-----------------|-------|
+| Anthropic Claude | `anthropic` | Uses `/v1/messages` API |
+| OpenAI | `openai` | Uses `/v1/chat/completions` |
+| Ollama / LM Studio | `openai` | Set `base_url: http://localhost:11434/v1` |
+| Any OpenAI-compatible | `openai` | Set `base_url` accordingly |
+
+When AI auto-reply is enabled, every incoming text message triggers a goroutine that calls the AI API and sends the response back to the sender. If `skip_groups: true` (the default), messages in group chats are silently ignored.
+
+---
+
+## MCP Server (Model Context Protocol)
+
+Relix exposes a built-in MCP server so AI agents (Claude Desktop, Cursor, Continue, etc.) can use it as a tool.
+
+**Endpoint:** `POST /mcp`  
+**Auth:** `X-API-Key` header required
+
+### Claude Desktop configuration
+
+Add to `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "relix": {
+      "command": "curl",
+      "args": [
+        "-s", "-X", "POST",
+        "-H", "Content-Type: application/json",
+        "-H", "X-API-Key: your-secret-key",
+        "--data-binary", "@-",
+        "http://localhost:8080/mcp"
+      ]
+    }
+  }
+}
+```
+
+Or use any MCP client that supports the Streamable HTTP transport.
+
+### Available MCP tools
+
+| Tool | Description |
+|------|-------------|
+| `list_devices` | List all connected WhatsApp devices |
+| `send_message` | Send a text message to a phone number or group |
+| `send_media` | Send an image, audio, or document via URL |
+| `check_phones` | Check if phone numbers are registered on WhatsApp |
+| `get_group_info` | Get metadata for a WhatsApp group |
+| `create_group` | Create a new WhatsApp group |
+| `send_location` | Send a GPS location message |
+
+### Example MCP call
+
+```bash
+curl -s -X POST http://localhost:8080/mcp \
+  -H "X-API-Key: your-secret-key" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/list",
+    "params": {}
+  }'
 ```
 
 ---
