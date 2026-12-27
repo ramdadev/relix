@@ -261,7 +261,8 @@ func buildOpenAPISpec() map[string]any {
 					"summary":    "Send a GPS location",
 					"parameters": []any{idParam},
 					"requestBody": jsonBody(map[string]any{
-						"phone": "628987654321", "latitude": -6.2088, "longitude": 106.8456, "name": "Jakarta, Indonesia",
+						"phone": "628987654321", "latitude": -6.2088, "longitude": 106.8456,
+						"name": "Jakarta, Indonesia", "address": "Jakarta, Indonesia",
 					}),
 					"responses": map[string]any{
 						"200": resp(map[string]any{"status": "sent"}),
@@ -581,7 +582,7 @@ func buildOpenAPISpec() map[string]any {
 					"tags":        []any{"Users"},
 					"summary":     "Block or unblock a contact",
 					"parameters":  []any{idParam},
-					"requestBody": jsonBody(map[string]any{"phone": "628987654321", "action": "block"}),
+					"requestBody": jsonBody(map[string]any{"phone": "628987654321", "action": "block"}), // action: "block" or "unblock"
 					"responses": map[string]any{
 						"200": resp(map[string]any{"status": "ok"}),
 					},
@@ -638,7 +639,7 @@ func buildOpenAPISpec() map[string]any {
 						"name": "My New Group", "participants": []any{"628987654321", "628111222333"},
 					}),
 					"responses": map[string]any{
-						"200": resp(map[string]any{"jid": "120363000000000001@g.us"}),
+						"201": resp(map[string]any{"JID": "120363000000000001@g.us", "Name": "My New Group"}),
 					},
 				},
 			},
@@ -660,7 +661,7 @@ func buildOpenAPISpec() map[string]any {
 					"summary": "Add, remove, promote, or demote group participants",
 					"parameters": []any{idParam},
 					"requestBody": jsonBody(map[string]any{
-						"jid": "120363000000000001@g.us", "action": "add",
+						"jid": "120363000000000001@g.us", "action": "add", // action: add|remove|promote|demote
 						"participants": []any{"628444555666"},
 					}),
 					"responses": map[string]any{

@@ -5,3 +5,4 @@ relix
 relix.yaml
 .env
 .claude/
+e2e_test.sh

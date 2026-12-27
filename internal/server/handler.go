@@ -465,14 +465,15 @@ func (h *handler) sendPoll(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) sendPresence(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Phone     string `json:"phone"`
-		Composing bool   `json:"composing"`
+		Phone  string `json:"phone"`
+		Action string `json:"action"` // "composing" or "paused"
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" {
 		jsonError(w, "phone required", http.StatusBadRequest)
 		return
 	}
-	if err := h.mgr.SetTyping(r.Context(), r.PathValue("id"), req.Phone, req.Composing); err != nil {
+	composing := req.Action == "composing"
+	if err := h.mgr.SetTyping(r.Context(), r.PathValue("id"), req.Phone, composing); err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -574,17 +575,25 @@ func (h *handler) getGroupInfo(w http.ResponseWriter, r *http.Request) {
 }
 
 type createGroupReq struct {
-	Subject      string   `json:"subject"`
+	Name         string   `json:"name"`
+	Subject      string   `json:"subject"` // alias for name
 	Participants []string `json:"participants"`
 }
 
 func (h *handler) createGroup(w http.ResponseWriter, r *http.Request) {
 	var req createGroupReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Subject == "" {
-		jsonError(w, "subject required", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		jsonError(w, "invalid JSON", http.StatusBadRequest)
 		return
 	}
-	info, err := h.mgr.CreateGroup(r.Context(), r.PathValue("id"), req.Subject, req.Participants)
+	if req.Name == "" {
+		req.Name = req.Subject
+	}
+	if req.Name == "" {
+		jsonError(w, "name required", http.StatusBadRequest)
+		return
+	}
+	info, err := h.mgr.CreateGroup(r.Context(), r.PathValue("id"), req.Name, req.Participants)
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -594,18 +603,26 @@ func (h *handler) createGroup(w http.ResponseWriter, r *http.Request) {
 }
 
 type updateGroupParticipantsReq struct {
-	JID    string   `json:"jid"`
-	Phones []string `json:"phones"`
-	Action string   `json:"action"`
+	JID          string   `json:"jid"`
+	Participants []string `json:"participants"`
+	Phones       []string `json:"phones"` // alias for participants
+	Action       string   `json:"action"`
 }
 
 func (h *handler) updateGroupParticipants(w http.ResponseWriter, r *http.Request) {
 	var req updateGroupParticipantsReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.JID == "" || len(req.Phones) == 0 || req.Action == "" {
-		jsonError(w, "jid, phones, and action required", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		jsonError(w, "invalid JSON", http.StatusBadRequest)
 		return
 	}
-	if err := h.mgr.UpdateGroupParticipants(r.Context(), r.PathValue("id"), req.JID, req.Phones, req.Action); err != nil {
+	if len(req.Participants) == 0 {
+		req.Participants = req.Phones
+	}
+	if req.JID == "" || len(req.Participants) == 0 || req.Action == "" {
+		jsonError(w, "jid, participants, and action required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.UpdateGroupParticipants(r.Context(), r.PathValue("id"), req.JID, req.Participants, req.Action); err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -676,17 +693,18 @@ func (h *handler) getContactInfo(w http.ResponseWriter, r *http.Request) {
 }
 
 type setUserBlockReq struct {
-	Phone string `json:"phone"`
-	Block bool   `json:"block"`
+	Phone  string `json:"phone"`
+	Action string `json:"action"` // "block" or "unblock"
 }
 
 func (h *handler) setUserBlock(w http.ResponseWriter, r *http.Request) {
 	var req setUserBlockReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" {
-		jsonError(w, "phone required", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || (req.Action != "block" && req.Action != "unblock") {
+		jsonError(w, "phone and action (block|unblock) required", http.StatusBadRequest)
 		return
 	}
-	if err := h.mgr.SetUserBlock(r.Context(), r.PathValue("id"), req.Phone, req.Block); err != nil {
+	block := req.Action == "block"
+	if err := h.mgr.SetUserBlock(r.Context(), r.PathValue("id"), req.Phone, block); err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
