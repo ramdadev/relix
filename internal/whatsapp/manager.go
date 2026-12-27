@@ -2021,6 +2021,10 @@ func (m *Manager) GetProfilePicture(ctx context.Context, deviceID, phone string)
 	}
 	pic, err := d.wac.GetProfilePictureInfo(ctx, jid, &whatsmeow.GetProfilePictureParams{Preview: false})
 	if err != nil {
+		// "no picture" is not a real error — return empty URL
+		if strings.Contains(err.Error(), "no picture") || strings.Contains(err.Error(), "does not have a profile picture") {
+			return "", nil
+		}
 		return "", err
 	}
 	if pic == nil {

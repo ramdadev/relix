@@ -526,13 +526,21 @@ func (h *handler) editMessage(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Phone     string `json:"phone"`
 		MessageID string `json:"message_id"`
-		Message   string `json:"message"`
+		NewText   string `json:"new_text"`
+		Message   string `json:"message"` // alias for new_text
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || req.MessageID == "" || req.Message == "" {
-		jsonError(w, "phone, message_id, and message required", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		jsonError(w, "phone, message_id, and new_text required", http.StatusBadRequest)
 		return
 	}
-	if err := h.mgr.EditMessage(r.Context(), r.PathValue("id"), req.Phone, req.MessageID, req.Message); err != nil {
+	if req.NewText == "" {
+		req.NewText = req.Message
+	}
+	if req.Phone == "" || req.MessageID == "" || req.NewText == "" {
+		jsonError(w, "phone, message_id, and new_text required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.EditMessage(r.Context(), r.PathValue("id"), req.Phone, req.MessageID, req.NewText); err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -643,12 +651,20 @@ func (h *handler) leaveGroup(w http.ResponseWriter, r *http.Request) {
 
 type getContactInfoReq struct {
 	Phones []string `json:"phones"`
+	Phone  string   `json:"phone"` // singular alias
 }
 
 func (h *handler) getContactInfo(w http.ResponseWriter, r *http.Request) {
 	var req getContactInfoReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Phones) == 0 {
-		jsonError(w, "phones array required", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		jsonError(w, "phone or phones required", http.StatusBadRequest)
+		return
+	}
+	if req.Phone != "" && len(req.Phones) == 0 {
+		req.Phones = []string{req.Phone}
+	}
+	if len(req.Phones) == 0 {
+		jsonError(w, "phone or phones required", http.StatusBadRequest)
 		return
 	}
 	result, err := h.mgr.GetContactInfo(r.Context(), r.PathValue("id"), req.Phones)
