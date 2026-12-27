@@ -4,3 +4,4 @@ relix
 *.db-wal
 relix.yaml
 .env
+.claude/
