@@ -2,6 +2,7 @@ package whatsapp
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"io"
 	"log/slog"
@@ -58,7 +59,8 @@ type Manager struct {
 	linked     map[string]*device // phone -> device
 	pending    map[string]*device // uuid -> device
 	container  *sqlstore.Container
-	webhookURL string // global default
+	webhookURL string   // global default
+	db         *sql.DB  // stores per-device webhook URLs
 }
 
 func NewManager(ctx context.Context, dbPath, webhookURL string) (*Manager, error) {
@@ -66,16 +68,56 @@ func NewManager(ctx context.Context, dbPath, webhookURL string) (*Manager, error
 	if err != nil {
 		return nil, err
 	}
+	db, err := sql.Open("sqlite", "file:"+dbPath)
+	if err != nil {
+		return nil, err
+	}
+	_, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS relix_device_webhooks (phone TEXT PRIMARY KEY, webhook_url TEXT NOT NULL)`)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
 	return &Manager{
 		linked:     make(map[string]*device),
 		pending:    make(map[string]*device),
 		container:  container,
 		webhookURL: webhookURL,
+		db:         db,
 	}, nil
+}
+
+func (m *Manager) loadWebhookURLs(ctx context.Context) map[string]string {
+	rows, err := m.db.QueryContext(ctx, `SELECT phone, webhook_url FROM relix_device_webhooks`)
+	if err != nil {
+		slog.Warn("failed to load webhook urls", "err", err)
+		return nil
+	}
+	defer rows.Close()
+	out := make(map[string]string)
+	for rows.Next() {
+		var phone, url string
+		if err := rows.Scan(&phone, &url); err == nil {
+			out[phone] = url
+		}
+	}
+	return out
+}
+
+func (m *Manager) saveWebhookURL(phone, url string) {
+	_, err := m.db.Exec(`INSERT OR REPLACE INTO relix_device_webhooks (phone, webhook_url) VALUES (?, ?)`, phone, url)
+	if err != nil {
+		slog.Error("failed to save webhook url", "phone", phone, "err", err)
+	}
+}
+
+func (m *Manager) deleteWebhookURL(phone string) {
+	m.db.Exec(`DELETE FROM relix_device_webhooks WHERE phone = ?`, phone)
 }
 
 // ConnectAll reconnects all previously linked devices from the store.
 func (m *Manager) ConnectAll(ctx context.Context) error {
+	webhooks := m.loadWebhookURLs(ctx)
+
 	devices, err := m.container.GetAllDevices(ctx)
 	if err != nil {
 		return err
@@ -85,10 +127,14 @@ func (m *Manager) ConnectAll(ctx context.Context) error {
 			continue
 		}
 		phone := ds.ID.User
+		webhookURL := webhooks[phone]
+		if webhookURL == "" {
+			webhookURL = m.webhookURL
+		}
 		d := &device{
 			id:         phone,
 			wac:        whatsmeow.NewClient(ds, waLog.Noop),
-			webhookURL: m.webhookURL,
+			webhookURL: webhookURL,
 		}
 		d.wac.AddEventHandler(d.handleEvent)
 		if err := d.wac.Connect(); err != nil {
@@ -101,13 +147,14 @@ func (m *Manager) ConnectAll(ctx context.Context) error {
 
 func (m *Manager) DisconnectAll() {
 	m.mu.RLock()
-	defer m.mu.RUnlock()
 	for _, d := range m.linked {
 		d.wac.Disconnect()
 	}
 	for _, d := range m.pending {
 		d.wac.Disconnect()
 	}
+	m.mu.RUnlock()
+	m.db.Close()
 }
 
 func (m *Manager) Devices() []DeviceInfo {
@@ -163,6 +210,7 @@ func (m *Manager) AddDevice(ctx context.Context, webhookURL string) (string, err
 				m.linked[phone] = d
 				m.mu.Unlock()
 
+				m.saveWebhookURL(phone, d.webhookURL)
 				slog.Info("device linked", "phone", phone)
 			}
 		}
@@ -286,6 +334,8 @@ func (m *Manager) CheckPhones(ctx context.Context, deviceID string, phones []str
 	return out, nil
 }
 
+const maxMediaBytes = 50 << 20 // 50 MB
+
 // SendMedia downloads media from a URL then sends it.
 func (m *Manager) SendMedia(ctx context.Context, deviceID, phone, mediaURL, caption string) error {
 	m.mu.RLock()
@@ -301,9 +351,12 @@ func (m *Manager) SendMedia(ctx context.Context, deviceID, phone, mediaURL, capt
 	}
 	defer resp.Body.Close()
 
-	data, err := io.ReadAll(resp.Body)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxMediaBytes+1))
 	if err != nil {
 		return fmt.Errorf("read body: %w", err)
+	}
+	if int64(len(data)) > maxMediaBytes {
+		return fmt.Errorf("media too large (max 50 MB)")
 	}
 
 	mimeType := strings.Split(resp.Header.Get("Content-Type"), ";")[0]
@@ -411,6 +464,8 @@ func (m *Manager) RemoveDevice(ctx context.Context, id string) error {
 	delete(m.linked, id)
 	delete(m.pending, id)
 	m.mu.Unlock()
+
+	m.deleteWebhookURL(id)
 
 	if err := d.wac.Logout(ctx); err != nil {
 		slog.Warn("logout error (continuing)", "err", err)

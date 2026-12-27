@@ -592,7 +592,7 @@ curl -X POST http://localhost:8080/api/devices/628123456789/user/check \
   -H "X-API-Key: rahasia" \
   -H "Content-Type: application/json" \
   -d '{"phones": ["628987654321", "628111222333"]}'
-# → [{"phone": "628987654321", "is_on_wa": true, "jid": "628987654321@s.whatsapp.net"}, ...]
+# → [{"phone": "628987654321", "is_on_whatsapp": true, "jid": "628987654321@s.whatsapp.net"}, ...]
 
 # 10. Hapus device
 curl -X DELETE http://localhost:8080/api/devices/628123456789 \
