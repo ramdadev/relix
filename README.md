@@ -802,29 +802,61 @@ Response:
 
 ## AI Auto-Reply
 
-Relix can automatically reply to incoming messages using an AI provider. Configure it in `relix.yaml`:
+Relix can automatically reply to incoming messages using any AI backend. It is not tied to a specific provider — choose whichever fits your stack.
+
+### Option A — Anthropic Claude
 
 ```yaml
 ai_reply:
-  provider: anthropic        # "anthropic" or "openai"
+  provider: anthropic
   api_key: sk-ant-...
   model: claude-haiku-5-5
-  system_prompt: "You are a helpful WhatsApp assistant. Reply concisely."
+  system_prompt: "Reply concisely and helpfully."
   max_tokens: 1024
-  skip_groups: true          # don't reply in group chats
-  base_url: ""               # optional — override for OpenAI-compatible APIs (Ollama, etc.)
+  skip_groups: true
 ```
 
-**Supported providers:**
+### Option B — OpenAI-compatible (OpenAI, Groq, Mistral, Together, Fireworks, Ollama, LM Studio, …)
 
-| Provider | `provider` value | Notes |
-|----------|-----------------|-------|
-| Anthropic Claude | `anthropic` | Uses `/v1/messages` API |
-| OpenAI | `openai` | Uses `/v1/chat/completions` |
-| Ollama / LM Studio | `openai` | Set `base_url: http://localhost:11434/v1` |
-| Any OpenAI-compatible | `openai` | Set `base_url` accordingly |
+```yaml
+ai_reply:
+  provider: openai
+  api_key: sk-...
+  model: gpt-4o-mini
+  base_url: https://api.groq.com/openai/v1   # omit to use OpenAI
+  system_prompt: "Reply concisely and helpfully."
+  max_tokens: 1024
+  skip_groups: true
+```
 
-When AI auto-reply is enabled, every incoming text message triggers a goroutine that calls the AI API and sends the response back to the sender. If `skip_groups: true` (the default), messages in group chats are silently ignored.
+### Option C — Custom webhook (fully provider-agnostic)
+
+Point Relix to any HTTP endpoint you control. Relix sends:
+
+```json
+{ "message": "Ada diskon hari ini?", "from": "628123456789", "is_group": false }
+```
+
+Your endpoint returns JSON with any of `reply`, `text`, `message`, `content`, or `response` — or just plain text. Behind it you can call Gemini, DeepSeek, Llama, Cohere, or anything else.
+
+```yaml
+ai_reply:
+  provider: webhook
+  url: https://your-ai-proxy.com/reply
+  headers:                          # optional — add any HTTP headers
+    Authorization: "Bearer your-token"
+  skip_groups: true
+```
+
+**Common options (all providers):**
+
+| Field | Description |
+|-------|-------------|
+| `skip_groups` | Don't reply in group chats (default: `false`) |
+| `max_tokens` | Max tokens in the AI response (default: `1024`) |
+| `headers` | Extra HTTP headers sent with every AI request |
+
+Each incoming text message triggers a goroutine that calls the configured backend and sends the reply back to the sender. Errors are logged and silently dropped — the original webhook delivery is not affected.
 
 ---
 

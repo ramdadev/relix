@@ -85,8 +85,8 @@ func NewManager(ctx context.Context, dbPath, webhookURL string, aiCfg config.AIC
 		return nil, err
 	}
 	var replier *ai.Replier
-	if aiCfg.APIKey != "" && aiCfg.Provider != "" {
-		replier = ai.New(aiCfg.Provider, aiCfg.APIKey, aiCfg.Model, aiCfg.SystemPrompt, aiCfg.BaseURL, aiCfg.MaxTokens)
+	if aiCfg.Provider != "" {
+		replier = ai.New(aiCfg.Provider, aiCfg.APIKey, aiCfg.Model, aiCfg.SystemPrompt, aiCfg.BaseURL, aiCfg.URL, aiCfg.Headers, aiCfg.MaxTokens)
 	}
 
 	return &Manager{
@@ -101,16 +101,16 @@ func NewManager(ctx context.Context, dbPath, webhookURL string, aiCfg config.AIC
 	}, nil
 }
 
-func (m *Manager) makeAIReplyFunc() func(ctx context.Context, isGroup bool, msg string) (string, error) {
+func (m *Manager) makeAIReplyFunc() func(ctx context.Context, from string, isGroup bool, msg string) (string, error) {
 	if m.aiReplier == nil {
 		return nil
 	}
 	skipGroups := m.skipGroupsAI
-	return func(ctx context.Context, isGroup bool, msg string) (string, error) {
+	return func(ctx context.Context, from string, isGroup bool, msg string) (string, error) {
 		if isGroup && skipGroups {
 			return "", nil
 		}
-		return m.aiReplier.Reply(ctx, msg)
+		return m.aiReplier.Reply(ctx, from, isGroup, msg)
 	}
 }
 

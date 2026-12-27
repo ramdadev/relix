@@ -5,13 +5,17 @@ import (
 )
 
 type AIConfig struct {
-	Provider     string `mapstructure:"provider"`
-	APIKey       string `mapstructure:"api_key"`
-	Model        string `mapstructure:"model"`
-	SystemPrompt string `mapstructure:"system_prompt"`
-	BaseURL      string `mapstructure:"base_url"`
-	MaxTokens    int    `mapstructure:"max_tokens"`
-	SkipGroups   bool   `mapstructure:"skip_groups"`
+	// Provider selects the backend: "openai" (default, works with any OpenAI-compatible API),
+	// "anthropic", or "webhook" (fully custom — Relix POSTs context and reads the reply).
+	Provider     string            `mapstructure:"provider"`
+	APIKey       string            `mapstructure:"api_key"`
+	Model        string            `mapstructure:"model"`
+	SystemPrompt string            `mapstructure:"system_prompt"`
+	BaseURL      string            `mapstructure:"base_url"`    // override endpoint for openai-compatible APIs
+	URL          string            `mapstructure:"url"`         // used by provider=webhook
+	Headers      map[string]string `mapstructure:"headers"`     // extra HTTP headers for any provider
+	MaxTokens    int               `mapstructure:"max_tokens"`
+	SkipGroups   bool              `mapstructure:"skip_groups"`
 }
 
 type Config struct {

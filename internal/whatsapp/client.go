@@ -25,7 +25,7 @@ type device struct {
 	latestQR   string
 	msgMu      sync.RWMutex
 	msgCache   map[string]*events.Message
-	aiReply    func(ctx context.Context, isGroup bool, msg string) (string, error)
+	aiReply    func(ctx context.Context, from string, isGroup bool, msg string) (string, error)
 }
 
 type webhookPayload struct {
@@ -124,7 +124,7 @@ func (d *device) handleEvent(evt interface{}) {
 
 		if d.aiReply != nil && payload.Message != "" {
 			go func(from string, isGroup bool, text string) {
-				reply, err := d.aiReply(context.Background(), isGroup, text)
+				reply, err := d.aiReply(context.Background(), from, isGroup, text)
 				if err != nil || reply == "" {
 					if err != nil {
 						slog.Warn("ai reply error", "err", err)
