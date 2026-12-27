@@ -601,7 +601,14 @@ func (m *Manager) SendText(ctx context.Context, deviceID, phone, text, quotedID,
 		d.msgMu.RUnlock()
 		var quotedMsg *waE2E.Message
 		if found {
-			quotedMsg = orig.Message
+			// Extract just the text so WhatsApp renders the preview correctly.
+			if t := orig.Message.GetConversation(); t != "" {
+				quotedMsg = &waE2E.Message{Conversation: proto.String(t)}
+			} else if etm := orig.Message.GetExtendedTextMessage(); etm != nil && etm.Text != nil {
+				quotedMsg = &waE2E.Message{Conversation: proto.String(etm.GetText())}
+			} else {
+				quotedMsg = orig.Message
+			}
 		} else {
 			quotedMsg = &waE2E.Message{Conversation: proto.String("")}
 		}
