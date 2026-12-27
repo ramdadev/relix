@@ -20,6 +20,7 @@ import (
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
 	waLog "go.mau.fi/whatsmeow/util/log"
 	"google.golang.org/protobuf/proto"
 )
@@ -223,6 +224,18 @@ func (m *Manager) AddDevice(ctx context.Context, webhookURL string) (string, err
 	return id, nil
 }
 
+// parseJID parses a phone number or full JID string into a types.JID.
+// Supports @g.us (groups) and @s.whatsapp.net (users); bare numbers default to user server.
+func parseJID(input string) types.JID {
+	if strings.HasSuffix(input, "@g.us") {
+		return types.NewJID(strings.TrimSuffix(input, "@g.us"), types.GroupServer)
+	}
+	if strings.HasSuffix(input, "@s.whatsapp.net") {
+		return types.NewJID(strings.TrimSuffix(input, "@s.whatsapp.net"), types.DefaultUserServer)
+	}
+	return types.NewJID(input, types.DefaultUserServer)
+}
+
 func (m *Manager) find(id string) (*device, bool) {
 	if d, ok := m.linked[id]; ok {
 		return d, true
@@ -264,10 +277,10 @@ func (m *Manager) SendText(ctx context.Context, deviceID, phone, text, quotedID,
 		return fmt.Errorf("device %q not found", deviceID)
 	}
 
-	jid := types.NewJID(phone, types.DefaultUserServer)
+	jid := parseJID(phone)
 
 	if quotedID != "" {
-		senderJID := types.NewJID(quotedSender, types.DefaultUserServer).String()
+		senderJID := parseJID(quotedSender).String()
 		_, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
 			ExtendedTextMessage: &waE2E.ExtendedTextMessage{
 				Text: proto.String(text),
@@ -296,8 +309,8 @@ func (m *Manager) MarkRead(ctx context.Context, deviceID, phone, messageID, send
 		return fmt.Errorf("device %q not found", deviceID)
 	}
 
-	chatJID := types.NewJID(phone, types.DefaultUserServer)
-	senderJID := types.NewJID(senderPhone, types.DefaultUserServer)
+	chatJID := parseJID(phone)
+	senderJID := parseJID(senderPhone)
 
 	return d.wac.MarkRead(ctx, []types.MessageID{messageID}, time.Now(), chatJID, senderJID)
 }
@@ -384,7 +397,7 @@ func (m *Manager) SendMediaData(ctx context.Context, deviceID, phone string, dat
 }
 
 func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, data []byte, mimeType, filename, caption string) error {
-	jid := types.NewJID(phone, types.DefaultUserServer)
+	jid := parseJID(phone)
 
 	if strings.HasPrefix(mimeType, "image/") {
 		up, err := d.wac.Upload(ctx, data, whatsmeow.MediaImage)
@@ -472,4 +485,201 @@ func (m *Manager) RemoveDevice(ctx context.Context, id string) error {
 	}
 	d.wac.Disconnect()
 	return nil
+}
+
+// ReconnectDevice reconnects a disconnected device without re-scanning QR.
+func (m *Manager) ReconnectDevice(ctx context.Context, deviceID string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	if d.wac.IsConnected() {
+		return nil
+	}
+	return d.wac.Connect()
+}
+
+// AddDeviceWithPairing starts a pairing-code login flow (no QR scan needed).
+// Returns the temporary device_id and the 8-character code shown to the user.
+func (m *Manager) AddDeviceWithPairing(ctx context.Context, phone, webhookURL string) (string, string, error) {
+	if webhookURL == "" {
+		webhookURL = m.webhookURL
+	}
+
+	ds := m.container.NewDevice()
+	wac := whatsmeow.NewClient(ds, waLog.Noop)
+	id := uuid.New().String()
+	d := &device{id: id, wac: wac, webhookURL: webhookURL}
+	wac.AddEventHandler(d.handleEvent)
+
+	if err := wac.Connect(); err != nil {
+		return "", "", err
+	}
+
+	code, err := wac.PairPhone(ctx, phone, true, whatsmeow.PairClientChrome, "Chrome (Linux)")
+	if err != nil {
+		wac.Disconnect()
+		return "", "", err
+	}
+
+	m.mu.Lock()
+	m.pending[id] = d
+	m.mu.Unlock()
+
+	go func() {
+		ticker := time.NewTicker(500 * time.Millisecond)
+		timeout := time.After(5 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-timeout:
+				return
+			case <-ticker.C:
+				if wac.Store.ID != nil {
+					linkedPhone := wac.Store.ID.User
+					d.id = linkedPhone
+					m.mu.Lock()
+					delete(m.pending, id)
+					m.linked[linkedPhone] = d
+					m.mu.Unlock()
+					m.saveWebhookURL(linkedPhone, d.webhookURL)
+					slog.Info("device linked via pairing code", "phone", linkedPhone)
+					return
+				}
+			}
+		}
+	}()
+
+	return id, code, nil
+}
+
+// --- Group operations ---
+
+func (m *Manager) GetGroupInfo(ctx context.Context, deviceID, groupJID string) (*types.GroupInfo, error) {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return nil, fmt.Errorf("device %q not found", deviceID)
+	}
+	return d.wac.GetGroupInfo(ctx, parseJID(groupJID))
+}
+
+func (m *Manager) CreateGroup(ctx context.Context, deviceID, subject string, participants []string) (*types.GroupInfo, error) {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return nil, fmt.Errorf("device %q not found", deviceID)
+	}
+	pJIDs := make([]types.JID, len(participants))
+	for i, p := range participants {
+		pJIDs[i] = parseJID(p)
+	}
+	return d.wac.CreateGroup(ctx, whatsmeow.ReqCreateGroup{Name: subject, Participants: pJIDs})
+}
+
+func (m *Manager) UpdateGroupParticipants(ctx context.Context, deviceID, groupJID string, phones []string, action string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	pJIDs := make([]types.JID, len(phones))
+	for i, p := range phones {
+		pJIDs[i] = parseJID(p)
+	}
+	var change whatsmeow.ParticipantChange
+	switch action {
+	case "add":
+		change = whatsmeow.ParticipantChangeAdd
+	case "remove":
+		change = whatsmeow.ParticipantChangeRemove
+	case "promote":
+		change = whatsmeow.ParticipantChangePromote
+	case "demote":
+		change = whatsmeow.ParticipantChangeDemote
+	default:
+		return fmt.Errorf("invalid action %q; use add, remove, promote, or demote", action)
+	}
+	_, err := d.wac.UpdateGroupParticipants(ctx, parseJID(groupJID), pJIDs, change)
+	return err
+}
+
+func (m *Manager) JoinGroupWithLink(ctx context.Context, deviceID, link string) (string, error) {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return "", fmt.Errorf("device %q not found", deviceID)
+	}
+	jid, err := d.wac.JoinGroupWithLink(ctx, link)
+	if err != nil {
+		return "", err
+	}
+	return jid.String(), nil
+}
+
+func (m *Manager) LeaveGroup(ctx context.Context, deviceID, groupJID string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	return d.wac.LeaveGroup(ctx, parseJID(groupJID))
+}
+
+// --- User operations ---
+
+type ContactInfo struct {
+	Phone      string `json:"phone"`
+	PictureURL string `json:"picture_url,omitempty"`
+}
+
+func (m *Manager) GetContactInfo(ctx context.Context, deviceID string, phones []string) ([]ContactInfo, error) {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return nil, fmt.Errorf("device %q not found", deviceID)
+	}
+	out := make([]ContactInfo, 0, len(phones))
+	for _, phone := range phones {
+		ci := ContactInfo{Phone: phone}
+		pic, err := d.wac.GetProfilePictureInfo(ctx, parseJID(phone), &whatsmeow.GetProfilePictureParams{Preview: true})
+		if err == nil && pic != nil {
+			ci.PictureURL = pic.URL
+		}
+		out = append(out, ci)
+	}
+	return out, nil
+}
+
+func (m *Manager) SetUserBlock(ctx context.Context, deviceID, phone string, block bool) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	action := events.BlocklistChangeActionBlock
+	if !block {
+		action = events.BlocklistChangeActionUnblock
+	}
+	_, err := d.wac.UpdateBlocklist(ctx, parseJID(phone), action, "")
+	return err
+}
+
+func (m *Manager) SubscribePresence(ctx context.Context, deviceID, phone string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	return d.wac.SubscribePresence(ctx, parseJID(phone))
 }
