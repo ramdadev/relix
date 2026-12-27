@@ -1549,3 +1549,165 @@ func (m *Manager) LookupDeviceKey(ctx context.Context, key string) (string, erro
 	}
 	return deviceID, err
 }
+
+// --- Message actions ---
+
+// SendMention sends a text message to a group, mentioning specific participants.
+func (m *Manager) SendMention(ctx context.Context, deviceID, groupJID, message string, mentions []string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	mentionJIDs := make([]string, len(mentions))
+	for i, mn := range mentions {
+		if strings.HasSuffix(mn, "@s.whatsapp.net") {
+			mentionJIDs[i] = mn
+		} else {
+			mentionJIDs[i] = mn + "@s.whatsapp.net"
+		}
+	}
+	jid := parseJID(groupJID)
+	_, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+		ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+			Text: proto.String(message),
+			ContextInfo: &waE2E.ContextInfo{
+				MentionedJID: mentionJIDs,
+			},
+		},
+	})
+	if err == nil {
+		metricMessagesSent.WithLabelValues(deviceID).Inc()
+	}
+	return err
+}
+
+// ForwardMessage forwards a cached message to another recipient.
+func (m *Manager) ForwardMessage(ctx context.Context, deviceID, messageID, to string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+
+	d.msgMu.RLock()
+	orig, found := d.msgCache[messageID]
+	d.msgMu.RUnlock()
+	if !found {
+		return fmt.Errorf("message %q not found in cache", messageID)
+	}
+
+	toJID := parseJID(to)
+
+	// For text messages, use ExtendedTextMessage with forwarding context.
+	if text := orig.Message.GetConversation(); text != "" {
+		_, err := d.wac.SendMessage(ctx, toJID, &waE2E.Message{
+			ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+				Text: proto.String(text),
+				ContextInfo: &waE2E.ContextInfo{
+					IsForwarded:     proto.Bool(true),
+					ForwardingScore: proto.Uint32(1),
+				},
+			},
+		})
+		if err == nil {
+			metricMessagesSent.WithLabelValues(deviceID).Inc()
+		}
+		return err
+	}
+	if etm := orig.Message.GetExtendedTextMessage(); etm != nil && etm.Text != nil {
+		_, err := d.wac.SendMessage(ctx, toJID, &waE2E.Message{
+			ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+				Text: proto.String(etm.GetText()),
+				ContextInfo: &waE2E.ContextInfo{
+					IsForwarded:     proto.Bool(true),
+					ForwardingScore: proto.Uint32(1),
+				},
+			},
+		})
+		if err == nil {
+			metricMessagesSent.WithLabelValues(deviceID).Inc()
+		}
+		return err
+	}
+
+	// For media and other message types, re-send the original message as-is.
+	_, err := d.wac.SendMessage(ctx, toJID, orig.Message)
+	if err == nil {
+		metricMessagesSent.WithLabelValues(deviceID).Inc()
+	}
+	return err
+}
+
+// PinMessage pins or unpins a message in a chat.
+// durationSecs is used for pin; WhatsApp supports 86400 (1 day), 604800 (7 days), 2592000 (30 days).
+func (m *Manager) PinMessage(ctx context.Context, deviceID, phone, messageID string, pinned bool, durationSecs int) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+
+	chatJID := parseJID(phone)
+
+	pinType := waE2E.PinInChatMessage_PIN_FOR_ALL
+	if !pinned {
+		pinType = waE2E.PinInChatMessage_UNPIN_FOR_ALL
+	}
+
+	_, err := d.wac.SendMessage(ctx, chatJID, &waE2E.Message{
+		PinInChatMessage: &waE2E.PinInChatMessage{
+			Key: &waCommon.MessageKey{
+				RemoteJID: proto.String(chatJID.String()),
+				ID:        proto.String(messageID),
+			},
+			Type:              pinType.Enum(),
+			SenderTimestampMS: proto.Int64(time.Now().UnixMilli()),
+		},
+	})
+	return err
+}
+
+// ButtonItem represents a single button in a buttons message.
+type ButtonItem struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
+// SendButtons sends a message with clickable buttons (experimental; may not display on all WhatsApp versions).
+func (m *Manager) SendButtons(ctx context.Context, deviceID, phone, body, footer string, btns []ButtonItem) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+
+	buttons := make([]*waE2E.ButtonsMessage_Button, len(btns))
+	for i, b := range btns {
+		buttons[i] = &waE2E.ButtonsMessage_Button{
+			ButtonID: proto.String(b.ID),
+			ButtonText: &waE2E.ButtonsMessage_Button_ButtonText{
+				DisplayText: proto.String(b.Text),
+			},
+			Type: waE2E.ButtonsMessage_Button_RESPONSE.Enum(),
+		}
+	}
+
+	jid := parseJID(phone)
+	_, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+		ButtonsMessage: &waE2E.ButtonsMessage{
+			ContentText: proto.String(body),
+			FooterText:  proto.String(footer),
+			Buttons:     buttons,
+			HeaderType:  waE2E.ButtonsMessage_EMPTY.Enum(),
+		},
+	})
+	if err == nil {
+		metricMessagesSent.WithLabelValues(deviceID).Inc()
+	}
+	return err
+}

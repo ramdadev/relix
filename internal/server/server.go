@@ -89,6 +89,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/devices/{id}/keys",   rl(h.auth(h.createDeviceKey)))
 	s.mux.HandleFunc("GET /api/devices/{id}/keys",    rl(h.auth(h.listDeviceKeys)))
 	s.mux.HandleFunc("DELETE /api/keys/{key}",        rl(h.auth(h.revokeDeviceKey)))
+	// message actions
+	s.mux.HandleFunc("POST /api/devices/{id}/send/mention",  rl(h.authDevice(h.sendMention)))
+	s.mux.HandleFunc("POST /api/devices/{id}/send/forward",  rl(h.authDevice(h.forwardMessage)))
+	s.mux.HandleFunc("POST /api/devices/{id}/message/pin",   rl(h.authDevice(h.pinMessage)))
+	s.mux.HandleFunc("POST /api/devices/{id}/send/buttons",  rl(h.authDevice(h.sendButtons)))
 }
 
 func (s *Server) Start(ctx context.Context) error {

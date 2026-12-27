@@ -899,6 +899,80 @@ func (h *handler) revokeDeviceKey(w http.ResponseWriter, r *http.Request) {
 	jsonOK(w, map[string]bool{"revoked": true})
 }
 
+// --- Message actions ---
+
+func (h *handler) sendMention(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		GroupJID string   `json:"group_jid"`
+		Message  string   `json:"message"`
+		Mentions []string `json:"mentions"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.GroupJID == "" || body.Message == "" {
+		jsonError(w, "group_jid and message required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.SendMention(r.Context(), r.PathValue("id"), body.GroupJID, body.Message, body.Mentions); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]any{"sent": true})
+}
+
+func (h *handler) forwardMessage(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		MessageID string `json:"message_id"`
+		To        string `json:"to"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.MessageID == "" || body.To == "" {
+		jsonError(w, "message_id and to required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.ForwardMessage(r.Context(), r.PathValue("id"), body.MessageID, body.To); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]any{"forwarded": true})
+}
+
+func (h *handler) pinMessage(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Phone     string `json:"phone"`
+		MessageID string `json:"message_id"`
+		Pinned    bool   `json:"pinned"`
+		Duration  int    `json:"duration"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Phone == "" || body.MessageID == "" {
+		jsonError(w, "phone and message_id required", http.StatusBadRequest)
+		return
+	}
+	if body.Duration == 0 {
+		body.Duration = 86400
+	}
+	if err := h.mgr.PinMessage(r.Context(), r.PathValue("id"), body.Phone, body.MessageID, body.Pinned, body.Duration); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]any{"pinned": body.Pinned})
+}
+
+func (h *handler) sendButtons(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Phone   string                   `json:"phone"`
+		Body    string                   `json:"body"`
+		Footer  string                   `json:"footer"`
+		Buttons []whatsapp.ButtonItem    `json:"buttons"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Phone == "" || body.Body == "" || len(body.Buttons) == 0 {
+		jsonError(w, "phone, body, and buttons required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.SendButtons(r.Context(), r.PathValue("id"), body.Phone, body.Body, body.Footer, body.Buttons); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]any{"sent": true, "note": "buttons are experimental and may not display on all WhatsApp versions"})
+}
+
 func jsonOK(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(v)

@@ -34,6 +34,10 @@ Relix is a self-hosted WhatsApp gateway built on top of [whatsmeow](https://gith
 - **Webhook HMAC signing** — webhook payloads are signed with HMAC-SHA256 (`X-Relix-Signature`) for authenticity verification
 - **Newsletter management** — list, follow/unfollow, and mute WhatsApp newsletters (channels)
 - **Per-device proxy** — route each WhatsApp number through its own HTTP or SOCKS5 proxy
+- **Mention in group** — tag specific participants with @mention in a group message
+- **Forward message** — re-send a received message (from cache) to any recipient with forwarding context
+- **Pin / Unpin message** — pin or unpin a message in any chat for all participants
+- **Buttons message** — send interactive messages with clickable buttons (experimental)
 - **AI auto-reply** — incoming messages can be automatically answered by an AI (Anthropic Claude or any OpenAI-compatible API including Ollama)
 - **MCP server** — expose Relix as a tool for AI agents via the Model Context Protocol (Claude Desktop, Cursor, etc.)
 - **API key auth** — protect all endpoints with an `X-API-Key` header; supports per-device keys scoped to a single WhatsApp number
@@ -1052,6 +1056,92 @@ Content-Type: application/json
 
 {"proxy_url": ""}
 ```
+
+---
+
+### Mention in Group
+
+Send a message to a group and @mention specific participants:
+
+```
+POST /api/devices/{id}/send/mention
+Content-Type: application/json
+
+{
+  "group_jid": "120363000000000001@g.us",
+  "message": "Hey @6281234567890, please check this.",
+  "mentions": ["6281234567890", "6289876543210"]
+}
+```
+
+Response: `{"sent": true}`
+
+---
+
+### Forward Message
+
+Re-send a received message (looked up from the in-memory cache) to another recipient:
+
+```
+POST /api/devices/{id}/send/forward
+Content-Type: application/json
+
+{
+  "message_id": "ABCDEF1234567890",
+  "to": "6289876543210"
+}
+```
+
+Response: `{"forwarded": true}`
+
+Text messages are forwarded with WhatsApp's forwarding context. Media messages are re-sent as-is.
+
+---
+
+### Pin / Unpin Message
+
+Pin or unpin a message in a chat for all participants:
+
+```
+POST /api/devices/{id}/message/pin
+Content-Type: application/json
+
+{
+  "phone": "6281234567890",
+  "message_id": "ABCDEF1234567890",
+  "pinned": true,
+  "duration": 86400
+}
+```
+
+`duration` (seconds): `86400` (1 day), `604800` (7 days), `2592000` (30 days). Defaults to `86400`.
+Set `"pinned": false` to unpin.
+
+Response: `{"pinned": true}`
+
+---
+
+### Buttons Message (Experimental)
+
+Send a message with clickable buttons. Note: may not display on all WhatsApp client versions.
+
+```
+POST /api/devices/{id}/send/buttons
+Content-Type: application/json
+
+{
+  "phone": "6281234567890",
+  "body": "Choose an option:",
+  "footer": "Relix Bot",
+  "buttons": [
+    {"id": "btn1", "text": "Option 1"},
+    {"id": "btn2", "text": "Option 2"},
+    {"id": "btn3", "text": "Option 3"}
+  ]
+}
+```
+
+Response: `{"sent": true, "note": "buttons are experimental and may not display on all WhatsApp versions"}`
 
 ---
 
