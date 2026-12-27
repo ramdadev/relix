@@ -594,13 +594,25 @@ func (m *Manager) SendText(ctx context.Context, deviceID, phone, text, quotedID,
 
 	if quotedID != "" {
 		senderJID := parseJID(quotedSender).String()
+
+		// Look up the original message from cache to populate the quoted preview.
+		d.msgMu.RLock()
+		orig, found := d.msgCache[quotedID]
+		d.msgMu.RUnlock()
+		var quotedMsg *waE2E.Message
+		if found {
+			quotedMsg = orig.Message
+		} else {
+			quotedMsg = &waE2E.Message{Conversation: proto.String("")}
+		}
+
 		_, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
 			ExtendedTextMessage: &waE2E.ExtendedTextMessage{
 				Text: proto.String(text),
 				ContextInfo: &waE2E.ContextInfo{
 					StanzaID:      proto.String(quotedID),
 					Participant:   proto.String(senderJID),
-					QuotedMessage: &waE2E.Message{Conversation: proto.String("")},
+					QuotedMessage: quotedMsg,
 				},
 			},
 		})
