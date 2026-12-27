@@ -4,13 +4,24 @@ import (
 	"github.com/spf13/viper"
 )
 
+type AIConfig struct {
+	Provider     string `mapstructure:"provider"`
+	APIKey       string `mapstructure:"api_key"`
+	Model        string `mapstructure:"model"`
+	SystemPrompt string `mapstructure:"system_prompt"`
+	BaseURL      string `mapstructure:"base_url"`
+	MaxTokens    int    `mapstructure:"max_tokens"`
+	SkipGroups   bool   `mapstructure:"skip_groups"`
+}
+
 type Config struct {
 	Host       string
 	Port       int
 	DB         string
 	APIKey     string
 	WebhookURL string
-	RateLimit  int // requests per second, 0 = disabled
+	RateLimit  int      // requests per second, 0 = disabled
+	AI         AIConfig `mapstructure:"ai_reply"`
 }
 
 func Load() (*Config, error) {
@@ -26,12 +37,15 @@ func Load() (*Config, error) {
 
 	_ = viper.ReadInConfig()
 
-	return &Config{
-		Host:       viper.GetString("host"),
-		Port:       viper.GetInt("port"),
-		DB:         viper.GetString("db"),
-		APIKey:     viper.GetString("api_key"),
-		WebhookURL: viper.GetString("webhook_url"),
-		RateLimit:  viper.GetInt("rate_limit"),
-	}, nil
+	var cfg Config
+	if err := viper.Unmarshal(&cfg); err != nil {
+		return nil, err
+	}
+	cfg.Host = viper.GetString("host")
+	cfg.Port = viper.GetInt("port")
+	cfg.DB = viper.GetString("db")
+	cfg.APIKey = viper.GetString("api_key")
+	cfg.WebhookURL = viper.GetString("webhook_url")
+	cfg.RateLimit = viper.GetInt("rate_limit")
+	return &cfg, nil
 }
