@@ -1,7 +1,16 @@
 host: 0.0.0.0
 port: 8080
-db: relix.db
+db: relix.db        # legacy; overridden by database.dsn when database block is present
 api_key: your-secret-key
+
+# ── Database ───────────────────────────────────────────────────────────────────
+# Default: SQLite at relix.db (backward-compatible with the db key above).
+# Switch to PostgreSQL for production / multi-instance deployments.
+#
+# database:
+#   driver: sqlite    # "sqlite" (default) or "postgres"
+#   dsn: relix.db     # sqlite: file path
+#                     # postgres: "host=localhost user=relix dbname=relix password=secret sslmode=disable"
 webhook_url: https://your-app.com/webhook/whatsapp
 # webhook_secret: your-signing-secret  # optional — if set, every webhook POST includes
 #                                       # X-Relix-Signature: sha256=<hmac> for verification

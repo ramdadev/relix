@@ -17,10 +17,20 @@ type AIConfig struct {
 	SkipGroups   bool              `mapstructure:"skip_groups"`
 }
 
+// DatabaseConfig selects which database backend Relix uses.
+// Driver can be "sqlite" (default) or "postgres".
+// DSN is the connection string: a file path for SQLite (default: relix.db)
+// or a libpq-style connection string / URL for PostgreSQL.
+type DatabaseConfig struct {
+	Driver string `mapstructure:"driver"` // "sqlite" (default) or "postgres"
+	DSN    string `mapstructure:"dsn"`    // sqlite: file path; postgres: "host=... user=... dbname=..."
+}
+
 type Config struct {
 	Host          string
 	Port          int
-	DB            string
+	DB            string         // legacy --db flag; used as sqlite DSN when Database.DSN is empty
+	Database      DatabaseConfig `mapstructure:"database"`
 	APIKey        string
 	WebhookURL    string
 	WebhookSecret string   // optional HMAC-SHA256 signing secret for webhook payloads
@@ -52,5 +62,12 @@ func Load() (*Config, error) {
 	cfg.WebhookURL = viper.GetString("webhook_url")
 	cfg.WebhookSecret = viper.GetString("webhook_secret")
 	cfg.RateLimit = viper.GetInt("rate_limit")
+
+	// Backward compat: if the new database block has no DSN, fall back to the
+	// legacy "db" key (populated by --db flag or db: in the yaml).
+	if cfg.Database.DSN == "" {
+		cfg.Database.DSN = cfg.DB
+	}
+
 	return &cfg, nil
 }
