@@ -18,13 +18,14 @@ type AIConfig struct {
 }
 
 type Config struct {
-	Host       string
-	Port       int
-	DB         string
-	APIKey     string
-	WebhookURL string
-	RateLimit  int      // requests per second, 0 = disabled
-	AI         AIConfig `mapstructure:"ai_reply"`
+	Host          string
+	Port          int
+	DB            string
+	APIKey        string
+	WebhookURL    string
+	WebhookSecret string   // optional HMAC-SHA256 signing secret for webhook payloads
+	RateLimit     int      // requests per second, 0 = disabled
+	AI            AIConfig `mapstructure:"ai_reply"`
 }
 
 func Load() (*Config, error) {
@@ -49,6 +50,7 @@ func Load() (*Config, error) {
 	cfg.DB = viper.GetString("db")
 	cfg.APIKey = viper.GetString("api_key")
 	cfg.WebhookURL = viper.GetString("webhook_url")
+	cfg.WebhookSecret = viper.GetString("webhook_secret")
 	cfg.RateLimit = viper.GetInt("rate_limit")
 	return &cfg, nil
 }

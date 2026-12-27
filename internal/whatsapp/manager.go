@@ -60,18 +60,19 @@ func (d *device) info() DeviceInfo {
 // Manager holds all WhatsApp device connections.
 // Linked devices are keyed by phone number; pending (pre-scan) by UUID.
 type Manager struct {
-	mu           sync.RWMutex
-	linked       map[string]*device // phone -> device
-	pending      map[string]*device // uuid -> device
-	container    *sqlstore.Container
-	webhookURL   string  // global default
-	db           *sql.DB // stores per-device webhook URLs
-	Hub          *Hub
-	aiReplier    *ai.Replier
-	skipGroupsAI bool
+	mu            sync.RWMutex
+	linked        map[string]*device // phone -> device
+	pending       map[string]*device // uuid -> device
+	container     *sqlstore.Container
+	webhookURL    string  // global default
+	webhookSecret string  // HMAC-SHA256 signing secret (optional)
+	db            *sql.DB // stores per-device webhook URLs
+	Hub           *Hub
+	aiReplier     *ai.Replier
+	skipGroupsAI  bool
 }
 
-func NewManager(ctx context.Context, dbPath, webhookURL string, aiCfg config.AIConfig) (*Manager, error) {
+func NewManager(ctx context.Context, dbPath, webhookURL, webhookSecret string, aiCfg config.AIConfig) (*Manager, error) {
 	container, err := sqlstore.New(ctx, "sqlite", "file:"+dbPath+"?_foreign_keys=on", waLog.Noop)
 	if err != nil {
 		return nil, err
@@ -105,14 +106,15 @@ func NewManager(ctx context.Context, dbPath, webhookURL string, aiCfg config.AIC
 	}
 
 	m := &Manager{
-		linked:       make(map[string]*device),
-		pending:      make(map[string]*device),
-		container:    container,
-		webhookURL:   webhookURL,
-		db:           db,
-		Hub:          newHub(),
-		aiReplier:    replier,
-		skipGroupsAI: aiCfg.SkipGroups,
+		linked:        make(map[string]*device),
+		pending:       make(map[string]*device),
+		container:     container,
+		webhookURL:    webhookURL,
+		webhookSecret: webhookSecret,
+		db:            db,
+		Hub:           newHub(),
+		aiReplier:     replier,
+		skipGroupsAI:  aiCfg.SkipGroups,
 	}
 	m.startScheduler(ctx)
 	return m, nil
@@ -177,12 +179,13 @@ func (m *Manager) ConnectAll(ctx context.Context) error {
 			webhookURL = m.webhookURL
 		}
 		d := &device{
-			id:         phone,
-			wac:        whatsmeow.NewClient(ds, waLog.Noop),
-			webhookURL: webhookURL,
-			broadcast:  m.Hub.Broadcast,
-			msgCache:   make(map[string]*events.Message),
-			aiReply:    m.makeAIReplyFunc(),
+			id:            phone,
+			wac:           whatsmeow.NewClient(ds, waLog.Noop),
+			webhookURL:    webhookURL,
+			webhookSecret: m.webhookSecret,
+			broadcast:     m.Hub.Broadcast,
+			msgCache:      make(map[string]*events.Message),
+			aiReply:       m.makeAIReplyFunc(),
 		}
 		d.wac.AddEventHandler(d.handleEvent)
 		if err := d.wac.Connect(); err != nil {
@@ -231,7 +234,7 @@ func (m *Manager) AddDevice(ctx context.Context, webhookURL string) (string, err
 	wac := whatsmeow.NewClient(ds, waLog.Noop)
 
 	id := uuid.New().String()
-	d := &device{id: id, wac: wac, webhookURL: webhookURL, broadcast: m.Hub.Broadcast, msgCache: make(map[string]*events.Message), aiReply: m.makeAIReplyFunc()}
+	d := &device{id: id, wac: wac, webhookURL: webhookURL, webhookSecret: m.webhookSecret, broadcast: m.Hub.Broadcast, msgCache: make(map[string]*events.Message), aiReply: m.makeAIReplyFunc()}
 	wac.AddEventHandler(d.handleEvent)
 
 	qrChan, err := wac.GetQRChannel(ctx)
@@ -798,7 +801,7 @@ func (m *Manager) AddDeviceWithPairing(ctx context.Context, phone, webhookURL st
 	ds := m.container.NewDevice()
 	wac := whatsmeow.NewClient(ds, waLog.Noop)
 	id := uuid.New().String()
-	d := &device{id: id, wac: wac, webhookURL: webhookURL}
+	d := &device{id: id, wac: wac, webhookURL: webhookURL, webhookSecret: m.webhookSecret}
 	wac.AddEventHandler(d.handleEvent)
 
 	if err := wac.Connect(); err != nil {
@@ -971,6 +974,7 @@ func (m *Manager) SubscribePresence(ctx context.Context, deviceID, phone string)
 	return d.wac.SubscribePresence(ctx, parseJID(phone))
 }
 
+<<<<<<< HEAD
 // --- Scheduled messages ---
 
 type ScheduledMessage struct {
@@ -1203,4 +1207,72 @@ func (m *Manager) SendImageStatus(ctx context.Context, deviceID, imageURL, capti
 		},
 	})
 	return err
+}
+
+// --- Newsletter ---
+
+func (m *Manager) GetNewsletterInfo(ctx context.Context, deviceID, jid string) (any, error) {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return nil, fmt.Errorf("device %q not found", deviceID)
+	}
+	newsJID, err := types.ParseJID(jid)
+	if err != nil {
+		return nil, err
+	}
+	return d.wac.GetNewsletterInfo(ctx, newsJID)
+}
+
+func (m *Manager) GetSubscribedNewsletters(ctx context.Context, deviceID string) (any, error) {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return nil, fmt.Errorf("device %q not found", deviceID)
+	}
+	return d.wac.GetSubscribedNewsletters(ctx)
+}
+
+func (m *Manager) FollowNewsletter(ctx context.Context, deviceID, jid string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	newsJID, err := types.ParseJID(jid)
+	if err != nil {
+		return err
+	}
+	return d.wac.FollowNewsletter(ctx, newsJID)
+}
+
+func (m *Manager) UnfollowNewsletter(ctx context.Context, deviceID, jid string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	newsJID, err := types.ParseJID(jid)
+	if err != nil {
+		return err
+	}
+	return d.wac.UnfollowNewsletter(ctx, newsJID)
+}
+
+func (m *Manager) ToggleNewsletterMute(ctx context.Context, deviceID, jid string, muted bool) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	newsJID, err := types.ParseJID(jid)
+	if err != nil {
+		return err
+	}
+	return d.wac.NewsletterToggleMute(ctx, newsJID, muted)
 }

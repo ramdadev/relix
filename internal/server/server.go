@@ -77,6 +77,11 @@ func (s *Server) routes() {
 	// status / story
 	s.mux.HandleFunc("POST /api/devices/{id}/send/status/text",  rl(h.auth(h.sendStatusText)))
 	s.mux.HandleFunc("POST /api/devices/{id}/send/status/image", rl(h.auth(h.sendStatusImage)))
+	// newsletters
+	s.mux.HandleFunc("GET /api/devices/{id}/newsletter", rl(h.auth(h.listNewsletters)))
+	s.mux.HandleFunc("GET /api/devices/{id}/newsletter/{jid}", rl(h.auth(h.getNewsletter)))
+	s.mux.HandleFunc("POST /api/devices/{id}/newsletter/follow", rl(h.auth(h.followNewsletter)))
+	s.mux.HandleFunc("POST /api/devices/{id}/newsletter/mute", rl(h.auth(h.muteNewsletter)))
 }
 
 func (s *Server) Start(ctx context.Context) error {

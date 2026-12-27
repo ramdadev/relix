@@ -738,6 +738,64 @@ func (h *handler) sendStatusImage(w http.ResponseWriter, r *http.Request) {
 	jsonOK(w, map[string]any{"sent": true})
 }
 
+// --- Newsletter ---
+
+func (h *handler) listNewsletters(w http.ResponseWriter, r *http.Request) {
+	list, err := h.mgr.GetSubscribedNewsletters(r.Context(), r.PathValue("id"))
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, list)
+}
+
+func (h *handler) getNewsletter(w http.ResponseWriter, r *http.Request) {
+	info, err := h.mgr.GetNewsletterInfo(r.Context(), r.PathValue("id"), r.PathValue("jid"))
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, info)
+}
+
+func (h *handler) followNewsletter(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		JID    string `json:"jid"`
+		Follow bool   `json:"follow"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.JID == "" {
+		jsonError(w, "jid required", http.StatusBadRequest)
+		return
+	}
+	var err error
+	if body.Follow {
+		err = h.mgr.FollowNewsletter(r.Context(), r.PathValue("id"), body.JID)
+	} else {
+		err = h.mgr.UnfollowNewsletter(r.Context(), r.PathValue("id"), body.JID)
+	}
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]any{"follow": body.Follow})
+}
+
+func (h *handler) muteNewsletter(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		JID   string `json:"jid"`
+		Muted bool   `json:"muted"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.JID == "" {
+		jsonError(w, "jid required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.ToggleNewsletterMute(r.Context(), r.PathValue("id"), body.JID, body.Muted); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]any{"muted": body.Muted})
+}
+
 func jsonOK(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(v)

@@ -3,6 +3,9 @@ package whatsapp
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -17,15 +20,16 @@ import (
 )
 
 type device struct {
-	id         string
-	wac        *whatsmeow.Client
-	webhookURL string
-	broadcast  func([]byte)
-	qrMu       sync.RWMutex
-	latestQR   string
-	msgMu      sync.RWMutex
-	msgCache   map[string]*events.Message
-	aiReply    func(ctx context.Context, from string, isGroup bool, msg string) (string, error)
+	id            string
+	wac           *whatsmeow.Client
+	webhookURL    string
+	webhookSecret string
+	broadcast     func([]byte)
+	qrMu          sync.RWMutex
+	latestQR      string
+	msgMu         sync.RWMutex
+	msgCache      map[string]*events.Message
+	aiReply       func(ctx context.Context, from string, isGroup bool, msg string) (string, error)
 }
 
 type webhookPayload struct {
@@ -164,7 +168,18 @@ var webhookRetryDelays = []time.Duration{time.Second, 2 * time.Second, 4 * time.
 
 func (d *device) postWebhook(payload webhookPayload, body []byte) {
 	for attempt := 0; ; attempt++ {
-		resp, err := http.Post(d.webhookURL, "application/json", bytes.NewReader(body))
+		req, err := http.NewRequest(http.MethodPost, d.webhookURL, bytes.NewReader(body))
+		if err != nil {
+			slog.Error("webhook request build failed", "err", err)
+			return
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if d.webhookSecret != "" {
+			mac := hmac.New(sha256.New, []byte(d.webhookSecret))
+			mac.Write(body)
+			req.Header.Set("X-Relix-Signature", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+		}
+		resp, err := http.DefaultClient.Do(req)
 		if err == nil {
 			code := resp.StatusCode
 			resp.Body.Close()
