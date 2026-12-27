@@ -7,9 +7,12 @@ Relix adalah WhatsApp gateway mandiri (*self-hosted*) yang dibangun di atas [wha
 ## Fitur
 
 - **Multi-device** — satu instance bisa mengelola beberapa nomor WhatsApp sekaligus
-- **Kirim pesan teks** — kirim pesan ke nomor mana pun
-- **Kirim media** — kirim gambar atau dokumen dari URL maupun upload file langsung
-- **Webhook incoming** — setiap pesan masuk diteruskan ke URL yang dikonfigurasi, dengan retry otomatis
+- **Kirim pesan teks** — kirim pesan biasa atau sebagai balasan (reply) ke pesan tertentu
+- **Kirim media** — kirim gambar, audio, atau dokumen dari URL maupun upload file langsung
+- **Mark as read** — tandai pesan sebagai sudah dibaca
+- **Cek nomor** — validasi apakah nomor terdaftar di WhatsApp sebelum kirim
+- **Webhook incoming** — pesan masuk (teks & media) diteruskan ke URL yang dikonfigurasi, dengan retry otomatis
+- **Webhook per-device** — tiap nomor bisa punya URL webhook berbeda
 - **API Key auth** — proteksi endpoint dengan header `X-API-Key`
 - **Rate limiting** — batasi jumlah request per detik untuk mencegah abuse
 - **Reconnect otomatis** — device yang sudah terhubung akan otomatis reconnect saat server restart
@@ -43,7 +46,7 @@ Relix dirancang minimalis — tidak ada browser, tidak ada runtime berat, tidak 
 
 - Webhook tidak di-retry pada error 4xx (payload dianggap salah, retry percuma)
 - Rate limiter bersifat global, belum per-IP
-- Belum mendukung pesan masuk selain teks (gambar, dokumen, audio, dll.)
+- Pesan media masuk terdeteksi di webhook (tipe & MIME), tapi konten belum bisa diunduh via API
 
 ---
 
@@ -162,7 +165,8 @@ Respon:
     "phone": "628123456789",
     "connected": true,
     "logged_in": true,
-    "qr_pending": false
+    "qr_pending": false,
+    "webhook_url": "https://app.com/webhook/nomor-a"
   }
 ]
 ```
@@ -173,9 +177,14 @@ Respon:
 
 ```
 POST /api/devices
+Content-Type: application/json
+
+{
+  "webhook_url": "https://app.com/webhook/nomor-a"
+}
 ```
 
-Memulai proses QR scan untuk menghubungkan nomor WhatsApp baru.
+Memulai proses QR scan untuk menghubungkan nomor WhatsApp baru. Body bersifat **opsional** — jika `webhook_url` dikosongkan, digunakan webhook global dari konfigurasi.
 
 Respon (`201 Created`):
 ```json
@@ -246,9 +255,65 @@ Content-Type: application/json
 }
 ```
 
+Untuk **membalas (reply)** pesan tertentu, tambahkan `quoted_id` dan `quoted_sender`. Nilai keduanya tersedia di payload webhook incoming.
+
+```json
+{
+  "phone": "628987654321",
+  "message": "Balas nih!",
+  "quoted_id": "ABCD1234EFGH5678",
+  "quoted_sender": "628987654321"
+}
+```
+
 Respon:
 ```json
 {"status": "sent"}
+```
+
+---
+
+### Mark as Read
+
+```
+POST /api/devices/{id}/message/read
+Content-Type: application/json
+
+{
+  "phone": "628987654321",
+  "message_id": "ABCD1234EFGH5678",
+  "sender": "628987654321"
+}
+```
+
+- `phone` — nomor chat (atau JID grup)
+- `message_id` — dari field `message_id` di webhook incoming
+- `sender` — siapa yang mengirim pesan; untuk chat pribadi sama dengan `phone`, untuk grup isi nomor pengirimnya
+
+Respon:
+```json
+{"status": "ok"}
+```
+
+---
+
+### Cek Nomor di WhatsApp
+
+```
+POST /api/devices/{id}/user/check
+Content-Type: application/json
+
+{
+  "phones": ["628111222333", "628444555666"]
+}
+```
+
+Respon:
+```json
+[
+  {"phone": "628111222333", "is_on_whatsapp": true,  "jid": "628111222333@s.whatsapp.net"},
+  {"phone": "628444555666", "is_on_whatsapp": false, "jid": ""}
+]
 ```
 
 ---
@@ -290,6 +355,7 @@ curl -X POST http://localhost:8080/api/devices/628123456789/send/media \
 ```
 
 - MIME type `image/*` → dikirim sebagai **gambar**
+- MIME type `audio/*` → dikirim sebagai **audio**
 - Selain itu → dikirim sebagai **dokumen**
 - Ukuran file maksimal: **32 MB**
 
@@ -322,10 +388,14 @@ Error HTTP 4xx tidak di-retry karena dianggap kesalahan payload (retry tidak aka
 ```json
 {
   "event": "message",
+  "message_id": "ABCD1234EFGH5678",
   "device_id": "628123456789",
   "from": "628111222333",
   "push_name": "Budi",
   "message": "Halo!",
+  "media_type": "image",
+  "media_mime": "image/jpeg",
+  "caption": "foto ini",
   "is_group": false,
   "time": "2026-12-27T13:00:00Z"
 }
@@ -333,9 +403,14 @@ Error HTTP 4xx tidak di-retry karena dianggap kesalahan payload (retry tidak aka
 
 | Field | Keterangan |
 |-------|-----------|
+| `message_id` | ID pesan — gunakan untuk reply (`quoted_id`) dan mark as read |
 | `device_id` | Nomor WhatsApp yang menerima pesan |
-| `from` | Nomor pengirim |
+| `from` | Nomor pengirim — gunakan sebagai `quoted_sender` saat reply |
 | `push_name` | Nama tampilan pengirim |
+| `message` | Isi teks (kosong jika pesan media) |
+| `media_type` | `image`, `audio`, `video`, atau `document` (kosong jika pesan teks) |
+| `media_mime` | MIME type media |
+| `caption` | Caption media jika ada |
 | `is_group` | `true` jika pesan dari grup |
 
 ---
@@ -387,18 +462,19 @@ flowchart TD
 flowchart TD
     A([Pesan masuk dari WhatsApp]) --> B{Dari diri sendiri?}
     B -- Ya --> C([Abaikan])
-    B -- Tidak --> D{Pesan teks?}
+    B -- Tidak --> D{Teks atau media\nyang dikenali?}
     D -- Tidak --> C
     D -- Ya --> E{webhook_url dikonfigurasi?}
     E -- Tidak --> C
-    E -- Ya --> F[Kirim HTTP POST\nke webhook_url]
-    F --> G{Respon?}
-    G -- 2xx / 3xx / 4xx --> I([Selesai])
-    G -- 5xx atau error --> H{Sudah 3x retry?}
-    H -- Belum --> J[Tunggu 1s / 2s / 4s]
-    J --> F
-    H -- Ya --> K[Log error\nberhenti]
-    K --> I
+    E -- Ya --> F[Susun payload:\nmessage_id, from, media_type, dll]
+    F --> G[Kirim HTTP POST\nke webhook_url]
+    G --> H{Respon?}
+    H -- 2xx / 3xx / 4xx --> I([Selesai])
+    H -- 5xx atau error --> J{Sudah 3x retry?}
+    J -- Belum --> K[Tunggu 1s / 2s / 4s]
+    K --> G
+    J -- Ya --> L[Log error\nberhenti]
+    L --> I
 ```
 
 ---
@@ -415,14 +491,15 @@ flowchart TD
     F -- Gagal --> G[500 Error]
     F -- Berhasil --> H[Deteksi MIME type]
     D --> H
-    H --> I{image/*?}
-    I -- Ya --> J[Upload ke WA\nsebagai MediaImage]
-    I -- Tidak --> K[Upload ke WA\nsebagai MediaDocument]
-    J --> L[Kirim ImageMessage]
-    K --> M[Kirim DocumentMessage]
-    L --> N[200 OK\nstatus: sent]
-    M --> N
-    N --> O([Selesai])
+    H --> I{MIME type?}
+    I -- image/* --> J[Upload sebagai\nMediaImage]
+    I -- audio/* --> K[Upload sebagai\nMediaAudio]
+    I -- lainnya --> L[Upload sebagai\nMediaDocument]
+    J --> M[Kirim ImageMessage]
+    K --> N[Kirim AudioMessage]
+    L --> O[Kirim DocumentMessage]
+    M & N & O --> P[200 OK\nstatus: sent]
+    P --> Q([Selesai])
 ```
 
 ---
@@ -454,9 +531,11 @@ flowchart TD
 # 1. Jalankan server
 ./relix serve --api-key rahasia --webhook-url https://app.com/webhook --rate-limit 10
 
-# 2. Tambah device baru
+# 2. Tambah device baru (opsional: webhook per-device)
 curl -X POST http://localhost:8080/api/devices \
-  -H "X-API-Key: rahasia"
+  -H "X-API-Key: rahasia" \
+  -H "Content-Type: application/json" \
+  -d '{"webhook_url": "https://app.com/webhook/nomor-a"}'
 # → {"device_id": "uuid-xxx"}
 
 # 3. Scan QR (buka di browser)
@@ -486,7 +565,36 @@ curl -X POST http://localhost:8080/api/devices/628123456789/send/media \
   -F "caption=Ini foto" \
   -F "file=@/path/ke/foto.jpg"
 
-# 7. Hapus device
+# 7. Reply (balas) pesan tertentu
+# message_id dan from tersedia di payload webhook incoming
+curl -X POST http://localhost:8080/api/devices/628123456789/send \
+  -H "X-API-Key: rahasia" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "phone": "628987654321",
+    "message": "Oke, sip!",
+    "quoted_id": "ABCD1234EFGH5678",
+    "quoted_sender": "628987654321"
+  }'
+
+# 8. Tandai pesan sebagai sudah dibaca
+curl -X POST http://localhost:8080/api/devices/628123456789/message/read \
+  -H "X-API-Key: rahasia" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "phone": "628987654321",
+    "message_id": "ABCD1234EFGH5678",
+    "sender": "628987654321"
+  }'
+
+# 9. Cek apakah nomor terdaftar di WhatsApp
+curl -X POST http://localhost:8080/api/devices/628123456789/user/check \
+  -H "X-API-Key: rahasia" \
+  -H "Content-Type: application/json" \
+  -d '{"phones": ["628987654321", "628111222333"]}'
+# → [{"phone": "628987654321", "is_on_wa": true, "jid": "628987654321@s.whatsapp.net"}, ...]
+
+# 10. Hapus device
 curl -X DELETE http://localhost:8080/api/devices/628123456789 \
   -H "X-API-Key: rahasia"
 ```
