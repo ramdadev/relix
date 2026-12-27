@@ -714,6 +714,52 @@ func buildOpenAPISpec() map[string]any {
 					},
 				},
 			},
+			"/api/devices/{id}/user/privacy": map[string]any{
+				"get": map[string]any{
+					"tags":       []any{"Users"},
+					"summary":    "Get current privacy settings",
+					"parameters": []any{idParam},
+					"responses": map[string]any{
+						"200": resp(map[string]any{
+							"last_seen":     "contacts",
+							"profile":       "contacts",
+							"status":        "contacts",
+							"online":        "all",
+							"read_receipts": "all",
+							"group_add":     "contacts",
+							"call_add":      "all",
+							"messages":      "all",
+						}),
+					},
+				},
+				"put": map[string]any{
+					"tags":       []any{"Users"},
+					"summary":    "Update privacy settings (only provided fields are changed)",
+					"parameters": []any{idParam},
+					"requestBody": jsonBody(map[string]any{
+						"last_seen":     "contacts", // all | contacts | contact_blacklist | none
+						"profile":       "contacts", // all | contacts | contact_blacklist | none
+						"status":        "contacts", // all | contacts | contact_blacklist | none
+						"online":        "all",      // all | match_last_seen
+						"read_receipts": "all",      // all | none
+						"group_add":     "contacts", // all | contacts | contact_blacklist | none
+						"call_add":      "all",      // all | known
+						"messages":      "all",      // all | contacts
+					}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{
+							"last_seen":     "contacts",
+							"profile":       "contacts",
+							"status":        "contacts",
+							"online":        "all",
+							"read_receipts": "all",
+							"group_add":     "contacts",
+							"call_add":      "all",
+							"messages":      "all",
+						}),
+					},
+				},
+			},
 
 			// ── Groups ──────────────────────────────────────────────────────
 			"/api/devices/{id}/group": map[string]any{

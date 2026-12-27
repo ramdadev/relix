@@ -111,6 +111,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("PUT /api/devices/{id}/user/avatar",    rl(h.authDevice(h.setProfilePhoto)))
 	s.mux.HandleFunc("PUT /api/devices/{id}/user/about",     rl(h.authDevice(h.setAbout)))
 	s.mux.HandleFunc("GET /api/devices/{id}/user/blocklist", rl(h.authDevice(h.getBlocklist)))
+	s.mux.HandleFunc("GET /api/devices/{id}/user/privacy",   rl(h.authDevice(h.getPrivacySettings)))
+	s.mux.HandleFunc("PUT /api/devices/{id}/user/privacy",   rl(h.authDevice(h.setPrivacySettings)))
 	// group settings
 	s.mux.HandleFunc("GET /api/devices/{id}/group/list",        rl(h.authDevice(h.listJoinedGroups)))
 	s.mux.HandleFunc("PUT /api/devices/{id}/group/name",        rl(h.authDevice(h.setGroupName)))

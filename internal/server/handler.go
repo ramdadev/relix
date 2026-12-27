@@ -14,6 +14,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/matramdans/relix/internal/whatsapp"
 	qrcode "github.com/skip2/go-qrcode"
+	watypes "go.mau.fi/whatsmeow/types"
 )
 
 var wsUpgrader = websocket.Upgrader{
@@ -1150,6 +1151,91 @@ func (h *handler) getBlocklist(w http.ResponseWriter, r *http.Request) {
 		list = []string{}
 	}
 	jsonOK(w, map[string]any{"blocked": list})
+}
+
+// --- Privacy settings ---
+
+func (h *handler) getPrivacySettings(w http.ResponseWriter, r *http.Request) {
+	s, err := h.mgr.GetPrivacySettings(r.Context(), r.PathValue("id"))
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]any{
+		"last_seen":     string(s.LastSeen),
+		"profile":       string(s.Profile),
+		"status":        string(s.Status),
+		"online":        string(s.Online),
+		"read_receipts": string(s.ReadReceipts),
+		"group_add":     string(s.GroupAdd),
+		"call_add":      string(s.CallAdd),
+		"messages":      string(s.Messages),
+	})
+}
+
+func (h *handler) setPrivacySettings(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		LastSeen     string `json:"last_seen"`
+		Profile      string `json:"profile"`
+		Status       string `json:"status"`
+		Online       string `json:"online"`
+		ReadReceipts string `json:"read_receipts"`
+		GroupAdd     string `json:"group_add"`
+		CallAdd      string `json:"call_add"`
+		Messages     string `json:"messages"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		jsonError(w, "invalid JSON", http.StatusBadRequest)
+		return
+	}
+
+	type ptype = watypes.PrivacySettingType
+	type pval = watypes.PrivacySetting
+	settings := map[ptype]pval{}
+	if body.LastSeen != "" {
+		settings[watypes.PrivacySettingTypeLastSeen] = pval(body.LastSeen)
+	}
+	if body.Profile != "" {
+		settings[watypes.PrivacySettingTypeProfile] = pval(body.Profile)
+	}
+	if body.Status != "" {
+		settings[watypes.PrivacySettingTypeStatus] = pval(body.Status)
+	}
+	if body.Online != "" {
+		settings[watypes.PrivacySettingTypeOnline] = pval(body.Online)
+	}
+	if body.ReadReceipts != "" {
+		settings[watypes.PrivacySettingTypeReadReceipts] = pval(body.ReadReceipts)
+	}
+	if body.GroupAdd != "" {
+		settings[watypes.PrivacySettingTypeGroupAdd] = pval(body.GroupAdd)
+	}
+	if body.CallAdd != "" {
+		settings[watypes.PrivacySettingTypeCallAdd] = pval(body.CallAdd)
+	}
+	if body.Messages != "" {
+		settings[watypes.PrivacySettingTypeMessages] = pval(body.Messages)
+	}
+	if len(settings) == 0 {
+		jsonError(w, "at least one privacy field required", http.StatusBadRequest)
+		return
+	}
+
+	updated, err := h.mgr.SetPrivacySettings(r.Context(), r.PathValue("id"), settings)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]any{
+		"last_seen":     string(updated.LastSeen),
+		"profile":       string(updated.Profile),
+		"status":        string(updated.Status),
+		"online":        string(updated.Online),
+		"read_receipts": string(updated.ReadReceipts),
+		"group_add":     string(updated.GroupAdd),
+		"call_add":      string(updated.CallAdd),
+		"messages":      string(updated.Messages),
+	})
 }
 
 // --- Group settings ---

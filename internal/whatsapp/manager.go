@@ -2299,3 +2299,38 @@ func (m *Manager) GetGroupInviteLink(ctx context.Context, deviceID, groupJID str
 	}
 	return d.wac.GetGroupInviteLink(ctx, parseJID(groupJID), reset)
 }
+
+// GetPrivacySettings returns the current privacy settings for a device.
+func (m *Manager) GetPrivacySettings(ctx context.Context, deviceID string) (*types.PrivacySettings, error) {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return nil, fmt.Errorf("device %q not found", deviceID)
+	}
+	s, err := d.wac.TryFetchPrivacySettings(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// SetPrivacySettings updates one or more privacy settings.
+// Only non-empty keys in the map are applied.
+func (m *Manager) SetPrivacySettings(ctx context.Context, deviceID string, settings map[types.PrivacySettingType]types.PrivacySetting) (*types.PrivacySettings, error) {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return nil, fmt.Errorf("device %q not found", deviceID)
+	}
+	var last types.PrivacySettings
+	for name, value := range settings {
+		s, err := d.wac.SetPrivacySetting(ctx, name, value)
+		if err != nil {
+			return nil, fmt.Errorf("set %s: %w", name, err)
+		}
+		last = s
+	}
+	return &last, nil
+}

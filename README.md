@@ -27,7 +27,7 @@ Relix is a self-hosted WhatsApp gateway built on top of [whatsmeow](https://gith
 - **Prometheus metrics** — expose `messages_sent`, `messages_received`, `webhook_deliveries`, and `devices_connected` at `/metrics`
 - **Group management** — create groups, update participants, join via link, leave, get group info, list all joined groups
 - **Group admin** — rename group, set description, set group icon, toggle announce-only or locked mode, get/revoke invite link
-- **User operations** — get/set profile picture, set About text, view blocked contacts, block/unblock users, subscribe to presence updates
+- **User operations** — get/set profile picture, set About text, view blocked contacts, block/unblock users, privacy settings (last seen, profile, status, online, read receipts), subscribe to presence updates
 - **Pairing code login** — link a device without scanning a QR code
 - **Blast messages** — send the same text to a list of recipients in one API call with optional per-message delay
 - **Star / unstar messages** — programmatically star or unstar any received message
@@ -980,6 +980,62 @@ Response:
 ```json
 {"blocked": ["628987654321", "628111222333"]}
 ```
+
+---
+
+### Privacy Settings
+
+#### Get Privacy Settings
+
+```
+GET /api/devices/{id}/user/privacy
+```
+
+Response:
+```json
+{
+  "last_seen":     "contacts",
+  "profile":       "contacts",
+  "status":        "contacts",
+  "online":        "all",
+  "read_receipts": "all",
+  "group_add":     "contacts",
+  "call_add":      "all",
+  "messages":      "all"
+}
+```
+
+#### Update Privacy Settings
+
+Only the fields you include will be changed.
+
+```
+PUT /api/devices/{id}/user/privacy
+```
+
+```json
+{
+  "last_seen":     "contacts",
+  "profile":       "contacts",
+  "status":        "contacts",
+  "online":        "all",
+  "read_receipts": "all",
+  "group_add":     "contacts",
+  "call_add":      "all",
+  "messages":      "all"
+}
+```
+
+| Field | Valid values |
+|-------|-------------|
+| `last_seen` | `all` \| `contacts` \| `contact_blacklist` \| `none` |
+| `profile` | `all` \| `contacts` \| `contact_blacklist` \| `none` |
+| `status` | `all` \| `contacts` \| `contact_blacklist` \| `none` |
+| `online` | `all` \| `match_last_seen` |
+| `read_receipts` | `all` \| `none` |
+| `group_add` | `all` \| `contacts` \| `contact_blacklist` \| `none` |
+| `call_add` | `all` \| `known` |
+| `messages` | `all` \| `contacts` |
 
 ---
 
