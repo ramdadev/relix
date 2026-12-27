@@ -974,7 +974,6 @@ func (m *Manager) SubscribePresence(ctx context.Context, deviceID, phone string)
 	return d.wac.SubscribePresence(ctx, parseJID(phone))
 }
 
-<<<<<<< HEAD
 // --- Scheduled messages ---
 
 type ScheduledMessage struct {
