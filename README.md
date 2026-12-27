@@ -1,0 +1,414 @@
+# Relix
+
+Relix adalah WhatsApp gateway mandiri (*self-hosted*) yang dibangun di atas [whatsmeow](https://github.com/tulir/whatsmeow). Relix menyediakan HTTP API sederhana untuk mengirim pesan, menerima pesan masuk via webhook, dan mengelola beberapa nomor WhatsApp dalam satu instance.
+
+---
+
+## Fitur
+
+- **Multi-device** — satu instance bisa mengelola beberapa nomor WhatsApp sekaligus
+- **Kirim pesan teks** — kirim pesan ke nomor mana pun
+- **Kirim media** — kirim gambar (image) atau dokumen (PDF, dll.) dari URL
+- **Webhook incoming** — setiap pesan masuk diteruskan ke URL yang dikonfigurasi
+- **API Key auth** — proteksi endpoint dengan header `X-API-Key`
+- **Reconnect otomatis** — device yang sudah terhubung akan otomatis reconnect saat server restart
+- **Build binary** — dikompilasi jadi satu file, bisa jalan di server tanpa perlu Go
+
+---
+
+## Prasyarat
+
+- [Go](https://golang.org/dl/) 1.22 atau lebih baru (hanya untuk build)
+- Server Linux/macOS
+
+---
+
+## Instalasi
+
+```bash
+git clone https://github.com/ramdadev/relix.git
+cd relix
+go mod tidy
+```
+
+### Build binary
+
+```bash
+go build -o relix .
+```
+
+Binary `relix` siap digunakan tanpa Go terinstall di server tujuan.
+
+---
+
+## Konfigurasi
+
+Relix bisa dikonfigurasi lewat **flag CLI**, **environment variable**, atau file **`relix.yaml`** di direktori yang sama.
+
+### Flag CLI
+
+| Flag | Default | Keterangan |
+|------|---------|-----------|
+| `--host` | `0.0.0.0` | Host yang digunakan server |
+| `--port` | `8080` | Port server |
+| `--db` | `relix.db` | Path file SQLite untuk sesi WhatsApp |
+| `--api-key` | _(kosong)_ | API key untuk autentikasi; kosongkan untuk nonaktifkan |
+| `--webhook-url` | _(kosong)_ | URL tujuan POST untuk pesan masuk |
+
+### File `relix.yaml`
+
+Salin dari contoh lalu sesuaikan:
+
+```bash
+cp relix.example.yaml relix.yaml
+```
+
+```yaml
+host: 0.0.0.0
+port: 8080
+db: relix.db
+api_key: ganti-dengan-kunci-rahasia
+webhook_url: https://aplikasi-kamu.com/webhook/whatsapp
+```
+
+---
+
+## Menjalankan Server
+
+```bash
+# Tanpa auth
+./relix serve
+
+# Dengan API key dan webhook
+./relix serve --api-key rahasia --webhook-url https://app.com/webhook
+
+# Atau lewat konfigurasi file
+./relix serve
+```
+
+---
+
+## Autentikasi
+
+Jika `--api-key` di-set, semua endpoint `/api/*` wajib menyertakan header:
+
+```
+X-API-Key: <api-key-kamu>
+```
+
+Endpoint `/health` tidak memerlukan autentikasi.
+
+---
+
+## API Reference
+
+### Health Check
+
+```
+GET /health
+```
+
+Respon:
+```json
+{"status": "ok"}
+```
+
+---
+
+### Daftar Semua Device
+
+```
+GET /api/devices
+```
+
+Respon:
+```json
+[
+  {
+    "id": "628123456789",
+    "phone": "628123456789",
+    "connected": true,
+    "logged_in": true,
+    "qr_pending": false
+  }
+]
+```
+
+---
+
+### Tambah Device Baru
+
+```
+POST /api/devices
+```
+
+Memulai proses QR scan untuk menghubungkan nomor WhatsApp baru.
+
+Respon (`201 Created`):
+```json
+{"device_id": "550e8400-e29b-41d4-a716-446655440000"}
+```
+
+> `device_id` ini bersifat sementara (UUID). Setelah QR berhasil discan, ID berubah menjadi nomor HP.
+
+---
+
+### QR Code Device
+
+```
+GET /api/devices/{id}/qr
+```
+
+Mengembalikan gambar PNG QR code yang bisa langsung dibuka di browser atau digunakan di aplikasi.
+
+| Kondisi | HTTP Status |
+|---------|-------------|
+| QR tersedia | `200 OK` + gambar PNG |
+| Sudah login | `409 Conflict` |
+| QR belum siap | `503 Service Unavailable` — coba lagi sebentar |
+| Device tidak ditemukan | `404 Not Found` |
+
+---
+
+### Status Device
+
+```
+GET /api/devices/{id}/status
+```
+
+Respon:
+```json
+{
+  "id": "628123456789",
+  "phone": "628123456789",
+  "connected": true,
+  "logged_in": true,
+  "qr_pending": false
+}
+```
+
+---
+
+### Hapus Device
+
+```
+DELETE /api/devices/{id}
+```
+
+Logout dari WhatsApp dan hapus sesi device.
+
+Respon: `204 No Content`
+
+---
+
+### Kirim Pesan Teks
+
+```
+POST /api/devices/{id}/send
+Content-Type: application/json
+
+{
+  "phone": "628987654321",
+  "message": "Halo dari Relix!"
+}
+```
+
+Respon:
+```json
+{"status": "sent"}
+```
+
+---
+
+### Kirim Media
+
+```
+POST /api/devices/{id}/send/media
+Content-Type: application/json
+
+{
+  "phone": "628987654321",
+  "url": "https://contoh.com/gambar.jpg",
+  "caption": "Foto dari Relix"
+}
+```
+
+- URL dengan MIME type `image/*` akan dikirim sebagai **gambar**
+- Selain itu dikirim sebagai **dokumen**
+
+Respon:
+```json
+{"status": "sent"}
+```
+
+---
+
+## Webhook Pesan Masuk
+
+Jika `webhook_url` dikonfigurasi, setiap pesan teks masuk (bukan dari diri sendiri) akan dikirim sebagai HTTP POST ke URL tersebut.
+
+### Format Payload
+
+```json
+{
+  "event": "message",
+  "device_id": "628123456789",
+  "from": "628111222333",
+  "push_name": "Budi",
+  "message": "Halo!",
+  "is_group": false,
+  "time": "2026-12-27T13:00:00Z"
+}
+```
+
+| Field | Keterangan |
+|-------|-----------|
+| `device_id` | Nomor WhatsApp yang menerima pesan |
+| `from` | Nomor pengirim |
+| `push_name` | Nama tampilan pengirim |
+| `is_group` | `true` jika pesan dari grup |
+
+---
+
+## Activity Diagram
+
+### 1. Menghubungkan Device Baru (QR Scan)
+
+```mermaid
+flowchart TD
+    A([Mulai]) --> B[POST /api/devices]
+    B --> C[Server buat device baru\ndan mulai QR session]
+    C --> D[Terima device_id UUID]
+    D --> E[Buka GET /api/devices/uuid/qr\ndi browser]
+    E --> F{QR tersedia?}
+    F -- Belum siap 503 --> E
+    F -- Tersedia --> G[Tampilkan QR PNG]
+    G --> H[Scan QR dengan\nWhatsApp di HP]
+    H --> I{Berhasil?}
+    I -- Gagal/Timeout --> J([Ulangi dari awal])
+    I -- Berhasil --> K[Device terhubung\nID berubah jadi nomor HP]
+    K --> L[GET /api/devices\nuntuk lihat nomor HP]
+    L --> M([Selesai])
+```
+
+---
+
+### 2. Mengirim Pesan Teks
+
+```mermaid
+flowchart TD
+    A([Mulai]) --> B[POST /api/devices/id/send\ndengan phone dan message]
+    B --> C{Device ditemukan?}
+    C -- Tidak --> D[404 Not Found]
+    C -- Ya --> E{Device terhubung?}
+    E -- Tidak --> F[Error: not connected]
+    E -- Ya --> G[Kirim pesan via whatsmeow]
+    G --> H{Berhasil?}
+    H -- Gagal --> I[500 Internal Server Error]
+    H -- Berhasil --> J[200 OK\nstatus: sent]
+    J --> K([Selesai])
+```
+
+---
+
+### 3. Menerima Pesan Masuk (Webhook)
+
+```mermaid
+flowchart TD
+    A([Pesan masuk dari WhatsApp]) --> B{Dari diri sendiri?}
+    B -- Ya --> C([Abaikan])
+    B -- Tidak --> D{Pesan teks?}
+    D -- Tidak --> C
+    D -- Ya --> E{webhook_url dikonfigurasi?}
+    E -- Tidak --> C
+    E -- Ya --> F[Kirim HTTP POST\nke webhook_url]
+    F --> G{Berhasil?}
+    G -- Gagal --> H[Log warning\ntidak retry]
+    G -- Berhasil --> I([Selesai])
+```
+
+---
+
+### 4. Mengirim Media
+
+```mermaid
+flowchart TD
+    A([Mulai]) --> B[POST /api/devices/id/send/media\ndengan phone, url, caption]
+    B --> C[Download file dari URL]
+    C --> D{Download berhasil?}
+    D -- Gagal --> E[500 Error]
+    D -- Berhasil --> F[Deteksi MIME type\ndari Content-Type header]
+    F --> G{image/*?}
+    G -- Ya --> H[Upload ke WA\nsebagai MediaImage]
+    G -- Tidak --> I[Upload ke WA\nsebagai MediaDocument]
+    H --> J[Kirim ImageMessage]
+    I --> K[Kirim DocumentMessage]
+    J --> L[200 OK\nstatus: sent]
+    K --> L
+    L --> M([Selesai])
+```
+
+---
+
+### 5. Restart Server (Reconnect Otomatis)
+
+```mermaid
+flowchart TD
+    A([Server start]) --> B[Baca semua device\ndari SQLite]
+    B --> C{Ada device\ntersimpan?}
+    C -- Tidak --> D[Server siap\ntanpa device aktif]
+    C -- Ya --> E[Loop tiap device]
+    E --> F[Buat whatsmeow client\ndan connect]
+    F --> G{Connect berhasil?}
+    G -- Gagal --> H[Log warning\nlanjut device berikutnya]
+    G -- Berhasil --> I[Device aktif]
+    H --> E
+    I --> E
+    E --> J[Semua device diproses]
+    J --> K[Server listening]
+    K --> D
+```
+
+---
+
+## Contoh Penggunaan Lengkap
+
+```bash
+# 1. Jalankan server
+./relix serve --api-key rahasia --webhook-url https://app.com/webhook
+
+# 2. Tambah device baru
+curl -X POST http://localhost:8080/api/devices \
+  -H "X-API-Key: rahasia"
+# → {"device_id": "uuid-xxx"}
+
+# 3. Scan QR (buka di browser)
+# http://localhost:8080/api/devices/uuid-xxx/qr
+
+# 4. Cek list device (setelah scan berhasil)
+curl http://localhost:8080/api/devices \
+  -H "X-API-Key: rahasia"
+# → [{"id": "628123...", "phone": "628123...", "connected": true, ...}]
+
+# 5. Kirim pesan teks
+curl -X POST http://localhost:8080/api/devices/628123456789/send \
+  -H "X-API-Key: rahasia" \
+  -H "Content-Type: application/json" \
+  -d '{"phone": "628987654321", "message": "Halo dari Relix!"}'
+
+# 6. Kirim gambar
+curl -X POST http://localhost:8080/api/devices/628123456789/send/media \
+  -H "X-API-Key: rahasia" \
+  -H "Content-Type: application/json" \
+  -d '{"phone": "628987654321", "url": "https://contoh.com/foto.jpg", "caption": "Ini foto"}'
+
+# 7. Hapus device
+curl -X DELETE http://localhost:8080/api/devices/628123456789 \
+  -H "X-API-Key: rahasia"
+```
+
+---
+
+## Lisensi
+
+MIT
