@@ -24,8 +24,9 @@ Relix is a self-hosted WhatsApp gateway built on top of [whatsmeow](https://gith
 - **Per-device webhook** — each number can have its own webhook URL, persisted across restarts
 - **WebSocket events** — subscribe to real-time events (messages, presence) via WebSocket
 - **Prometheus metrics** — expose `messages_sent`, `messages_received`, `webhook_deliveries`, and `devices_connected` at `/metrics`
-- **Group management** — create groups, update participants, join via link, leave, get group info
-- **User operations** — get contact info (profile picture), block/unblock users, subscribe to presence updates
+- **Group management** — create groups, update participants, join via link, leave, get group info, list all joined groups
+- **Group admin** — rename group, set description, set group icon, toggle announce-only or locked mode, get/revoke invite link
+- **User operations** — get/set profile picture, set About text, view blocked contacts, block/unblock users, subscribe to presence updates
 - **Pairing code login** — link a device without scanning a QR code
 - **Blast messages** — send the same text to a list of recipients in one API call with optional per-message delay
 - **Star / unstar messages** — programmatically star or unstar any received message
@@ -795,7 +796,92 @@ Response:
 
 ---
 
+### Profile Management
+
+#### Get Profile Picture
+
+```
+GET /api/devices/{id}/user/avatar?phone=628987654321
+```
+
+Omit `phone` (or leave it empty) to get the own account's profile picture.
+
+Response:
+```json
+{"url": "https://pps.whatsapp.net/v/..."}
+```
+
+---
+
+#### Set Profile Photo
+
+```
+PUT /api/devices/{id}/user/avatar
+```
+
+Accepts three body formats:
+
+**Multipart upload:**
+```bash
+curl -X PUT http://localhost:8080/api/devices/628123456789/user/avatar \
+  -H "X-API-Key: secret" \
+  -F "file=@photo.jpg"
+```
+
+**JSON with URL:**
+```json
+{"url": "https://example.com/photo.jpg"}
+```
+
+**JSON with base64:**
+```json
+{"image": "<base64-encoded JPEG>"}
+```
+
+Response: `{"updated": true}`
+
+---
+
+#### Set About Text
+
+```
+PUT /api/devices/{id}/user/about
+Content-Type: application/json
+
+{"text": "Available for messages"}
+```
+
+Response: `{"updated": true}`
+
+---
+
+#### Get Blocklist
+
+```
+GET /api/devices/{id}/user/blocklist
+```
+
+Response:
+```json
+{"blocked": ["628987654321", "628111222333"]}
+```
+
+---
+
 ### Group Management
+
+#### List Joined Groups
+
+```
+GET /api/devices/{id}/group/list
+```
+
+Response:
+```json
+{"groups": [{"jid": "120363000000000001@g.us", "name": "My Group", ...}]}
+```
+
+---
 
 #### Get Group Info
 
@@ -891,6 +977,86 @@ Content-Type: application/json
 Response:
 ```json
 {"status": "ok"}
+```
+
+---
+
+#### Rename Group
+
+```
+PUT /api/devices/{id}/group/name
+Content-Type: application/json
+
+{
+  "group_jid": "120363000000000001@g.us",
+  "name": "New Group Name"
+}
+```
+
+Response: `{"updated": true}`
+
+---
+
+#### Set Group Description
+
+```
+PUT /api/devices/{id}/group/description
+Content-Type: application/json
+
+{
+  "group_jid": "120363000000000001@g.us",
+  "description": "This group is for project updates."
+}
+```
+
+Response: `{"updated": true}`
+
+---
+
+#### Set Group Icon
+
+```
+PUT /api/devices/{id}/group/icon?group_jid=120363000000000001@g.us
+```
+
+Same body formats as [Set Profile Photo](#set-profile-photo) (multipart, URL, or base64).
+
+Response: `{"updated": true}`
+
+---
+
+#### Set Group Settings
+
+Toggle announce-only mode (only admins can send) or locked mode (only admins can change group info):
+
+```
+PUT /api/devices/{id}/group/settings
+Content-Type: application/json
+
+{
+  "group_jid": "120363000000000001@g.us",
+  "announce": true,
+  "locked": false
+}
+```
+
+Both `announce` and `locked` are optional — omit either to leave it unchanged.
+
+Response: `{"updated": true}`
+
+---
+
+#### Get Group Invite Link
+
+```
+GET /api/devices/{id}/group/invite-link?group_jid=120363000000000001@g.us
+```
+
+Add `&reset=true` to revoke the current link and get a new one.
+
+Response:
+```json
+{"link": "https://chat.whatsapp.com/XXXXXXXXXXXXXXXXXX"}
 ```
 
 ---
