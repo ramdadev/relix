@@ -48,6 +48,7 @@ Relix is a self-hosted WhatsApp gateway built on top of [whatsmeow](https://gith
 - **Webhook event filtering** — configure which event types (`message`, `presence`) are forwarded to webhooks; unneeded traffic is silently dropped
 - **Message queue** — SQLite/Postgres-backed send queue with persistent retry and exponential backoff; keeps messages safe if a device goes offline temporarily
 - **API key auth** — protect all endpoints with an `X-API-Key` header; supports per-device keys scoped to a single WhatsApp number
+- **OpenAPI 3.1 / Swagger UI** — interactive API docs at `/docs`; machine-readable spec at `/openapi.json`; both protected by API key in production
 - **Rate limiting** — cap requests per second to prevent abuse
 - **Auto-reconnect** — previously linked devices reconnect automatically on server restart
 - **Single binary** — compile once, deploy anywhere without a Go installation
@@ -250,6 +251,26 @@ Once issued, a device key can call any `POST /api/devices/{device_id}/...` or `G
 ---
 
 ## API Reference
+
+### Interactive Docs (Swagger UI)
+
+```
+GET /docs
+```
+
+Opens a Swagger UI in the browser — browse all endpoints, read request/response schemas, and **try requests directly** without curl. If `api_key` is configured, the UI will prompt for the key once and cache it in `localStorage`.
+
+The machine-readable spec is also available:
+
+```
+GET /openapi.json
+```
+
+Returns the full OpenAPI 3.1 JSON spec. Import it into Postman, Insomnia, VS Code REST Client, or any other API tool.
+
+Both endpoints require `X-API-Key` if an API key is configured.
+
+---
 
 ### Health Check
 
