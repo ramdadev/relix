@@ -19,6 +19,8 @@ type device struct {
 	broadcast  func([]byte)
 	qrMu       sync.RWMutex
 	latestQR   string
+	msgMu      sync.RWMutex
+	msgCache   map[string]*events.Message
 }
 
 type webhookPayload struct {
@@ -42,6 +44,19 @@ func (d *device) handleEvent(evt interface{}) {
 		if v.Info.IsFromMe {
 			return
 		}
+
+		d.msgMu.Lock()
+		if d.msgCache == nil {
+			d.msgCache = make(map[string]*events.Message)
+		}
+		d.msgCache[v.Info.ID] = v
+		if len(d.msgCache) > 200 {
+			for k := range d.msgCache {
+				delete(d.msgCache, k)
+				break
+			}
+		}
+		d.msgMu.Unlock()
 
 		payload := webhookPayload{
 			Event:     "message",

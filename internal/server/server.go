@@ -43,8 +43,17 @@ func (s *Server) routes() {
 	// send
 	s.mux.HandleFunc("POST /api/devices/{id}/send", rl(h.auth(h.sendText)))
 	s.mux.HandleFunc("POST /api/devices/{id}/send/media", rl(h.auth(h.sendMedia)))
+	s.mux.HandleFunc("POST /api/devices/{id}/send/sticker",  rl(h.auth(h.sendSticker)))
+	s.mux.HandleFunc("POST /api/devices/{id}/send/location", rl(h.auth(h.sendLocation)))
+	s.mux.HandleFunc("POST /api/devices/{id}/send/contact",  rl(h.auth(h.sendContact)))
+	s.mux.HandleFunc("POST /api/devices/{id}/send/poll",     rl(h.auth(h.sendPoll)))
+	s.mux.HandleFunc("POST /api/devices/{id}/send/presence", rl(h.auth(h.sendPresence)))
 	// messages
-	s.mux.HandleFunc("POST /api/devices/{id}/message/read", rl(h.auth(h.markRead)))
+	s.mux.HandleFunc("POST /api/devices/{id}/message/read",                       rl(h.auth(h.markRead)))
+	s.mux.HandleFunc("POST /api/devices/{id}/message/revoke",                     rl(h.auth(h.revokeMessage)))
+	s.mux.HandleFunc("POST /api/devices/{id}/message/react",                      rl(h.auth(h.reactMessage)))
+	s.mux.HandleFunc("POST /api/devices/{id}/message/edit",                       rl(h.auth(h.editMessage)))
+	s.mux.HandleFunc("GET /api/devices/{id}/message/{msg_id}/download",           rl(h.auth(h.downloadMedia)))
 	// user
 	s.mux.HandleFunc("POST /api/devices/{id}/user/check", rl(h.auth(h.checkPhones)))
 	s.mux.HandleFunc("POST /api/devices/{id}/user/info", rl(h.auth(h.getContactInfo)))
