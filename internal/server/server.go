@@ -16,6 +16,7 @@ type Server struct {
 	cfg *config.Config
 	mgr *whatsapp.Manager
 	mux *http.ServeMux
+	h   *handler
 }
 
 func New(cfg *config.Config, mgr *whatsapp.Manager) *Server {
@@ -25,7 +26,8 @@ func New(cfg *config.Config, mgr *whatsapp.Manager) *Server {
 }
 
 func (s *Server) routes() {
-	h := &handler{mgr: s.mgr, apiKey: s.cfg.APIKey}
+	h := &handler{mgr: s.mgr, apiKey: s.cfg.APIKey, allowlist: s.cfg.IPAllowlist}
+	s.h = h
 	rl := newRateLimiter(s.cfg.RateLimit)
 
 	s.mux.HandleFunc("GET /health", h.health)
@@ -89,6 +91,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/devices/{id}/keys",   rl(h.auth(h.createDeviceKey)))
 	s.mux.HandleFunc("GET /api/devices/{id}/keys",    rl(h.auth(h.listDeviceKeys)))
 	s.mux.HandleFunc("DELETE /api/keys/{key}",        rl(h.auth(h.revokeDeviceKey)))
+	// message queue
+	s.mux.HandleFunc("POST /api/devices/{id}/queue",  rl(h.authDevice(h.enqueueMessage)))
+	s.mux.HandleFunc("GET /api/devices/{id}/queue",   rl(h.authDevice(h.listQueued)))
+	s.mux.HandleFunc("DELETE /api/queue/{id}",        rl(h.auth(h.cancelQueued)))
 }
 
 func (s *Server) Start(ctx context.Context) error {
@@ -98,7 +104,17 @@ func (s *Server) Start(ctx context.Context) error {
 		return err
 	}
 
-	srv := &http.Server{Handler: s.mux}
+	// Wrap the entire mux with IP allowlist check if configured.
+	var root http.Handler = s.mux
+	if len(s.h.allowlist) > 0 {
+		mux := s.mux
+		h := s.h
+		root = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h.ipAllowlist(mux.ServeHTTP)(w, r)
+		})
+	}
+
+	srv := &http.Server{Handler: root}
 	go func() {
 		<-ctx.Done()
 		srv.Shutdown(context.Background())

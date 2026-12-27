@@ -16,6 +16,17 @@ webhook_url: https://your-app.com/webhook/whatsapp
 #                                       # X-Relix-Signature: sha256=<hmac> for verification
 rate_limit: 10  # requests per second, 0 = disabled
 
+# ── Security ────────────────────────────────────────────────────────────────────
+# ip_allowlist:           # optional — empty means allow all IPs
+#   - 127.0.0.1
+#   - 192.168.1.0/24
+#   - 10.0.0.1
+
+# ── Webhook event filtering ──────────────────────────────────────────────────────
+# webhook_events:         # optional — empty means forward all event types
+#   - message             # forward incoming text/media message events
+#   # - presence          # uncomment to also forward presence (online/offline) events
+
 # ── AI auto-reply (optional) ──────────────────────────────────────────────────
 # Relix can automatically reply to incoming text messages using any AI backend.
 # Pick ONE of the two provider modes below.

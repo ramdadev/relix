@@ -68,9 +68,10 @@ type Manager struct {
 	linked        map[string]*device // phone -> device
 	pending       map[string]*device // uuid -> device
 	container     *sqlstore.Container
-	webhookURL    string  // global default
-	webhookSecret string  // HMAC-SHA256 signing secret (optional)
-	db            *sql.DB // stores per-device webhook URLs
+	webhookURL    string          // global default
+	webhookSecret string          // HMAC-SHA256 signing secret (optional)
+	webhookEvents map[string]bool // nil = all event types forwarded
+	db            *sql.DB         // stores per-device webhook URLs
 	Hub           *Hub
 	aiReplier     *ai.Replier
 	skipGroupsAI  bool
@@ -98,7 +99,7 @@ func (m *Manager) rewrite(query string) string {
 	return b.String()
 }
 
-func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, webhookSecret string, aiCfg config.AIConfig) (*Manager, error) {
+func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, webhookSecret string, aiCfg config.AIConfig, webhookEvents []string) (*Manager, error) {
 	driver := dbCfg.Driver
 	if driver == "" {
 		driver = "sqlite"
@@ -188,9 +189,53 @@ func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, we
 		return nil, err
 	}
 
+	var createQueue string
+	if driver == "pgx" {
+		createQueue = `CREATE TABLE IF NOT EXISTS relix_message_queue (
+			id          TEXT PRIMARY KEY,
+			device_id   TEXT NOT NULL,
+			phone       TEXT NOT NULL,
+			message     TEXT NOT NULL,
+			status      TEXT NOT NULL DEFAULT 'pending',
+			retry_count INTEGER NOT NULL DEFAULT 0,
+			max_retries INTEGER NOT NULL DEFAULT 5,
+			created_at  TIMESTAMPTZ NOT NULL,
+			next_retry  TIMESTAMPTZ NOT NULL,
+			sent_at     TIMESTAMPTZ,
+			error       TEXT
+		)`
+	} else {
+		createQueue = `CREATE TABLE IF NOT EXISTS relix_message_queue (
+			id          TEXT PRIMARY KEY,
+			device_id   TEXT NOT NULL,
+			phone       TEXT NOT NULL,
+			message     TEXT NOT NULL,
+			status      TEXT NOT NULL DEFAULT 'pending',
+			retry_count INTEGER NOT NULL DEFAULT 0,
+			max_retries INTEGER NOT NULL DEFAULT 5,
+			created_at  DATETIME NOT NULL,
+			next_retry  DATETIME NOT NULL,
+			sent_at     DATETIME,
+			error       TEXT
+		)`
+	}
+	if _, err = db.ExecContext(ctx, createQueue); err != nil {
+		db.Close()
+		container.Close()
+		return nil, err
+	}
+
 	var replier *ai.Replier
 	if aiCfg.Provider != "" {
 		replier = ai.New(aiCfg.Provider, aiCfg.APIKey, aiCfg.Model, aiCfg.SystemPrompt, aiCfg.BaseURL, aiCfg.Headers, aiCfg.MaxTokens)
+	}
+
+	var evtMap map[string]bool
+	if len(webhookEvents) > 0 {
+		evtMap = make(map[string]bool, len(webhookEvents))
+		for _, e := range webhookEvents {
+			evtMap[e] = true
+		}
 	}
 
 	m := &Manager{
@@ -199,6 +244,7 @@ func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, we
 		container:     container,
 		webhookURL:    webhookURL,
 		webhookSecret: webhookSecret,
+		webhookEvents: evtMap,
 		db:            db,
 		Hub:           newHub(),
 		aiReplier:     replier,
@@ -208,6 +254,7 @@ func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, we
 		dbDriver:      driver,
 	}
 	m.startScheduler(ctx)
+	m.startQueueProcessor(ctx)
 	return m, nil
 }
 
@@ -318,6 +365,7 @@ func (m *Manager) ConnectAll(ctx context.Context) error {
 			wac:           whatsmeow.NewClient(ds, waLog.Noop),
 			webhookURL:    webhookURL,
 			webhookSecret: m.webhookSecret,
+			webhookEvents: m.webhookEvents,
 			broadcast:     m.Hub.Broadcast,
 			msgCache:      make(map[string]*events.Message),
 			aiReply:       m.makeAIReplyFunc(),
@@ -375,7 +423,7 @@ func (m *Manager) AddDevice(ctx context.Context, webhookURL string) (string, err
 	wac := whatsmeow.NewClient(ds, waLog.Noop)
 
 	id := uuid.New().String()
-	d := &device{id: id, wac: wac, webhookURL: webhookURL, webhookSecret: m.webhookSecret, broadcast: m.Hub.Broadcast, msgCache: make(map[string]*events.Message), aiReply: m.makeAIReplyFunc()}
+	d := &device{id: id, wac: wac, webhookURL: webhookURL, webhookSecret: m.webhookSecret, webhookEvents: m.webhookEvents, broadcast: m.Hub.Broadcast, msgCache: make(map[string]*events.Message), aiReply: m.makeAIReplyFunc()}
 	wac.AddEventHandler(d.handleEvent)
 
 	qrChan, err := wac.GetQRChannel(ctx)
@@ -942,7 +990,7 @@ func (m *Manager) AddDeviceWithPairing(ctx context.Context, phone, webhookURL st
 	ds := m.container.NewDevice()
 	wac := whatsmeow.NewClient(ds, waLog.Noop)
 	id := uuid.New().String()
-	d := &device{id: id, wac: wac, webhookURL: webhookURL, webhookSecret: m.webhookSecret}
+	d := &device{id: id, wac: wac, webhookURL: webhookURL, webhookSecret: m.webhookSecret, webhookEvents: m.webhookEvents}
 	wac.AddEventHandler(d.handleEvent)
 
 	if err := wac.Connect(); err != nil {
@@ -1548,4 +1596,151 @@ func (m *Manager) LookupDeviceKey(ctx context.Context, key string) (string, erro
 		return "", nil
 	}
 	return deviceID, err
+}
+
+// --- Message Queue ---
+
+// QueuedMessage represents a message waiting to be sent with retry support.
+type QueuedMessage struct {
+	ID         string     `json:"id"`
+	DeviceID   string     `json:"device_id"`
+	Phone      string     `json:"phone"`
+	Message    string     `json:"message"`
+	Status     string     `json:"status"`     // pending, sent, failed, cancelled
+	RetryCount int        `json:"retry_count"`
+	MaxRetries int        `json:"max_retries"`
+	CreatedAt  time.Time  `json:"created_at"`
+	NextRetry  time.Time  `json:"next_retry"`
+	SentAt     *time.Time `json:"sent_at,omitempty"`
+	Error      string     `json:"error,omitempty"`
+}
+
+// EnqueueMessage adds a message to the send queue for background delivery.
+func (m *Manager) EnqueueMessage(ctx context.Context, deviceID, phone, message string) (*QueuedMessage, error) {
+	id := uuid.New().String()
+	now := time.Now().UTC()
+	nextRetry := now // attempt immediately on first queue drain
+	_, err := m.db.ExecContext(ctx,
+		m.rewrite(`INSERT INTO relix_message_queue (id, device_id, phone, message, status, retry_count, max_retries, created_at, next_retry) VALUES (?, ?, ?, ?, 'pending', 0, 5, ?, ?)`),
+		id, deviceID, phone, message, now, nextRetry,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &QueuedMessage{
+		ID: id, DeviceID: deviceID, Phone: phone, Message: message,
+		Status: "pending", RetryCount: 0, MaxRetries: 5,
+		CreatedAt: now, NextRetry: nextRetry,
+	}, nil
+}
+
+// ListQueuedMessages returns all queued messages for a device.
+func (m *Manager) ListQueuedMessages(ctx context.Context, deviceID string) ([]QueuedMessage, error) {
+	rows, err := m.db.QueryContext(ctx,
+		m.rewrite(`SELECT id, device_id, phone, message, status, retry_count, max_retries, created_at, next_retry, sent_at, error FROM relix_message_queue WHERE device_id = ? ORDER BY created_at ASC`),
+		deviceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []QueuedMessage
+	for rows.Next() {
+		var q QueuedMessage
+		var sentAt sql.NullTime
+		var errStr sql.NullString
+		if err := rows.Scan(&q.ID, &q.DeviceID, &q.Phone, &q.Message, &q.Status, &q.RetryCount, &q.MaxRetries, &q.CreatedAt, &q.NextRetry, &sentAt, &errStr); err != nil {
+			continue
+		}
+		if sentAt.Valid {
+			t := sentAt.Time
+			q.SentAt = &t
+		}
+		if errStr.Valid {
+			q.Error = errStr.String
+		}
+		out = append(out, q)
+	}
+	return out, nil
+}
+
+// CancelQueuedMessage cancels a pending queued message.
+func (m *Manager) CancelQueuedMessage(ctx context.Context, id string) error {
+	res, err := m.db.ExecContext(ctx,
+		m.rewrite(`UPDATE relix_message_queue SET status='cancelled' WHERE id=? AND status='pending'`), id)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return fmt.Errorf("queued message not found or not cancellable: %s", id)
+	}
+	return nil
+}
+
+func (m *Manager) startQueueProcessor(ctx context.Context) {
+	go func() {
+		ticker := time.NewTicker(10 * time.Second)
+		defer ticker.Stop()
+		m.processQueue(ctx)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				m.processQueue(ctx)
+			}
+		}
+	}()
+}
+
+func (m *Manager) processQueue(ctx context.Context) {
+	rows, err := m.db.QueryContext(ctx,
+		m.rewrite(`SELECT id, device_id, phone, message, retry_count, max_retries FROM relix_message_queue WHERE status='pending' AND next_retry <= ? AND retry_count < max_retries LIMIT 50`),
+		time.Now().UTC())
+	if err != nil {
+		slog.Warn("queue processor query error", "err", err)
+		return
+	}
+	type job struct {
+		id, deviceID, phone, message string
+		retryCount, maxRetries        int
+	}
+	var jobs []job
+	for rows.Next() {
+		var j job
+		if err := rows.Scan(&j.id, &j.deviceID, &j.phone, &j.message, &j.retryCount, &j.maxRetries); err == nil {
+			jobs = append(jobs, j)
+		}
+	}
+	rows.Close()
+
+	for _, j := range jobs {
+		// Skip if device is not connected; will retry on next tick.
+		m.mu.RLock()
+		d, ok := m.find(j.deviceID)
+		m.mu.RUnlock()
+		if !ok || !d.wac.IsConnected() {
+			continue
+		}
+
+		sendErr := m.SendText(ctx, j.deviceID, j.phone, j.message, "", "")
+		now := time.Now().UTC()
+		if sendErr == nil {
+			m.db.ExecContext(ctx,
+				m.rewrite(`UPDATE relix_message_queue SET status='sent', sent_at=? WHERE id=?`),
+				now, j.id)
+		} else {
+			newRetry := j.retryCount + 1
+			// Exponential backoff: 2^retry_count * 30 seconds (30s, 60s, 120s, 240s, 480s)
+			nextRetry := now.Add(time.Duration(1<<uint(j.retryCount)) * 30 * time.Second)
+			status := "pending"
+			if newRetry >= j.maxRetries {
+				status = "failed"
+			}
+			m.db.ExecContext(ctx,
+				m.rewrite(`UPDATE relix_message_queue SET retry_count=?, next_retry=?, status=?, error=? WHERE id=?`),
+				newRetry, nextRetry, status, sendErr.Error(), j.id)
+			slog.Warn("queue send failed", "id", j.id, "attempt", newRetry, "err", sendErr)
+		}
+	}
 }

@@ -30,6 +30,7 @@ type device struct {
 	wac           *whatsmeow.Client
 	webhookURL    string
 	webhookSecret string
+	webhookEvents map[string]bool // nil = all events allowed
 	broadcast     func([]byte)
 	qrMu          sync.RWMutex
 	latestQR      string
@@ -175,6 +176,9 @@ func (d *device) handleEvent(evt interface{}) {
 var webhookRetryDelays = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}
 
 func (d *device) postWebhook(payload webhookPayload, body []byte) {
+	if len(d.webhookEvents) > 0 && !d.webhookEvents[payload.Event] {
+		return // event type filtered out by config
+	}
 	for attempt := 0; ; attempt++ {
 		req, err := http.NewRequest(http.MethodPost, d.webhookURL, bytes.NewReader(body))
 		if err != nil {

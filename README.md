@@ -36,6 +36,9 @@ Relix is a self-hosted WhatsApp gateway built on top of [whatsmeow](https://gith
 - **Per-device proxy** — route each WhatsApp number through its own HTTP or SOCKS5 proxy
 - **AI auto-reply** — incoming messages can be automatically answered by an AI (Anthropic Claude or any OpenAI-compatible API including Ollama)
 - **MCP server** — expose Relix as a tool for AI agents via the Model Context Protocol (Claude Desktop, Cursor, etc.)
+- **IP allowlist** — restrict API access to specific IPs or CIDR ranges; requests from other IPs receive `403 Forbidden`
+- **Webhook event filtering** — configure which event types (`message`, `presence`) are forwarded to webhooks; unneeded traffic is silently dropped
+- **Message queue** — SQLite/Postgres-backed send queue with persistent retry and exponential backoff; keeps messages safe if a device goes offline temporarily
 - **API key auth** — protect all endpoints with an `X-API-Key` header; supports per-device keys scoped to a single WhatsApp number
 - **Rate limiting** — cap requests per second to prevent abuse
 - **Auto-reconnect** — previously linked devices reconnect automatically on server restart
@@ -133,6 +136,26 @@ db: relix.db
 api_key: replace-with-your-secret
 webhook_url: https://your-app.com/webhook/whatsapp
 rate_limit: 10  # requests per second, 0 = disabled
+```
+
+### IP Allowlist
+
+Restrict API access to specific IPs or CIDR ranges. If `ip_allowlist` is configured, requests from any other IP receive `403 Forbidden`. Leave it empty (or omit it) to allow all IPs.
+
+```yaml
+ip_allowlist:
+  - 127.0.0.1
+  - 192.168.1.0/24
+  - 10.0.0.1
+```
+
+### Webhook Event Filtering
+
+Control which event types are forwarded to your webhook URL. Supported values are `message` (incoming text or media) and `presence` (online/offline status). Leave empty to forward all events (backward-compatible default).
+
+```yaml
+webhook_events:
+  - message    # only forward message events; drop presence events
 ```
 
 ### Database
@@ -968,6 +991,76 @@ GET /api/devices/{id}/scheduled
 
 ```
 DELETE /api/scheduled/{id}
+```
+
+---
+
+### Message Queue
+
+The message queue persists send requests in the database and retries them automatically if the device is temporarily offline. Messages are tried every 10 seconds; failed sends use exponential backoff (30 s, 60 s, 120 s, 240 s, 480 s) up to 5 retries before the message is marked `failed`.
+
+You can also enqueue a message inline through the existing send endpoint by passing `"queued": true`:
+
+```
+POST /api/devices/{id}/send
+Content-Type: application/json
+
+{
+  "phone": "628987654321",
+  "message": "Hello!",
+  "queued": true
+}
+```
+
+Response (`201 Created`): the queued message object including `id`, `status`, `next_retry`.
+
+#### Enqueue a message
+
+```
+POST /api/devices/{id}/queue
+Content-Type: application/json
+
+{
+  "phone": "628987654321",
+  "message": "Hello from the queue!"
+}
+```
+
+Response (`201 Created`):
+```json
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "device_id": "628123456789",
+  "phone": "628987654321",
+  "message": "Hello from the queue!",
+  "status": "pending",
+  "retry_count": 0,
+  "max_retries": 5,
+  "created_at": "2026-01-15T09:00:00Z",
+  "next_retry": "2026-01-15T09:00:00Z"
+}
+```
+
+#### List queued messages for a device
+
+```
+GET /api/devices/{id}/queue
+```
+
+Response:
+```json
+{"queued": [...]}
+```
+
+#### Cancel a pending queued message
+
+```
+DELETE /api/queue/{id}
+```
+
+Response:
+```json
+{"cancelled": true}
 ```
 
 ---

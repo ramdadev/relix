@@ -38,6 +38,8 @@ type Config struct {
 	WebhookSecret string   // optional HMAC-SHA256 signing secret for webhook payloads
 	RateLimit     int      // requests per second, 0 = disabled
 	AI            AIConfig `mapstructure:"ai_reply"`
+	IPAllowlist   []string `mapstructure:"ip_allowlist"`   // empty = allow all IPs
+	WebhookEvents []string `mapstructure:"webhook_events"` // empty = all event types
 }
 
 func Load() (*Config, error) {
@@ -64,6 +66,8 @@ func Load() (*Config, error) {
 	cfg.WebhookURL = viper.GetString("webhook_url")
 	cfg.WebhookSecret = viper.GetString("webhook_secret")
 	cfg.RateLimit = viper.GetInt("rate_limit")
+	cfg.IPAllowlist = viper.GetStringSlice("ip_allowlist")
+	cfg.WebhookEvents = viper.GetStringSlice("webhook_events")
 
 	// Backward compat: if the new database block has no DSN, fall back to the
 	// legacy "db" key (populated by --db flag or db: in the yaml).

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -36,8 +37,47 @@ func (h *handler) wsEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 type handler struct {
-	mgr    *whatsapp.Manager
-	apiKey string
+	mgr       *whatsapp.Manager
+	apiKey    string
+	allowlist []string
+}
+
+// ipAllowlist middleware restricts access to whitelisted IPs/CIDRs.
+// If allowlist is empty, all IPs are permitted.
+func (h *handler) ipAllowlist(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if len(h.allowlist) == 0 {
+			next(w, r)
+			return
+		}
+		ip := realIP(r)
+		for _, allowed := range h.allowlist {
+			if ip == allowed || matchCIDR(allowed, ip) {
+				next(w, r)
+				return
+			}
+		}
+		jsonError(w, "forbidden", http.StatusForbidden)
+	}
+}
+
+// realIP extracts the client IP from X-Forwarded-For or RemoteAddr.
+func realIP(r *http.Request) string {
+	if fwd := r.Header.Get("X-Forwarded-For"); fwd != "" {
+		return strings.TrimSpace(strings.Split(fwd, ",")[0])
+	}
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	return ip
+}
+
+// matchCIDR reports whether ip falls within the given CIDR range.
+// If cidr is not a valid CIDR notation, it is compared as a plain IP.
+func matchCIDR(cidr, ip string) bool {
+	_, network, err := net.ParseCIDR(cidr)
+	if err != nil {
+		return cidr == ip
+	}
+	return network.Contains(net.ParseIP(ip))
 }
 
 func (h *handler) auth(next http.HandlerFunc) http.HandlerFunc {
@@ -143,16 +183,27 @@ func (h *handler) deviceStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 type sendTextReq struct {
-	Phone         string `json:"phone"`
-	Message       string `json:"message"`
-	QuotedID      string `json:"quoted_id"`     // message ID to reply to
-	QuotedSender  string `json:"quoted_sender"` // phone of original sender
+	Phone        string `json:"phone"`
+	Message      string `json:"message"`
+	QuotedID     string `json:"quoted_id"`     // message ID to reply to
+	QuotedSender string `json:"quoted_sender"` // phone of original sender
+	Queued       bool   `json:"queued"`        // if true, enqueue instead of sending immediately
 }
 
 func (h *handler) sendText(w http.ResponseWriter, r *http.Request) {
 	var req sendTextReq
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || req.Message == "" {
 		jsonError(w, "phone and message required", http.StatusBadRequest)
+		return
+	}
+	if req.Queued {
+		msg, err := h.mgr.EnqueueMessage(r.Context(), r.PathValue("id"), req.Phone, req.Message)
+		if err != nil {
+			jsonError(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+		jsonOK(w, msg)
 		return
 	}
 	if err := h.mgr.SendText(r.Context(), r.PathValue("id"), req.Phone, req.Message, req.QuotedID, req.QuotedSender); err != nil {
@@ -897,6 +948,46 @@ func (h *handler) revokeDeviceKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonOK(w, map[string]bool{"revoked": true})
+}
+
+// --- Message Queue ---
+
+func (h *handler) enqueueMessage(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Phone   string `json:"phone"`
+		Message string `json:"message"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Phone == "" || body.Message == "" {
+		jsonError(w, "phone and message required", http.StatusBadRequest)
+		return
+	}
+	msg, err := h.mgr.EnqueueMessage(r.Context(), r.PathValue("id"), body.Phone, body.Message)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusCreated)
+	jsonOK(w, msg)
+}
+
+func (h *handler) listQueued(w http.ResponseWriter, r *http.Request) {
+	msgs, err := h.mgr.ListQueuedMessages(r.Context(), r.PathValue("id"))
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if msgs == nil {
+		msgs = []whatsapp.QueuedMessage{}
+	}
+	jsonOK(w, map[string]any{"queued": msgs})
+}
+
+func (h *handler) cancelQueued(w http.ResponseWriter, r *http.Request) {
+	if err := h.mgr.CancelQueuedMessage(r.Context(), r.PathValue("id")); err != nil {
+		jsonError(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	jsonOK(w, map[string]any{"cancelled": true})
 }
 
 func jsonOK(w http.ResponseWriter, v any) {
