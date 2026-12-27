@@ -32,6 +32,7 @@ type device struct {
 	webhookURL      string
 	webhookSecret   string
 	webhookTemplate *template.Template // nil = use default JSON
+	webhookEvents   map[string]bool    // nil = all events allowed
 	broadcast       func([]byte)
 	qrMu            sync.RWMutex
 	latestQR        string
@@ -187,6 +188,9 @@ func (d *device) handleEvent(evt interface{}) {
 var webhookRetryDelays = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}
 
 func (d *device) postWebhook(payload webhookPayload, defaultBody []byte) {
+	if len(d.webhookEvents) > 0 && !d.webhookEvents[payload.Event] {
+		return // event type filtered out by config
+	}
 	body := defaultBody
 	if d.webhookTemplate != nil {
 		var buf bytes.Buffer

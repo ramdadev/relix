@@ -51,10 +51,12 @@ type Config struct {
 	Database        DatabaseConfig `mapstructure:"database"`
 	APIKey          string
 	WebhookURL      string
-	WebhookSecret   string        // optional HMAC-SHA256 signing secret for webhook payloads
-	WebhookTemplate string        `mapstructure:"webhook_template"` // Go template string, empty = use default JSON
-	RateLimit       int           // requests per second, 0 = disabled
-	AI              AIConfig      `mapstructure:"ai_reply"`
+	WebhookSecret   string         // optional HMAC-SHA256 signing secret for webhook payloads
+	WebhookTemplate string         `mapstructure:"webhook_template"` // Go template string, empty = use default JSON
+	WebhookEvents   []string       `mapstructure:"webhook_events"`   // empty = all event types
+	IPAllowlist     []string       `mapstructure:"ip_allowlist"`     // empty = allow all IPs
+	RateLimit       int            // requests per second, 0 = disabled
+	AI              AIConfig       `mapstructure:"ai_reply"`
 	Chatwoot        ChatwootConfig `mapstructure:"chatwoot"`
 	N8n             N8nConfig      `mapstructure:"n8n"`
 }
@@ -84,6 +86,8 @@ func Load() (*Config, error) {
 	cfg.WebhookSecret = viper.GetString("webhook_secret")
 	cfg.WebhookTemplate = viper.GetString("webhook_template")
 	cfg.RateLimit = viper.GetInt("rate_limit")
+	cfg.IPAllowlist = viper.GetStringSlice("ip_allowlist")
+	cfg.WebhookEvents = viper.GetStringSlice("webhook_events")
 
 	// Backward compat: if the new database block has no DSN, fall back to the
 	// legacy "db" key (populated by --db flag or db: in the yaml).
