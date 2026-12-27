@@ -59,8 +59,9 @@ type Manager struct {
 	linked     map[string]*device // phone -> device
 	pending    map[string]*device // uuid -> device
 	container  *sqlstore.Container
-	webhookURL string   // global default
-	db         *sql.DB  // stores per-device webhook URLs
+	webhookURL string  // global default
+	db         *sql.DB // stores per-device webhook URLs
+	Hub        *Hub
 }
 
 func NewManager(ctx context.Context, dbPath, webhookURL string) (*Manager, error) {
@@ -83,6 +84,7 @@ func NewManager(ctx context.Context, dbPath, webhookURL string) (*Manager, error
 		container:  container,
 		webhookURL: webhookURL,
 		db:         db,
+		Hub:        newHub(),
 	}, nil
 }
 
@@ -135,10 +137,13 @@ func (m *Manager) ConnectAll(ctx context.Context) error {
 			id:         phone,
 			wac:        whatsmeow.NewClient(ds, waLog.Noop),
 			webhookURL: webhookURL,
+			broadcast:  m.Hub.Broadcast,
 		}
 		d.wac.AddEventHandler(d.handleEvent)
 		if err := d.wac.Connect(); err != nil {
 			slog.Warn("failed to reconnect device", "phone", phone, "err", err)
+		} else {
+			metricDevicesConnected.Inc()
 		}
 		m.linked[phone] = d
 	}
@@ -149,6 +154,7 @@ func (m *Manager) DisconnectAll() {
 	m.mu.RLock()
 	for _, d := range m.linked {
 		d.wac.Disconnect()
+		metricDevicesConnected.Dec()
 	}
 	for _, d := range m.pending {
 		d.wac.Disconnect()
@@ -180,7 +186,7 @@ func (m *Manager) AddDevice(ctx context.Context, webhookURL string) (string, err
 	wac := whatsmeow.NewClient(ds, waLog.Noop)
 
 	id := uuid.New().String()
-	d := &device{id: id, wac: wac, webhookURL: webhookURL}
+	d := &device{id: id, wac: wac, webhookURL: webhookURL, broadcast: m.Hub.Broadcast}
 	wac.AddEventHandler(d.handleEvent)
 
 	qrChan, err := wac.GetQRChannel(ctx)
@@ -211,6 +217,7 @@ func (m *Manager) AddDevice(ctx context.Context, webhookURL string) (string, err
 				m.mu.Unlock()
 
 				m.saveWebhookURL(phone, d.webhookURL)
+				metricDevicesConnected.Inc()
 				slog.Info("device linked", "phone", phone)
 			}
 		}
@@ -278,12 +285,18 @@ func (m *Manager) SendText(ctx context.Context, deviceID, phone, text, quotedID,
 				},
 			},
 		})
+		if err == nil {
+			metricMessagesSent.WithLabelValues(deviceID).Inc()
+		}
 		return err
 	}
 
 	_, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
 		Conversation: proto.String(text),
 	})
+	if err == nil {
+		metricMessagesSent.WithLabelValues(deviceID).Inc()
+	}
 	return err
 }
 
@@ -403,6 +416,9 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 				Caption:       proto.String(caption),
 			},
 		})
+		if err == nil {
+			metricMessagesSent.WithLabelValues(d.id).Inc()
+		}
 		return err
 	}
 
@@ -423,6 +439,9 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 				PTT:           proto.Bool(false),
 			},
 		})
+		if err == nil {
+			metricMessagesSent.WithLabelValues(d.id).Inc()
+		}
 		return err
 	}
 
@@ -451,6 +470,9 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 			Caption:       proto.String(caption),
 		},
 	})
+	if err == nil {
+		metricMessagesSent.WithLabelValues(d.id).Inc()
+	}
 	return err
 }
 
@@ -466,6 +488,7 @@ func (m *Manager) RemoveDevice(ctx context.Context, id string) error {
 	m.mu.Unlock()
 
 	m.deleteWebhookURL(id)
+	metricDevicesConnected.Dec()
 
 	if err := d.wac.Logout(ctx); err != nil {
 		slog.Warn("logout error (continuing)", "err", err)

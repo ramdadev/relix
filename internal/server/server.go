@@ -9,6 +9,7 @@ import (
 
 	"github.com/matramdans/relix/config"
 	"github.com/matramdans/relix/internal/whatsapp"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 type Server struct {
@@ -28,6 +29,8 @@ func (s *Server) routes() {
 	rl := newRateLimiter(s.cfg.RateLimit)
 
 	s.mux.HandleFunc("GET /health", h.health)
+	s.mux.Handle("GET /metrics", promhttp.Handler())
+	s.mux.HandleFunc("GET /ws", h.auth(h.wsEvents))
 
 	s.mux.HandleFunc("GET /api/devices", rl(h.auth(h.listDevices)))
 	s.mux.HandleFunc("POST /api/devices", rl(h.auth(h.addDevice)))
