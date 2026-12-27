@@ -2,8 +2,6 @@
 
 Relix is a self-hosted WhatsApp gateway built on top of [whatsmeow](https://github.com/tulir/whatsmeow). It provides a simple HTTP API for sending messages, receiving incoming messages via webhook, and managing multiple WhatsApp numbers in a single instance.
 
-![Relix architecture overview](docs/overview.svg)
-
 ---
 
 ## Features
@@ -35,6 +33,12 @@ Relix is a self-hosted WhatsApp gateway built on top of [whatsmeow](https://gith
 - **Rate limiting** — cap requests per second to prevent abuse
 - **Auto-reconnect** — previously linked devices reconnect automatically on server restart
 - **Single binary** — compile once, deploy anywhere without a Go installation
+
+---
+
+## Architecture
+
+![Relix architecture overview](docs/overview.svg)
 
 ---
 
