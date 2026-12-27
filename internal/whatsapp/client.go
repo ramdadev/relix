@@ -28,13 +28,13 @@ type Client struct {
 	latestQR string
 }
 
-func New(dbPath, webhookURL string) (*Client, error) {
-	container, err := sqlstore.New("sqlite", "file:"+dbPath+"?_foreign_keys=on", waLog.Noop)
+func New(ctx context.Context, dbPath, webhookURL string) (*Client, error) {
+	container, err := sqlstore.New(ctx, "sqlite", "file:"+dbPath+"?_foreign_keys=on", waLog.Noop)
 	if err != nil {
 		return nil, err
 	}
 
-	deviceStore, err := container.GetFirstDevice()
+	deviceStore, err := container.GetFirstDevice(ctx)
 	if err != nil {
 		return nil, err
 	}
