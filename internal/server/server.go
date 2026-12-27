@@ -100,6 +100,18 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/devices/{id}/queue",  rl(h.authDevice(h.enqueueMessage)))
 	s.mux.HandleFunc("GET /api/devices/{id}/queue",   rl(h.authDevice(h.listQueued)))
 	s.mux.HandleFunc("DELETE /api/queue/{id}",        rl(h.auth(h.cancelQueued)))
+	// profile & settings
+	s.mux.HandleFunc("GET /api/devices/{id}/user/avatar",    rl(h.authDevice(h.getProfilePicture)))
+	s.mux.HandleFunc("PUT /api/devices/{id}/user/avatar",    rl(h.authDevice(h.setProfilePhoto)))
+	s.mux.HandleFunc("PUT /api/devices/{id}/user/about",     rl(h.authDevice(h.setAbout)))
+	s.mux.HandleFunc("GET /api/devices/{id}/user/blocklist", rl(h.authDevice(h.getBlocklist)))
+	// group settings
+	s.mux.HandleFunc("GET /api/devices/{id}/group/list",        rl(h.authDevice(h.listJoinedGroups)))
+	s.mux.HandleFunc("PUT /api/devices/{id}/group/name",        rl(h.authDevice(h.setGroupName)))
+	s.mux.HandleFunc("PUT /api/devices/{id}/group/description", rl(h.authDevice(h.setGroupDescription)))
+	s.mux.HandleFunc("PUT /api/devices/{id}/group/icon",        rl(h.authDevice(h.setGroupIcon)))
+	s.mux.HandleFunc("PUT /api/devices/{id}/group/settings",    rl(h.authDevice(h.setGroupSettings)))
+	s.mux.HandleFunc("GET /api/devices/{id}/group/invite-link", rl(h.authDevice(h.getGroupInviteLink)))
 }
 
 func (s *Server) Start(ctx context.Context) error {

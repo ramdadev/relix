@@ -1985,3 +1985,153 @@ func (m *Manager) processQueue(ctx context.Context) {
 		}
 	}
 }
+
+// --- Profile & settings ---
+
+// GetProfilePicture returns the profile picture URL for a phone number, or own account if phone is "".
+func (m *Manager) GetProfilePicture(ctx context.Context, deviceID, phone string) (string, error) {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return "", fmt.Errorf("device %q not found", deviceID)
+	}
+	jid := d.wac.Store.ID.ToNonAD()
+	if phone != "" {
+		jid = parseJID(phone)
+	}
+	pic, err := d.wac.GetProfilePictureInfo(ctx, jid, &whatsmeow.GetProfilePictureParams{Preview: false})
+	if err != nil {
+		return "", err
+	}
+	if pic == nil {
+		return "", nil
+	}
+	return pic.URL, nil
+}
+
+// SetProfilePhoto sets the own account's profile photo. data must be JPEG bytes.
+func (m *Manager) SetProfilePhoto(ctx context.Context, deviceID string, data []byte) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	_, err := d.wac.SetGroupPhoto(ctx, d.wac.Store.ID.ToNonAD(), data)
+	return err
+}
+
+// SetAbout sets the "About" (bio) text for the device's own account.
+func (m *Manager) SetAbout(ctx context.Context, deviceID, text string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	return d.wac.SetStatusMessage(ctx, types.SetStatusInput{Text: &text})
+}
+
+// GetBlocklist returns the list of blocked phone numbers for a device.
+func (m *Manager) GetBlocklist(ctx context.Context, deviceID string) ([]string, error) {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return nil, fmt.Errorf("device %q not found", deviceID)
+	}
+	bl, err := d.wac.GetBlocklist(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(bl.Items))
+	for _, item := range bl.Items {
+		if item.PN.User != "" {
+			out = append(out, item.PN.User)
+		} else {
+			out = append(out, item.LID.User)
+		}
+	}
+	return out, nil
+}
+
+// --- Group settings ---
+
+// GetJoinedGroups returns all groups the device is a member of.
+func (m *Manager) GetJoinedGroups(ctx context.Context, deviceID string) ([]*types.GroupInfo, error) {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return nil, fmt.Errorf("device %q not found", deviceID)
+	}
+	return d.wac.GetJoinedGroups(ctx)
+}
+
+// SetGroupName renames a group.
+func (m *Manager) SetGroupName(ctx context.Context, deviceID, groupJID, name string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	return d.wac.SetGroupName(ctx, parseJID(groupJID), name)
+}
+
+// SetGroupDescription sets the group's description/topic.
+func (m *Manager) SetGroupDescription(ctx context.Context, deviceID, groupJID, description string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	return d.wac.SetGroupTopic(ctx, parseJID(groupJID), "", "", description)
+}
+
+// SetGroupIcon sets the group photo. data must be JPEG bytes.
+func (m *Manager) SetGroupIcon(ctx context.Context, deviceID, groupJID string, data []byte) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	_, err := d.wac.SetGroupPhoto(ctx, parseJID(groupJID), data)
+	return err
+}
+
+// SetGroupAnnounce sets announce-only mode (only admins can send messages).
+func (m *Manager) SetGroupAnnounce(ctx context.Context, deviceID, groupJID string, announce bool) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	return d.wac.SetGroupAnnounce(ctx, parseJID(groupJID), announce)
+}
+
+// SetGroupLocked sets whether only admins can modify group info.
+func (m *Manager) SetGroupLocked(ctx context.Context, deviceID, groupJID string, locked bool) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	return d.wac.SetGroupLocked(ctx, parseJID(groupJID), locked)
+}
+
+// GetGroupInviteLink returns the group's invite link. If reset is true, the old link is revoked first.
+func (m *Manager) GetGroupInviteLink(ctx context.Context, deviceID, groupJID string, reset bool) (string, error) {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return "", fmt.Errorf("device %q not found", deviceID)
+	}
+	return d.wac.GetGroupInviteLink(ctx, parseJID(groupJID), reset)
+}

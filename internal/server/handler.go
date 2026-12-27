@@ -1,7 +1,9 @@
 package server
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -1062,6 +1064,196 @@ func (h *handler) cancelQueued(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonOK(w, map[string]any{"cancelled": true})
+}
+
+// --- Profile & settings ---
+
+func (h *handler) getProfilePicture(w http.ResponseWriter, r *http.Request) {
+	phone := r.URL.Query().Get("phone")
+	url, err := h.mgr.GetProfilePicture(r.Context(), r.PathValue("id"), phone)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"url": url})
+}
+
+func (h *handler) setProfilePhoto(w http.ResponseWriter, r *http.Request) {
+	data, err := imageBytes(r)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.SetProfilePhoto(r.Context(), r.PathValue("id"), data); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]bool{"updated": true})
+}
+
+func (h *handler) setAbout(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Text string `json:"text"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		jsonError(w, "invalid body", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.SetAbout(r.Context(), r.PathValue("id"), body.Text); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]bool{"updated": true})
+}
+
+func (h *handler) getBlocklist(w http.ResponseWriter, r *http.Request) {
+	list, err := h.mgr.GetBlocklist(r.Context(), r.PathValue("id"))
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if list == nil {
+		list = []string{}
+	}
+	jsonOK(w, map[string]any{"blocked": list})
+}
+
+// --- Group settings ---
+
+func (h *handler) listJoinedGroups(w http.ResponseWriter, r *http.Request) {
+	groups, err := h.mgr.GetJoinedGroups(r.Context(), r.PathValue("id"))
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]any{"groups": groups})
+}
+
+func (h *handler) setGroupName(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		GroupJID string `json:"group_jid"`
+		Name     string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.GroupJID == "" || body.Name == "" {
+		jsonError(w, "group_jid and name required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.SetGroupName(r.Context(), r.PathValue("id"), body.GroupJID, body.Name); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]bool{"updated": true})
+}
+
+func (h *handler) setGroupDescription(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		GroupJID    string `json:"group_jid"`
+		Description string `json:"description"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.GroupJID == "" {
+		jsonError(w, "group_jid required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.SetGroupDescription(r.Context(), r.PathValue("id"), body.GroupJID, body.Description); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]bool{"updated": true})
+}
+
+func (h *handler) setGroupIcon(w http.ResponseWriter, r *http.Request) {
+	groupJID := r.URL.Query().Get("group_jid")
+	if groupJID == "" {
+		groupJID = r.FormValue("group_jid")
+	}
+	if groupJID == "" {
+		jsonError(w, "group_jid required", http.StatusBadRequest)
+		return
+	}
+	data, err := imageBytes(r)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.SetGroupIcon(r.Context(), r.PathValue("id"), groupJID, data); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]bool{"updated": true})
+}
+
+func (h *handler) setGroupSettings(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		GroupJID string `json:"group_jid"`
+		Announce *bool  `json:"announce,omitempty"`
+		Locked   *bool  `json:"locked,omitempty"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.GroupJID == "" {
+		jsonError(w, "group_jid required", http.StatusBadRequest)
+		return
+	}
+	if body.Announce != nil {
+		if err := h.mgr.SetGroupAnnounce(r.Context(), r.PathValue("id"), body.GroupJID, *body.Announce); err != nil {
+			jsonError(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	if body.Locked != nil {
+		if err := h.mgr.SetGroupLocked(r.Context(), r.PathValue("id"), body.GroupJID, *body.Locked); err != nil {
+			jsonError(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	jsonOK(w, map[string]bool{"updated": true})
+}
+
+func (h *handler) getGroupInviteLink(w http.ResponseWriter, r *http.Request) {
+	groupJID := r.URL.Query().Get("group_jid")
+	if groupJID == "" {
+		jsonError(w, "group_jid required", http.StatusBadRequest)
+		return
+	}
+	reset := r.URL.Query().Get("reset") == "true"
+	link, err := h.mgr.GetGroupInviteLink(r.Context(), r.PathValue("id"), groupJID, reset)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"link": link})
+}
+
+// imageBytes reads image data from multipart form file, URL, or base64 JSON body.
+func imageBytes(r *http.Request) ([]byte, error) {
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		if err := r.ParseMultipartForm(10 << 20); err != nil {
+			return nil, fmt.Errorf("failed to parse form")
+		}
+		f, _, err := r.FormFile("file")
+		if err != nil {
+			return nil, fmt.Errorf("file required")
+		}
+		defer f.Close()
+		return io.ReadAll(io.LimitReader(f, 10<<20))
+	}
+	var body struct {
+		Image string `json:"image"` // base64
+		URL   string `json:"url"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		return nil, fmt.Errorf("invalid body")
+	}
+	if body.URL != "" {
+		resp, err := http.Get(body.URL)
+		if err != nil {
+			return nil, fmt.Errorf("download failed: %v", err)
+		}
+		defer resp.Body.Close()
+		return io.ReadAll(io.LimitReader(resp.Body, 10<<20))
+	}
+	if body.Image == "" {
+		return nil, fmt.Errorf("file, url, or image (base64) required")
+	}
+	return base64.StdEncoding.DecodeString(body.Image)
 }
 
 func jsonOK(w http.ResponseWriter, v any) {
