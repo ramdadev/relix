@@ -26,7 +26,7 @@ var serveCmd = &cobra.Command{
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer cancel()
 
-		mgr, err := whatsapp.NewManager(ctx, cfg.DB, cfg.WebhookURL, cfg.AI)
+		mgr, err := whatsapp.NewManager(ctx, cfg.DB, cfg.WebhookURL, cfg.WebhookSecret, cfg.AI)
 		if err != nil {
 			return fmt.Errorf("whatsapp init: %w", err)
 		}

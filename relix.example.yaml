@@ -3,6 +3,8 @@ port: 8080
 db: relix.db
 api_key: your-secret-key
 webhook_url: https://your-app.com/webhook/whatsapp
+# webhook_secret: your-signing-secret  # optional — if set, every webhook POST includes
+#                                       # X-Relix-Signature: sha256=<hmac> for verification
 rate_limit: 10  # requests per second, 0 = disabled
 
 # ── AI auto-reply (optional) ──────────────────────────────────────────────────
