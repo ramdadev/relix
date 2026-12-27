@@ -70,6 +70,13 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/devices/{id}/scheduled",   rl(h.auth(h.createScheduled)))
 	s.mux.HandleFunc("GET /api/devices/{id}/scheduled",    rl(h.auth(h.listScheduled)))
 	s.mux.HandleFunc("DELETE /api/scheduled/{id}",         rl(h.auth(h.cancelScheduled)))
+	// blast
+	s.mux.HandleFunc("POST /api/devices/{id}/send/blast", rl(h.auth(h.sendBlast)))
+	// star
+	s.mux.HandleFunc("POST /api/devices/{id}/message/star", rl(h.auth(h.starMessage)))
+	// status / story
+	s.mux.HandleFunc("POST /api/devices/{id}/send/status/text",  rl(h.auth(h.sendStatusText)))
+	s.mux.HandleFunc("POST /api/devices/{id}/send/status/image", rl(h.auth(h.sendStatusImage)))
 }
 
 func (s *Server) Start(ctx context.Context) error {

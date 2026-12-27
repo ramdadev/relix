@@ -19,6 +19,7 @@ import (
 	"github.com/matramdans/relix/config"
 	"github.com/matramdans/relix/internal/ai"
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/appstate"
 	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/store/sqlstore"
@@ -1083,4 +1084,123 @@ func (m *Manager) processScheduled(ctx context.Context) {
 			`UPDATE relix_scheduled_messages SET status=?, sent_at=? WHERE id=?`,
 			status, now, j.id)
 	}
+}
+
+// --- Blast ---
+
+type BlastResult struct {
+	Phone   string `json:"phone"`
+	Success bool   `json:"success"`
+	Error   string `json:"error,omitempty"`
+}
+
+// SendBlast sends a text message to multiple recipients sequentially.
+// delayMs adds a pause between sends (0 = no delay).
+func (m *Manager) SendBlast(ctx context.Context, deviceID string, phones []string, message string, delayMs int) ([]BlastResult, error) {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return nil, fmt.Errorf("device %q not found", deviceID)
+	}
+	if delayMs < 0 {
+		delayMs = 0
+	}
+	results := make([]BlastResult, 0, len(phones))
+	for i, phone := range phones {
+		if i > 0 && delayMs > 0 {
+			select {
+			case <-ctx.Done():
+				return results, ctx.Err()
+			case <-time.After(time.Duration(delayMs) * time.Millisecond):
+			}
+		}
+		jid := parseJID(phone)
+		_, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+			Conversation: proto.String(message),
+		})
+		r := BlastResult{Phone: phone, Success: err == nil}
+		if err != nil {
+			r.Error = err.Error()
+		} else {
+			metricMessagesSent.WithLabelValues(deviceID).Inc()
+		}
+		results = append(results, r)
+	}
+	return results, nil
+}
+
+// --- Star / Unstar ---
+
+// StarMessage stars or unstars a message using whatsmeow's app-state API.
+// phone is the chat JID (for group chats, the group JID; for 1:1, the contact's phone).
+func (m *Manager) StarMessage(ctx context.Context, deviceID, phone, messageID string, starred bool) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	chatJID := parseJID(phone)
+	ownJID := *d.wac.Store.ID
+	patch := appstate.BuildStar(chatJID, ownJID, types.MessageID(messageID), true, starred)
+	return d.wac.SendAppState(ctx, patch)
+}
+
+// --- WhatsApp Status / Story ---
+
+// SendTextStatus posts a text status (story) visible to your contacts.
+// backgroundColor is ARGB hex (e.g. 0xFF1FA9FF for blue).
+func (m *Manager) SendTextStatus(ctx context.Context, deviceID, text string, backgroundColor uint32) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	_, err := d.wac.SendMessage(ctx, types.StatusBroadcastJID, &waE2E.Message{
+		ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+			Text:           proto.String(text),
+			BackgroundArgb: proto.Uint32(backgroundColor),
+			Font:           waE2E.ExtendedTextMessage_SYSTEM.Enum(),
+		},
+	})
+	return err
+}
+
+// SendImageStatus posts an image status (story) from a public URL.
+func (m *Manager) SendImageStatus(ctx context.Context, deviceID, imageURL, caption string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	resp, err := http.Get(imageURL)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return err
+	}
+	mimeType := http.DetectContentType(data)
+	uploaded, err := d.wac.Upload(ctx, data, whatsmeow.MediaImage)
+	if err != nil {
+		return err
+	}
+	_, err = d.wac.SendMessage(ctx, types.StatusBroadcastJID, &waE2E.Message{
+		ImageMessage: &waE2E.ImageMessage{
+			URL:           proto.String(uploaded.URL),
+			DirectPath:    proto.String(uploaded.DirectPath),
+			MediaKey:      uploaded.MediaKey,
+			FileEncSHA256: uploaded.FileEncSHA256,
+			FileSHA256:    uploaded.FileSHA256,
+			FileLength:    proto.Uint64(uint64(len(data))),
+			Mimetype:      proto.String(mimeType),
+			Caption:       proto.String(caption),
+		},
+	})
+	return err
 }
