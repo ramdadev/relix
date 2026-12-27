@@ -8,11 +8,25 @@ Relix is a self-hosted WhatsApp gateway built on top of [whatsmeow](https://gith
 
 - **Multi-device** — manage multiple WhatsApp numbers from one instance
 - **Send text** — plain messages or as a reply to a specific message
-- **Send media** — image, audio, or document via URL or direct file upload
+- **Send media** — image, audio, video, or document via URL or direct file upload
+- **Send sticker** — send sticker images to any chat
+- **Send location** — send geographic coordinates with optional label
+- **Send contact** — share a vCard contact
+- **Send poll** — create polls with up to 12 options
+- **Typing indicator** — set composing / paused presence
 - **Mark as read** — programmatically mark messages as read
+- **Revoke message** — delete a sent message for everyone
+- **React to message** — send emoji reactions
+- **Edit message** — edit the text of a previously sent message
+- **Download media** — download media from received messages via the API
 - **Check phone numbers** — verify if a number is registered on WhatsApp before sending
 - **Incoming webhook** — received messages (text & media) are forwarded to a configured URL with automatic retry
-- **Per-device webhook** — each number can have its own webhook URL
+- **Per-device webhook** — each number can have its own webhook URL, persisted across restarts
+- **WebSocket events** — subscribe to real-time events (messages, presence) via WebSocket
+- **Prometheus metrics** — expose `messages_sent`, `messages_received`, `webhook_deliveries`, and `devices_connected` at `/metrics`
+- **Group management** — create groups, update participants, join via link, leave, get group info
+- **User operations** — get contact info (profile picture), block/unblock users, subscribe to presence updates
+- **Pairing code login** — link a device without scanning a QR code
 - **API key auth** — protect all endpoints with an `X-API-Key` header
 - **Rate limiting** — cap requests per second to prevent abuse
 - **Auto-reconnect** — previously linked devices reconnect automatically on server restart
@@ -46,7 +60,6 @@ Relix is designed to be minimal — no browser, no heavy runtime, no unnecessary
 
 - Webhooks are not retried on 4xx errors (payload is assumed invalid; retrying would not help)
 - Rate limiting is global, not per-IP
-- Incoming media messages are detected in the webhook (type & MIME), but the content cannot be downloaded via the API
 
 ---
 
@@ -132,7 +145,7 @@ If `--api-key` is set, all `/api/*` endpoints require the following header:
 X-API-Key: <your-api-key>
 ```
 
-The `/health` endpoint does not require authentication.
+The `/health` and `/metrics` endpoints do not require authentication.
 
 ---
 
@@ -147,6 +160,42 @@ GET /health
 Response:
 ```json
 {"status": "ok"}
+```
+
+---
+
+### Prometheus Metrics
+
+```
+GET /metrics
+```
+
+Exposes Prometheus metrics in text format. No authentication required.
+
+| Metric | Description |
+|--------|-------------|
+| `relix_messages_sent_total` | Total messages sent via the API |
+| `relix_messages_received_total` | Total incoming messages received |
+| `relix_webhook_deliveries_total` | Webhook delivery attempts (label: `status=success\|failed`) |
+| `relix_devices_connected` | Current number of connected devices |
+
+---
+
+### WebSocket Events
+
+```
+GET /ws
+```
+
+Requires authentication. Upgrade to WebSocket to receive real-time events for all devices.
+
+**Event types:**
+
+- `message` — incoming message (same schema as webhook payload)
+- `presence` — presence update from a contact
+
+```json
+{"event": "presence", "device_id": "628123456789", "from": "628987654321@s.whatsapp.net", "available": true}
 ```
 
 ---
@@ -173,7 +222,7 @@ Response:
 
 ---
 
-### Add a New Device
+### Add a New Device (QR Scan)
 
 ```
 POST /api/devices
@@ -192,6 +241,27 @@ Response (`201 Created`):
 ```
 
 > `device_id` is temporary (UUID). After the QR is successfully scanned, the ID changes to the phone number.
+
+---
+
+### Add a New Device (Pairing Code)
+
+```
+POST /api/devices/pair
+Content-Type: application/json
+
+{
+  "phone": "628123456789",
+  "webhook_url": "https://app.com/webhook/number-a"
+}
+```
+
+Links a device using a pairing code instead of a QR code. Open **WhatsApp > Linked Devices > Link with phone number** and enter the returned code.
+
+Response (`201 Created`):
+```json
+{"device_id": "uuid-xxx", "pairing_code": "ABCD-1234"}
+```
 
 ---
 
@@ -243,6 +313,21 @@ Response: `204 No Content`
 
 ---
 
+### Reconnect a Device
+
+```
+POST /api/devices/{id}/reconnect
+```
+
+Triggers a manual reconnect for a device that has gone offline.
+
+Response:
+```json
+{"status": "reconnecting"}
+```
+
+---
+
 ### Send Text Message
 
 ```
@@ -269,51 +354,6 @@ To **reply** to a specific message, include `quoted_id` and `quoted_sender`. Bot
 Response:
 ```json
 {"status": "sent"}
-```
-
----
-
-### Mark as Read
-
-```
-POST /api/devices/{id}/message/read
-Content-Type: application/json
-
-{
-  "phone": "628987654321",
-  "message_id": "ABCD1234EFGH5678",
-  "sender": "628987654321"
-}
-```
-
-- `phone` — chat phone number (or group JID)
-- `message_id` — from the `message_id` field in the incoming webhook payload
-- `sender` — who sent the message; same as `phone` for private chats, use the sender's number for groups
-
-Response:
-```json
-{"status": "ok"}
-```
-
----
-
-### Check Phone Numbers
-
-```
-POST /api/devices/{id}/user/check
-Content-Type: application/json
-
-{
-  "phones": ["628111222333", "628444555666"]
-}
-```
-
-Response:
-```json
-[
-  {"phone": "628111222333", "is_on_whatsapp": true,  "jid": "628111222333@s.whatsapp.net"},
-  {"phone": "628444555666", "is_on_whatsapp": false, "jid": ""}
-]
 ```
 
 ---
@@ -356,12 +396,402 @@ curl -X POST http://localhost:8080/api/devices/628123456789/send/media \
 
 - MIME type `image/*` → sent as an **image**
 - MIME type `audio/*` → sent as **audio**
+- MIME type `video/*` → sent as **video**
 - Anything else → sent as a **document**
 - Max file size: **50 MB**
 
 Response:
 ```json
 {"status": "sent"}
+```
+
+---
+
+### Send Sticker
+
+```
+POST /api/devices/{id}/send/sticker
+Content-Type: application/json
+
+{
+  "phone": "628987654321",
+  "url": "https://example.com/sticker.webp"
+}
+```
+
+Or via direct file upload (`multipart/form-data` with `phone` and `file` fields).
+
+Response:
+```json
+{"status": "sent"}
+```
+
+---
+
+### Send Location
+
+```
+POST /api/devices/{id}/send/location
+Content-Type: application/json
+
+{
+  "phone": "628987654321",
+  "latitude": -6.2088,
+  "longitude": 106.8456,
+  "name": "Jakarta, Indonesia"
+}
+```
+
+Response:
+```json
+{"status": "sent"}
+```
+
+---
+
+### Send Contact
+
+```
+POST /api/devices/{id}/send/contact
+Content-Type: application/json
+
+{
+  "phone": "628987654321",
+  "contact_name": "John Doe",
+  "contact_phone": "628111222333"
+}
+```
+
+Response:
+```json
+{"status": "sent"}
+```
+
+---
+
+### Send Poll
+
+```
+POST /api/devices/{id}/send/poll
+Content-Type: application/json
+
+{
+  "phone": "628987654321",
+  "question": "Which day works best?",
+  "options": ["Monday", "Tuesday", "Wednesday"],
+  "selectable_count": 1
+}
+```
+
+- `selectable_count` — number of options a voter can select (0 = unlimited)
+
+Response:
+```json
+{"status": "sent"}
+```
+
+---
+
+### Set Typing Indicator
+
+```
+POST /api/devices/{id}/send/presence
+Content-Type: application/json
+
+{
+  "phone": "628987654321",
+  "action": "composing"
+}
+```
+
+- `action`: `"composing"` (typing) or `"paused"` (stopped typing)
+
+Response:
+```json
+{"status": "ok"}
+```
+
+---
+
+### Mark as Read
+
+```
+POST /api/devices/{id}/message/read
+Content-Type: application/json
+
+{
+  "phone": "628987654321",
+  "message_id": "ABCD1234EFGH5678",
+  "sender": "628987654321"
+}
+```
+
+- `phone` — chat phone number (or group JID)
+- `message_id` — from the `message_id` field in the incoming webhook payload
+- `sender` — who sent the message; same as `phone` for private chats, use the sender's number for groups
+
+Response:
+```json
+{"status": "ok"}
+```
+
+---
+
+### Revoke Message
+
+```
+POST /api/devices/{id}/message/revoke
+Content-Type: application/json
+
+{
+  "phone": "628987654321",
+  "message_id": "ABCD1234EFGH5678"
+}
+```
+
+Deletes the message for everyone in the chat.
+
+Response:
+```json
+{"status": "revoked"}
+```
+
+---
+
+### React to Message
+
+```
+POST /api/devices/{id}/message/react
+Content-Type: application/json
+
+{
+  "phone": "628987654321",
+  "message_id": "ABCD1234EFGH5678",
+  "sender": "628987654321",
+  "emoji": "👍"
+}
+```
+
+Set `emoji` to `""` (empty string) to remove an existing reaction.
+
+Response:
+```json
+{"status": "sent"}
+```
+
+---
+
+### Edit Message
+
+```
+POST /api/devices/{id}/message/edit
+Content-Type: application/json
+
+{
+  "phone": "628987654321",
+  "message_id": "ABCD1234EFGH5678",
+  "new_text": "Updated message text"
+}
+```
+
+Response:
+```json
+{"status": "sent"}
+```
+
+---
+
+### Download Media
+
+```
+GET /api/devices/{id}/message/{msg_id}/download
+```
+
+Downloads the media file from a received message. The message must have been received while the server was running (cached in memory, up to 200 messages per device).
+
+Returns the raw file bytes with the appropriate `Content-Type` header.
+
+---
+
+### Check Phone Numbers
+
+```
+POST /api/devices/{id}/user/check
+Content-Type: application/json
+
+{
+  "phones": ["628111222333", "628444555666"]
+}
+```
+
+Response:
+```json
+[
+  {"phone": "628111222333", "is_on_whatsapp": true,  "jid": "628111222333@s.whatsapp.net"},
+  {"phone": "628444555666", "is_on_whatsapp": false, "jid": ""}
+]
+```
+
+---
+
+### Get Contact Info
+
+```
+POST /api/devices/{id}/user/info
+Content-Type: application/json
+
+{
+  "phone": "628987654321"
+}
+```
+
+Response:
+```json
+{
+  "jid": "628987654321@s.whatsapp.net",
+  "profile_picture_url": "https://..."
+}
+```
+
+---
+
+### Block / Unblock User
+
+```
+POST /api/devices/{id}/user/block
+Content-Type: application/json
+
+{
+  "phone": "628987654321",
+  "action": "block"
+}
+```
+
+- `action`: `"block"` or `"unblock"`
+
+Response:
+```json
+{"status": "ok"}
+```
+
+---
+
+### Subscribe to Presence
+
+```
+POST /api/devices/{id}/user/presence/subscribe
+Content-Type: application/json
+
+{
+  "phone": "628987654321"
+}
+```
+
+Subscribes to online/offline presence updates for a contact. Updates are delivered via webhook and WebSocket with `event: "presence"`.
+
+Response:
+```json
+{"status": "subscribed"}
+```
+
+---
+
+### Group Management
+
+#### Get Group Info
+
+```
+GET /api/devices/{id}/group?jid=120363000000000001@g.us
+```
+
+Response:
+```json
+{
+  "jid": "120363000000000001@g.us",
+  "name": "My Group",
+  "owner": "628123456789@s.whatsapp.net",
+  "participants": [
+    {"jid": "628123456789@s.whatsapp.net", "is_admin": true},
+    {"jid": "628987654321@s.whatsapp.net", "is_admin": false}
+  ]
+}
+```
+
+---
+
+#### Create Group
+
+```
+POST /api/devices/{id}/group
+Content-Type: application/json
+
+{
+  "name": "My New Group",
+  "participants": ["628987654321", "628111222333"]
+}
+```
+
+Response:
+```json
+{"jid": "120363000000000001@g.us"}
+```
+
+---
+
+#### Update Group Participants
+
+```
+POST /api/devices/{id}/group/participants
+Content-Type: application/json
+
+{
+  "jid": "120363000000000001@g.us",
+  "action": "add",
+  "participants": ["628444555666"]
+}
+```
+
+- `action`: `"add"`, `"remove"`, `"promote"`, or `"demote"`
+
+Response:
+```json
+{"status": "ok"}
+```
+
+---
+
+#### Join Group via Link
+
+```
+POST /api/devices/{id}/group/join
+Content-Type: application/json
+
+{
+  "link": "https://chat.whatsapp.com/XXXXXXXXXXXXXXXXXX"
+}
+```
+
+Response:
+```json
+{"jid": "120363000000000001@g.us"}
+```
+
+---
+
+#### Leave Group
+
+```
+POST /api/devices/{id}/group/leave
+Content-Type: application/json
+
+{
+  "jid": "120363000000000001@g.us"
+}
+```
+
+Response:
+```json
+{"status": "ok"}
 ```
 
 ---
@@ -403,7 +833,7 @@ HTTP 4xx responses are not retried — the payload is considered invalid and ret
 
 | Field | Description |
 |-------|-------------|
-| `message_id` | Message ID — use as `quoted_id` for replies and for mark as read |
+| `message_id` | Message ID — use as `quoted_id` for replies, for mark as read, revoke, react, and edit |
 | `device_id` | The WhatsApp number that received the message |
 | `from` | Sender's phone number — use as `quoted_sender` when replying |
 | `push_name` | Sender's display name |
@@ -494,11 +924,13 @@ flowchart TD
     H --> I{MIME type?}
     I -- image/* --> J[Upload as\nMediaImage]
     I -- audio/* --> K[Upload as\nMediaAudio]
+    I -- video/* --> V[Upload as\nMediaVideo]
     I -- other --> L[Upload as\nMediaDocument]
     J --> M[Send ImageMessage]
     K --> N[Send AudioMessage]
+    V --> W[Send VideoMessage]
     L --> O[Send DocumentMessage]
-    M & N & O --> P[200 OK\nstatus: sent]
+    M & N & W & O --> P[200 OK\nstatus: sent]
     P --> Q([Done])
 ```
 
@@ -531,17 +963,24 @@ flowchart TD
 # 1. Start the server
 ./relix serve --api-key secret --webhook-url https://app.com/webhook --rate-limit 10
 
-# 2. Add a new device (optional: per-device webhook)
+# 2. Add a new device (QR scan, optional per-device webhook)
 curl -X POST http://localhost:8080/api/devices \
   -H "X-API-Key: secret" \
   -H "Content-Type: application/json" \
   -d '{"webhook_url": "https://app.com/webhook/number-a"}'
 # → {"device_id": "uuid-xxx"}
 
-# 3. Scan the QR code (open in browser)
+# -- OR -- Link without QR using a pairing code
+curl -X POST http://localhost:8080/api/devices/pair \
+  -H "X-API-Key: secret" \
+  -H "Content-Type: application/json" \
+  -d '{"phone": "628123456789", "webhook_url": "https://app.com/webhook/number-a"}'
+# → {"device_id": "uuid-xxx", "pairing_code": "ABCD-1234"}
+
+# 3. Scan the QR code (open in browser) — only needed for QR flow
 # http://localhost:8080/api/devices/uuid-xxx/qr
 
-# 4. List devices (after scan succeeds)
+# 4. List devices (after scan/pair succeeds)
 curl http://localhost:8080/api/devices \
   -H "X-API-Key: secret"
 # → [{"id": "628123...", "phone": "628123...", "connected": true, ...}]
@@ -566,7 +1005,6 @@ curl -X POST http://localhost:8080/api/devices/628123456789/send/media \
   -F "file=@/path/to/photo.jpg"
 
 # 7. Reply to a specific message
-# message_id and from are available in the incoming webhook payload
 curl -X POST http://localhost:8080/api/devices/628123456789/send \
   -H "X-API-Key: secret" \
   -H "Content-Type: application/json" \
@@ -577,24 +1015,73 @@ curl -X POST http://localhost:8080/api/devices/628123456789/send \
     "quoted_sender": "628987654321"
   }'
 
-# 8. Mark a message as read
-curl -X POST http://localhost:8080/api/devices/628123456789/message/read \
+# 8. Send a location
+curl -X POST http://localhost:8080/api/devices/628123456789/send/location \
+  -H "X-API-Key: secret" \
+  -H "Content-Type: application/json" \
+  -d '{"phone": "628987654321", "latitude": -6.2088, "longitude": 106.8456, "name": "Jakarta"}'
+
+# 9. Send a poll
+curl -X POST http://localhost:8080/api/devices/628123456789/send/poll \
   -H "X-API-Key: secret" \
   -H "Content-Type: application/json" \
   -d '{
     "phone": "628987654321",
-    "message_id": "ABCD1234EFGH5678",
-    "sender": "628987654321"
+    "question": "Lunch choice?",
+    "options": ["Pizza", "Sushi", "Salad"],
+    "selectable_count": 1
   }'
 
-# 9. Check if numbers are registered on WhatsApp
+# 10. React to a message
+curl -X POST http://localhost:8080/api/devices/628123456789/message/react \
+  -H "X-API-Key: secret" \
+  -H "Content-Type: application/json" \
+  -d '{"phone": "628987654321", "message_id": "ABCD1234EFGH5678", "sender": "628987654321", "emoji": "👍"}'
+
+# 11. Edit a sent message
+curl -X POST http://localhost:8080/api/devices/628123456789/message/edit \
+  -H "X-API-Key: secret" \
+  -H "Content-Type: application/json" \
+  -d '{"phone": "628987654321", "message_id": "ABCD1234EFGH5678", "new_text": "Corrected text"}'
+
+# 12. Revoke (delete for everyone) a sent message
+curl -X POST http://localhost:8080/api/devices/628123456789/message/revoke \
+  -H "X-API-Key: secret" \
+  -H "Content-Type: application/json" \
+  -d '{"phone": "628987654321", "message_id": "ABCD1234EFGH5678"}'
+
+# 13. Mark a message as read
+curl -X POST http://localhost:8080/api/devices/628123456789/message/read \
+  -H "X-API-Key: secret" \
+  -H "Content-Type: application/json" \
+  -d '{"phone": "628987654321", "message_id": "ABCD1234EFGH5678", "sender": "628987654321"}'
+
+# 14. Download media from a received message
+curl http://localhost:8080/api/devices/628123456789/message/ABCD1234EFGH5678/download \
+  -H "X-API-Key: secret" \
+  --output received-photo.jpg
+
+# 15. Create a group
+curl -X POST http://localhost:8080/api/devices/628123456789/group \
+  -H "X-API-Key: secret" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "My Group", "participants": ["628987654321", "628111222333"]}'
+# → {"jid": "120363000000000001@g.us"}
+
+# 16. Check if numbers are registered on WhatsApp
 curl -X POST http://localhost:8080/api/devices/628123456789/user/check \
   -H "X-API-Key: secret" \
   -H "Content-Type: application/json" \
   -d '{"phones": ["628987654321", "628111222333"]}'
 # → [{"phone": "628987654321", "is_on_whatsapp": true, "jid": "628987654321@s.whatsapp.net"}, ...]
 
-# 10. Remove a device
+# 17. Subscribe to real-time events via WebSocket
+# wscat -H "X-API-Key: secret" -c ws://localhost:8080/ws
+
+# 18. View Prometheus metrics
+curl http://localhost:8080/metrics
+
+# 19. Remove a device
 curl -X DELETE http://localhost:8080/api/devices/628123456789 \
   -H "X-API-Key: secret"
 ```
