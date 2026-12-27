@@ -57,12 +57,28 @@ func (d *device) handleEvent(evt interface{}) {
 	}
 }
 
+var webhookRetryDelays = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}
+
 func (d *device) postWebhook(payload webhookPayload) {
 	body, _ := json.Marshal(payload)
-	resp, err := http.Post(d.webhookURL, "application/json", bytes.NewReader(body))
-	if err != nil {
-		slog.Warn("webhook failed", "err", err)
-		return
+
+	for attempt := 0; ; attempt++ {
+		resp, err := http.Post(d.webhookURL, "application/json", bytes.NewReader(body))
+		if err == nil {
+			code := resp.StatusCode
+			resp.Body.Close()
+			if code < 500 {
+				return
+			}
+			slog.Warn("webhook server error", "attempt", attempt+1, "status", code)
+		} else {
+			slog.Warn("webhook request failed", "attempt", attempt+1, "err", err)
+		}
+
+		if attempt >= len(webhookRetryDelays) {
+			slog.Error("webhook gave up after retries", "url", d.webhookURL)
+			return
+		}
+		time.Sleep(webhookRetryDelays[attempt])
 	}
-	resp.Body.Close()
 }

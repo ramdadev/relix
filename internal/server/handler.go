@@ -2,7 +2,9 @@ package server
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
+	"strings"
 
 	"github.com/matramdans/relix/internal/whatsapp"
 	qrcode "github.com/skip2/go-qrcode"
@@ -100,19 +102,66 @@ func (h *handler) sendText(w http.ResponseWriter, r *http.Request) {
 	jsonOK(w, map[string]string{"status": "sent"})
 }
 
+// sendMedia handles both JSON (URL-based) and multipart (file upload).
+func (h *handler) sendMedia(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		h.sendMediaUpload(w, r)
+		return
+	}
+	h.sendMediaURL(w, r)
+}
+
 type sendMediaReq struct {
 	Phone   string `json:"phone"`
 	URL     string `json:"url"`
 	Caption string `json:"caption"`
 }
 
-func (h *handler) sendMedia(w http.ResponseWriter, r *http.Request) {
+func (h *handler) sendMediaURL(w http.ResponseWriter, r *http.Request) {
 	var req sendMediaReq
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || req.URL == "" {
 		jsonError(w, "phone and url required", http.StatusBadRequest)
 		return
 	}
 	if err := h.mgr.SendMedia(r.Context(), r.PathValue("id"), req.Phone, req.URL, req.Caption); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"status": "sent"})
+}
+
+func (h *handler) sendMediaUpload(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseMultipartForm(32 << 20); err != nil { // 32 MB max
+		jsonError(w, "failed to parse form", http.StatusBadRequest)
+		return
+	}
+
+	phone := r.FormValue("phone")
+	caption := r.FormValue("caption")
+	if phone == "" {
+		jsonError(w, "phone required", http.StatusBadRequest)
+		return
+	}
+
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		jsonError(w, "file required", http.StatusBadRequest)
+		return
+	}
+	defer file.Close()
+
+	data, err := io.ReadAll(file)
+	if err != nil {
+		jsonError(w, "failed to read file", http.StatusInternalServerError)
+		return
+	}
+
+	mimeType := header.Header.Get("Content-Type")
+	if mimeType == "" {
+		mimeType = http.DetectContentType(data)
+	}
+
+	if err := h.mgr.SendMediaData(r.Context(), r.PathValue("id"), phone, data, mimeType, header.Filename, caption); err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

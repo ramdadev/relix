@@ -46,10 +46,12 @@ func init() {
 	serveCmd.Flags().String("db", "relix.db", "SQLite database path")
 	serveCmd.Flags().String("api-key", "", "API key (X-API-Key header); leave empty to disable auth")
 	serveCmd.Flags().String("webhook-url", "", "URL to POST incoming messages to")
+	serveCmd.Flags().Int("rate-limit", 10, "Max requests per second (0 = disabled)")
 
 	viper.BindPFlag("host", serveCmd.Flags().Lookup("host"))
 	viper.BindPFlag("port", serveCmd.Flags().Lookup("port"))
 	viper.BindPFlag("db", serveCmd.Flags().Lookup("db"))
 	viper.BindPFlag("api_key", serveCmd.Flags().Lookup("api-key"))
 	viper.BindPFlag("webhook_url", serveCmd.Flags().Lookup("webhook-url"))
+	viper.BindPFlag("rate_limit", serveCmd.Flags().Lookup("rate-limit"))
 }

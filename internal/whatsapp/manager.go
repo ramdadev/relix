@@ -215,6 +215,7 @@ func (m *Manager) SendText(ctx context.Context, deviceID, phone, text string) er
 	return err
 }
 
+// SendMedia downloads media from a URL then sends it.
 func (m *Manager) SendMedia(ctx context.Context, deviceID, phone, mediaURL, caption string) error {
 	m.mu.RLock()
 	d, ok := m.find(deviceID)
@@ -239,6 +240,26 @@ func (m *Manager) SendMedia(ctx context.Context, deviceID, phone, mediaURL, capt
 		mimeType = http.DetectContentType(data)
 	}
 
+	filename := path.Base(mediaURL)
+	if filename == "" || filename == "." || filename == "/" {
+		filename = ""
+	}
+
+	return m.uploadAndSend(ctx, d, phone, data, mimeType, filename, caption)
+}
+
+// SendMediaData sends media from raw bytes, for direct file uploads.
+func (m *Manager) SendMediaData(ctx context.Context, deviceID, phone string, data []byte, mimeType, filename, caption string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	return m.uploadAndSend(ctx, d, phone, data, mimeType, filename, caption)
+}
+
+func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, data []byte, mimeType, filename, caption string) error {
 	jid := types.NewJID(phone, types.DefaultUserServer)
 
 	if strings.HasPrefix(mimeType, "image/") {
@@ -261,9 +282,7 @@ func (m *Manager) SendMedia(ctx context.Context, deviceID, phone, mediaURL, capt
 		return err
 	}
 
-	// everything else as document
-	filename := path.Base(mediaURL)
-	if filename == "" || filename == "." || filename == "/" {
+	if filename == "" {
 		if exts, _ := mime.ExtensionsByType(mimeType); len(exts) > 0 {
 			filename = "file" + exts[0]
 		} else {

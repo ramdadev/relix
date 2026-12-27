@@ -25,16 +25,17 @@ func New(cfg *config.Config, mgr *whatsapp.Manager) *Server {
 
 func (s *Server) routes() {
 	h := &handler{mgr: s.mgr, apiKey: s.cfg.APIKey}
+	rl := newRateLimiter(s.cfg.RateLimit)
 
 	s.mux.HandleFunc("GET /health", h.health)
 
-	s.mux.HandleFunc("GET /api/devices", h.auth(h.listDevices))
-	s.mux.HandleFunc("POST /api/devices", h.auth(h.addDevice))
-	s.mux.HandleFunc("DELETE /api/devices/{id}", h.auth(h.removeDevice))
-	s.mux.HandleFunc("GET /api/devices/{id}/qr", h.auth(h.deviceQR))
-	s.mux.HandleFunc("GET /api/devices/{id}/status", h.auth(h.deviceStatus))
-	s.mux.HandleFunc("POST /api/devices/{id}/send", h.auth(h.sendText))
-	s.mux.HandleFunc("POST /api/devices/{id}/send/media", h.auth(h.sendMedia))
+	s.mux.HandleFunc("GET /api/devices", rl(h.auth(h.listDevices)))
+	s.mux.HandleFunc("POST /api/devices", rl(h.auth(h.addDevice)))
+	s.mux.HandleFunc("DELETE /api/devices/{id}", rl(h.auth(h.removeDevice)))
+	s.mux.HandleFunc("GET /api/devices/{id}/qr", rl(h.auth(h.deviceQR)))
+	s.mux.HandleFunc("GET /api/devices/{id}/status", rl(h.auth(h.deviceStatus)))
+	s.mux.HandleFunc("POST /api/devices/{id}/send", rl(h.auth(h.sendText)))
+	s.mux.HandleFunc("POST /api/devices/{id}/send/media", rl(h.auth(h.sendMedia)))
 }
 
 func (s *Server) Start(ctx context.Context) error {
