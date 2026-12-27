@@ -217,6 +217,181 @@ func (h *handler) sendMediaUpload(w http.ResponseWriter, r *http.Request) {
 	jsonOK(w, map[string]string{"status": "sent"})
 }
 
+// --- device enhancements ---
+
+func (h *handler) reconnectDevice(w http.ResponseWriter, r *http.Request) {
+	if err := h.mgr.ReconnectDevice(r.Context(), r.PathValue("id")); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"status": "ok"})
+}
+
+type addDeviceWithPairingReq struct {
+	Phone      string `json:"phone"`
+	WebhookURL string `json:"webhook_url"`
+}
+
+func (h *handler) addDeviceWithPairing(w http.ResponseWriter, r *http.Request) {
+	var req addDeviceWithPairingReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" {
+		jsonError(w, "phone required", http.StatusBadRequest)
+		return
+	}
+	deviceID, code, err := h.mgr.AddDeviceWithPairing(r.Context(), req.Phone, req.WebhookURL)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusCreated)
+	jsonOK(w, map[string]string{"device_id": deviceID, "code": code})
+}
+
+// --- group handlers ---
+
+func (h *handler) getGroupInfo(w http.ResponseWriter, r *http.Request) {
+	jid := r.URL.Query().Get("jid")
+	if jid == "" {
+		jsonError(w, "jid query parameter required", http.StatusBadRequest)
+		return
+	}
+	info, err := h.mgr.GetGroupInfo(r.Context(), r.PathValue("id"), jid)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, info)
+}
+
+type createGroupReq struct {
+	Subject      string   `json:"subject"`
+	Participants []string `json:"participants"`
+}
+
+func (h *handler) createGroup(w http.ResponseWriter, r *http.Request) {
+	var req createGroupReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Subject == "" {
+		jsonError(w, "subject required", http.StatusBadRequest)
+		return
+	}
+	info, err := h.mgr.CreateGroup(r.Context(), r.PathValue("id"), req.Subject, req.Participants)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusCreated)
+	jsonOK(w, info)
+}
+
+type updateGroupParticipantsReq struct {
+	JID    string   `json:"jid"`
+	Phones []string `json:"phones"`
+	Action string   `json:"action"` // add, remove, promote, demote
+}
+
+func (h *handler) updateGroupParticipants(w http.ResponseWriter, r *http.Request) {
+	var req updateGroupParticipantsReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.JID == "" || len(req.Phones) == 0 || req.Action == "" {
+		jsonError(w, "jid, phones, and action required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.UpdateGroupParticipants(r.Context(), r.PathValue("id"), req.JID, req.Phones, req.Action); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"status": "ok"})
+}
+
+type joinGroupReq struct {
+	Link string `json:"link"`
+}
+
+func (h *handler) joinGroup(w http.ResponseWriter, r *http.Request) {
+	var req joinGroupReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Link == "" {
+		jsonError(w, "link required", http.StatusBadRequest)
+		return
+	}
+	jid, err := h.mgr.JoinGroupWithLink(r.Context(), r.PathValue("id"), req.Link)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"jid": jid})
+}
+
+type leaveGroupReq struct {
+	JID string `json:"jid"`
+}
+
+func (h *handler) leaveGroup(w http.ResponseWriter, r *http.Request) {
+	var req leaveGroupReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.JID == "" {
+		jsonError(w, "jid required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.LeaveGroup(r.Context(), r.PathValue("id"), req.JID); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"status": "ok"})
+}
+
+// --- user handlers ---
+
+type getContactInfoReq struct {
+	Phones []string `json:"phones"`
+}
+
+func (h *handler) getContactInfo(w http.ResponseWriter, r *http.Request) {
+	var req getContactInfoReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Phones) == 0 {
+		jsonError(w, "phones array required", http.StatusBadRequest)
+		return
+	}
+	result, err := h.mgr.GetContactInfo(r.Context(), r.PathValue("id"), req.Phones)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, result)
+}
+
+type setUserBlockReq struct {
+	Phone string `json:"phone"`
+	Block bool   `json:"block"`
+}
+
+func (h *handler) setUserBlock(w http.ResponseWriter, r *http.Request) {
+	var req setUserBlockReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" {
+		jsonError(w, "phone required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.SetUserBlock(r.Context(), r.PathValue("id"), req.Phone, req.Block); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"status": "ok"})
+}
+
+type subscribePresenceReq struct {
+	Phone string `json:"phone"`
+}
+
+func (h *handler) subscribePresence(w http.ResponseWriter, r *http.Request) {
+	var req subscribePresenceReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" {
+		jsonError(w, "phone required", http.StatusBadRequest)
+		return
+	}
+	if err := h.mgr.SubscribePresence(r.Context(), r.PathValue("id"), req.Phone); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"status": "ok"})
+}
+
 func jsonOK(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(v)

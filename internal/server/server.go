@@ -29,15 +29,30 @@ func (s *Server) routes() {
 
 	s.mux.HandleFunc("GET /health", h.health)
 
+	// devices
 	s.mux.HandleFunc("GET /api/devices", rl(h.auth(h.listDevices)))
+	s.mux.HandleFunc("POST /api/devices/pair", rl(h.auth(h.addDeviceWithPairing)))
 	s.mux.HandleFunc("POST /api/devices", rl(h.auth(h.addDevice)))
 	s.mux.HandleFunc("DELETE /api/devices/{id}", rl(h.auth(h.removeDevice)))
 	s.mux.HandleFunc("GET /api/devices/{id}/qr", rl(h.auth(h.deviceQR)))
 	s.mux.HandleFunc("GET /api/devices/{id}/status", rl(h.auth(h.deviceStatus)))
+	s.mux.HandleFunc("POST /api/devices/{id}/reconnect", rl(h.auth(h.reconnectDevice)))
+	// send
 	s.mux.HandleFunc("POST /api/devices/{id}/send", rl(h.auth(h.sendText)))
 	s.mux.HandleFunc("POST /api/devices/{id}/send/media", rl(h.auth(h.sendMedia)))
+	// messages
 	s.mux.HandleFunc("POST /api/devices/{id}/message/read", rl(h.auth(h.markRead)))
+	// user
 	s.mux.HandleFunc("POST /api/devices/{id}/user/check", rl(h.auth(h.checkPhones)))
+	s.mux.HandleFunc("POST /api/devices/{id}/user/info", rl(h.auth(h.getContactInfo)))
+	s.mux.HandleFunc("POST /api/devices/{id}/user/block", rl(h.auth(h.setUserBlock)))
+	s.mux.HandleFunc("POST /api/devices/{id}/user/presence/subscribe", rl(h.auth(h.subscribePresence)))
+	// groups
+	s.mux.HandleFunc("GET /api/devices/{id}/group", rl(h.auth(h.getGroupInfo)))
+	s.mux.HandleFunc("POST /api/devices/{id}/group", rl(h.auth(h.createGroup)))
+	s.mux.HandleFunc("POST /api/devices/{id}/group/participants", rl(h.auth(h.updateGroupParticipants)))
+	s.mux.HandleFunc("POST /api/devices/{id}/group/join", rl(h.auth(h.joinGroup)))
+	s.mux.HandleFunc("POST /api/devices/{id}/group/leave", rl(h.auth(h.leaveGroup)))
 }
 
 func (s *Server) Start(ctx context.Context) error {

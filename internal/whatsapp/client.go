@@ -25,12 +25,13 @@ type webhookPayload struct {
 	MessageID string    `json:"message_id,omitempty"`
 	DeviceID  string    `json:"device_id"`
 	From      string    `json:"from"`
-	PushName  string    `json:"push_name"`
+	PushName  string    `json:"push_name,omitempty"`
 	Message   string    `json:"message,omitempty"`
 	MediaType string    `json:"media_type,omitempty"` // image, audio, video, document
 	MediaMime string    `json:"media_mime,omitempty"`
 	Caption   string    `json:"caption,omitempty"`
-	IsGroup   bool      `json:"is_group"`
+	IsGroup   bool      `json:"is_group,omitempty"`
+	Available *bool     `json:"available,omitempty"` // presence events only
 	Time      time.Time `json:"time"`
 }
 
@@ -92,6 +93,19 @@ func (d *device) handleEvent(evt interface{}) {
 		}
 
 		go d.postWebhook(payload)
+
+	case *events.Presence:
+		if d.webhookURL == "" {
+			return
+		}
+		avail := !v.Unavailable
+		go d.postWebhook(webhookPayload{
+			Event:     "presence",
+			DeviceID:  d.id,
+			From:      v.From.User,
+			Available: &avail,
+			Time:      time.Now(),
+		})
 	}
 }
 
