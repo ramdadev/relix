@@ -2,6 +2,7 @@ package whatsapp
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -9,7 +10,10 @@ import (
 	"time"
 
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
+	"google.golang.org/protobuf/proto"
 )
 
 type device struct {
@@ -21,6 +25,7 @@ type device struct {
 	latestQR   string
 	msgMu      sync.RWMutex
 	msgCache   map[string]*events.Message
+	aiReply    func(ctx context.Context, isGroup bool, msg string) (string, error)
 }
 
 type webhookPayload struct {
@@ -115,6 +120,25 @@ func (d *device) handleEvent(evt interface{}) {
 		metricMessagesReceived.WithLabelValues(d.id).Inc()
 		if d.webhookURL != "" {
 			go d.postWebhook(payload, data)
+		}
+
+		if d.aiReply != nil && payload.Message != "" {
+			go func(from string, isGroup bool, text string) {
+				reply, err := d.aiReply(context.Background(), isGroup, text)
+				if err != nil || reply == "" {
+					if err != nil {
+						slog.Warn("ai reply error", "err", err)
+					}
+					return
+				}
+				jid := types.NewJID(from, types.DefaultUserServer)
+				_, err = d.wac.SendMessage(context.Background(), jid, &waE2E.Message{
+					Conversation: proto.String(reply),
+				})
+				if err != nil {
+					slog.Warn("ai reply send error", "err", err)
+				}
+			}(v.Info.Sender.User, v.Info.IsGroup, payload.Message)
 		}
 
 	case *events.Presence:

@@ -4,3 +4,12 @@ db: relix.db
 api_key: your-secret-key
 webhook_url: https://your-app.com/webhook/whatsapp
 rate_limit: 10  # requests per second, 0 = disabled
+
+# ai_reply:
+#   provider: anthropic   # anthropic or openai
+#   api_key: sk-ant-...
+#   model: claude-haiku-5-5
+#   system_prompt: "You are a helpful WhatsApp assistant. Reply concisely."
+#   max_tokens: 1024
+#   skip_groups: true
+#   base_url: ""  # for openai-compatible APIs (Ollama, etc.)

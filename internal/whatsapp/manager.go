@@ -16,6 +16,8 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/google/uuid"
+	"github.com/matramdans/relix/config"
+	"github.com/matramdans/relix/internal/ai"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waE2E"
@@ -57,16 +59,18 @@ func (d *device) info() DeviceInfo {
 // Manager holds all WhatsApp device connections.
 // Linked devices are keyed by phone number; pending (pre-scan) by UUID.
 type Manager struct {
-	mu         sync.RWMutex
-	linked     map[string]*device // phone -> device
-	pending    map[string]*device // uuid -> device
-	container  *sqlstore.Container
-	webhookURL string  // global default
-	db         *sql.DB // stores per-device webhook URLs
-	Hub        *Hub
+	mu           sync.RWMutex
+	linked       map[string]*device // phone -> device
+	pending      map[string]*device // uuid -> device
+	container    *sqlstore.Container
+	webhookURL   string  // global default
+	db           *sql.DB // stores per-device webhook URLs
+	Hub          *Hub
+	aiReplier    *ai.Replier
+	skipGroupsAI bool
 }
 
-func NewManager(ctx context.Context, dbPath, webhookURL string) (*Manager, error) {
+func NewManager(ctx context.Context, dbPath, webhookURL string, aiCfg config.AIConfig) (*Manager, error) {
 	container, err := sqlstore.New(ctx, "sqlite", "file:"+dbPath+"?_foreign_keys=on", waLog.Noop)
 	if err != nil {
 		return nil, err
@@ -80,14 +84,34 @@ func NewManager(ctx context.Context, dbPath, webhookURL string) (*Manager, error
 		db.Close()
 		return nil, err
 	}
+	var replier *ai.Replier
+	if aiCfg.APIKey != "" && aiCfg.Provider != "" {
+		replier = ai.New(aiCfg.Provider, aiCfg.APIKey, aiCfg.Model, aiCfg.SystemPrompt, aiCfg.BaseURL, aiCfg.MaxTokens)
+	}
+
 	return &Manager{
-		linked:     make(map[string]*device),
-		pending:    make(map[string]*device),
-		container:  container,
-		webhookURL: webhookURL,
-		db:         db,
-		Hub:        newHub(),
+		linked:       make(map[string]*device),
+		pending:      make(map[string]*device),
+		container:    container,
+		webhookURL:   webhookURL,
+		db:           db,
+		Hub:          newHub(),
+		aiReplier:    replier,
+		skipGroupsAI: aiCfg.SkipGroups,
 	}, nil
+}
+
+func (m *Manager) makeAIReplyFunc() func(ctx context.Context, isGroup bool, msg string) (string, error) {
+	if m.aiReplier == nil {
+		return nil
+	}
+	skipGroups := m.skipGroupsAI
+	return func(ctx context.Context, isGroup bool, msg string) (string, error) {
+		if isGroup && skipGroups {
+			return "", nil
+		}
+		return m.aiReplier.Reply(ctx, msg)
+	}
 }
 
 func (m *Manager) loadWebhookURLs(ctx context.Context) map[string]string {
@@ -141,6 +165,7 @@ func (m *Manager) ConnectAll(ctx context.Context) error {
 			webhookURL: webhookURL,
 			broadcast:  m.Hub.Broadcast,
 			msgCache:   make(map[string]*events.Message),
+			aiReply:    m.makeAIReplyFunc(),
 		}
 		d.wac.AddEventHandler(d.handleEvent)
 		if err := d.wac.Connect(); err != nil {
@@ -189,7 +214,7 @@ func (m *Manager) AddDevice(ctx context.Context, webhookURL string) (string, err
 	wac := whatsmeow.NewClient(ds, waLog.Noop)
 
 	id := uuid.New().String()
-	d := &device{id: id, wac: wac, webhookURL: webhookURL, broadcast: m.Hub.Broadcast, msgCache: make(map[string]*events.Message)}
+	d := &device{id: id, wac: wac, webhookURL: webhookURL, broadcast: m.Hub.Broadcast, msgCache: make(map[string]*events.Message), aiReply: m.makeAIReplyFunc()}
 	wac.AddEventHandler(d.handleEvent)
 
 	qrChan, err := wac.GetQRChannel(ctx)
