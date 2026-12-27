@@ -1094,10 +1094,12 @@ ai_reply:
 |-------|-------------|
 | `skip_groups` | Don't reply in group chats (default: `false`) |
 | `max_tokens` | Max tokens in the AI response (default: `1024`) |
+| `max_history` | Max conversation turns to remember per chat (default: `20`) |
+| `history_ttl` | Seconds of inactivity before conversation resets (default: `3600` = 1 hour) |
 | `base_url` | Override the API endpoint (openai provider only) |
 | `headers` | Extra HTTP headers sent with every AI request |
 
-Each incoming text message triggers a goroutine that calls the configured backend and sends the reply back to the sender. Errors are logged and silently dropped — the original webhook delivery is not affected.
+Each incoming text message triggers a goroutine that calls the configured backend and sends the reply back to the sender. The full conversation history (up to `max_history` turns) is sent with every request so the AI can maintain context. History is per-chat, in-memory, and resets after `history_ttl` seconds of inactivity. Errors are logged and silently dropped — the original webhook delivery is not affected.
 
 ---
 

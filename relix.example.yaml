@@ -41,5 +41,7 @@ rate_limit: 10  # requests per second, 0 = disabled
 #   system_prompt: "Balas dengan singkat dan ramah."
 #   max_tokens: 1024
 #   skip_groups: true
+#   max_history: 20              # max turns per chat to remember (default: 20)
+#   history_ttl: 3600            # seconds of inactivity before history resets (default: 3600 = 1h)
 #   headers:                     # opsional — tambah header apapun
 #     X-Custom-Header: "value"

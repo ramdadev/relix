@@ -44,14 +44,20 @@ func New(provider, apiKey, model, systemPrompt, baseURL string, headers map[stri
 	}
 }
 
+// Turn represents one message exchange in a conversation.
+type Turn struct {
+	Role    string // "user" or "assistant"
+	Content string
+}
+
 // Reply calls the configured AI backend and returns the generated text.
-// from is the sender's phone number; isGroup indicates a group chat.
-func (r *Replier) Reply(ctx context.Context, from string, isGroup bool, msg string) (string, error) {
+// history contains prior turns (oldest first); the current user message is the last user turn.
+func (r *Replier) Reply(ctx context.Context, history []Turn) (string, error) {
 	switch r.provider {
 	case "anthropic":
-		return r.anthropic(ctx, msg)
-	default: // "openai" or any openai-compatible
-		return r.openai(ctx, msg)
+		return r.anthropic(ctx, history)
+	default:
+		return r.openai(ctx, history)
 	}
 }
 
@@ -84,12 +90,16 @@ type anthropicResp struct {
 	Error *struct{ Message string `json:"message"` } `json:"error"`
 }
 
-func (r *Replier) anthropic(ctx context.Context, msg string) (string, error) {
+func (r *Replier) anthropic(ctx context.Context, history []Turn) (string, error) {
+	msgs := make([]anthropicMessage, 0, len(history))
+	for _, t := range history {
+		msgs = append(msgs, anthropicMessage{Role: t.Role, Content: t.Content})
+	}
 	body, _ := json.Marshal(anthropicReq{
 		Model:     r.model,
 		MaxTokens: r.maxTokens,
 		System:    r.systemPrompt,
-		Messages:  []anthropicMessage{{Role: "user", Content: msg}},
+		Messages:  msgs,
 	})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.anthropic.com/v1/messages", bytes.NewReader(body))
 	if err != nil {
@@ -143,12 +153,14 @@ type openaiResp struct {
 	Error *struct{ Message string `json:"message"` } `json:"error"`
 }
 
-func (r *Replier) openai(ctx context.Context, msg string) (string, error) {
-	messages := make([]openaiMessage, 0, 2)
+func (r *Replier) openai(ctx context.Context, history []Turn) (string, error) {
+	messages := make([]openaiMessage, 0, len(history)+1)
 	if r.systemPrompt != "" {
 		messages = append(messages, openaiMessage{Role: "system", Content: r.systemPrompt})
 	}
-	messages = append(messages, openaiMessage{Role: "user", Content: msg})
+	for _, t := range history {
+		messages = append(messages, openaiMessage{Role: t.Role, Content: t.Content})
+	}
 
 	body, _ := json.Marshal(openaiReq{
 		Model:     r.model,

@@ -74,6 +74,8 @@ type Manager struct {
 	Hub           *Hub
 	aiReplier     *ai.Replier
 	skipGroupsAI  bool
+	maxHistory    int
+	historyTTL    time.Duration
 	dbDriver      string // "sqlite" or "pgx"
 }
 
@@ -201,22 +203,63 @@ func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, we
 		Hub:           newHub(),
 		aiReplier:     replier,
 		skipGroupsAI:  aiCfg.SkipGroups,
+		maxHistory:    aiCfg.MaxHistory,
+		historyTTL:    time.Duration(aiCfg.HistoryTTL) * time.Second,
 		dbDriver:      driver,
 	}
 	m.startScheduler(ctx)
 	return m, nil
 }
 
-func (m *Manager) makeAIReplyFunc() func(ctx context.Context, from string, isGroup bool, msg string) (string, error) {
+func (m *Manager) makeAIReplyFunc() func(ctx context.Context, d *device, from string, isGroup bool, msg string) (string, error) {
 	if m.aiReplier == nil {
 		return nil
 	}
 	skipGroups := m.skipGroupsAI
-	return func(ctx context.Context, from string, isGroup bool, msg string) (string, error) {
+	maxHistory := m.maxHistory
+	if maxHistory <= 0 {
+		maxHistory = 20
+	}
+	historyTTL := m.historyTTL
+	if historyTTL <= 0 {
+		historyTTL = time.Hour
+	}
+	return func(ctx context.Context, d *device, from string, isGroup bool, msg string) (string, error) {
 		if isGroup && skipGroups {
 			return "", nil
 		}
-		return m.aiReplier.Reply(ctx, from, isGroup, msg)
+		d.histMu.Lock()
+		if d.history == nil {
+			d.history = make(map[string]*chatHistory)
+		}
+		h := d.history[from]
+		if h == nil || time.Since(h.lastActive) > historyTTL {
+			h = &chatHistory{}
+			d.history[from] = h
+		}
+		h.turns = append(h.turns, ai.Turn{Role: "user", Content: msg})
+		// trim to maxHistory turns (each turn = 1; keep last maxHistory)
+		if len(h.turns) > maxHistory {
+			h.turns = h.turns[len(h.turns)-maxHistory:]
+		}
+		turns := make([]ai.Turn, len(h.turns))
+		copy(turns, h.turns)
+		d.histMu.Unlock()
+
+		reply, err := m.aiReplier.Reply(ctx, turns)
+		if err != nil {
+			return "", err
+		}
+
+		d.histMu.Lock()
+		h.turns = append(h.turns, ai.Turn{Role: "assistant", Content: reply})
+		if len(h.turns) > maxHistory {
+			h.turns = h.turns[len(h.turns)-maxHistory:]
+		}
+		h.lastActive = time.Now()
+		d.histMu.Unlock()
+
+		return reply, nil
 	}
 }
 

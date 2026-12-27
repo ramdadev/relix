@@ -15,6 +15,8 @@ type AIConfig struct {
 	Headers      map[string]string `mapstructure:"headers"`  // extra HTTP headers for any provider
 	MaxTokens    int               `mapstructure:"max_tokens"`
 	SkipGroups   bool              `mapstructure:"skip_groups"`
+	MaxHistory   int               `mapstructure:"max_history"`  // max turns per chat to keep (default 20)
+	HistoryTTL   int               `mapstructure:"history_ttl"`  // seconds of inactivity before history resets (default 3600)
 }
 
 // DatabaseConfig selects which database backend Relix uses.

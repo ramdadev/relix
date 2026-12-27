@@ -12,12 +12,18 @@ import (
 	"sync"
 	"time"
 
+	"github.com/matramdans/relix/internal/ai"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 )
+
+type chatHistory struct {
+	turns      []ai.Turn
+	lastActive time.Time
+}
 
 type device struct {
 	id            string
@@ -29,7 +35,9 @@ type device struct {
 	latestQR      string
 	msgMu         sync.RWMutex
 	msgCache      map[string]*events.Message
-	aiReply       func(ctx context.Context, from string, isGroup bool, msg string) (string, error)
+	histMu        sync.Mutex
+	history       map[string]*chatHistory // chat key -> history
+	aiReply       func(ctx context.Context, d *device, from string, isGroup bool, msg string) (string, error)
 }
 
 type webhookPayload struct {
@@ -128,7 +136,7 @@ func (d *device) handleEvent(evt interface{}) {
 
 		if d.aiReply != nil && payload.Message != "" {
 			go func(from string, isGroup bool, text string) {
-				reply, err := d.aiReply(context.Background(), from, isGroup, text)
+				reply, err := d.aiReply(context.Background(), d, from, isGroup, text)
 				if err != nil || reply == "" {
 					if err != nil {
 						slog.Warn("ai reply error", "err", err)
