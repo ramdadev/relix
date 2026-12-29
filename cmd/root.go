@@ -3,6 +3,7 @@ package cmd
 import (
 	"os"
 
+	"github.com/matramdans/relix/internal/version"
 	"github.com/spf13/cobra"
 )
 
@@ -10,7 +11,7 @@ var rootCmd = &cobra.Command{
 	Use:     "relix",
 	Short:   "Relix — WhatsApp gateway built on whatsmeow",
 	Long:    "Relix is a self-hosted WhatsApp gateway built on top of whatsmeow.",
-	Version: "1.0.0",
+	Version: version.Version,
 }
 
 func Execute() {

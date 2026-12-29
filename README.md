@@ -99,13 +99,25 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 
 ## Requirements
 
-- [Go](https://golang.org/dl/) 1.26 or later (for building from source)
-- [Node.js](https://nodejs.org/) 22.22 or later (for building the dashboard)
 - Linux or macOS server
+- To build from source: [Go](https://golang.org/dl/) 1.26 or later and [Node.js](https://nodejs.org/) 22.22 or later
 
 ---
 
 ## Installation
+
+### Download
+
+From v1.1.0 on, every [release](https://github.com/ramdadev/relix/releases) has ready-made binaries for Linux and macOS, on Intel/AMD (`amd64`) and ARM (`arm64`):
+
+```bash
+curl -LO https://github.com/ramdadev/relix/releases/latest/download/relix_linux_amd64.tar.gz
+tar -xzf relix_linux_amd64.tar.gz
+```
+
+The archive holds the `relix` binary, dashboard included, and an example configuration. It needs no Go or Node.js.
+
+### Build from source
 
 ```bash
 git clone https://github.com/ramdadev/relix.git
@@ -116,8 +128,6 @@ cd web && npm ci && npm run build && cd ..
 
 go build -o relix .
 ```
-
-The `relix` binary runs without Go or Node.js installed on the target server.
 
 ---
 
@@ -141,6 +151,7 @@ Once a master password or `--api-key` is set, all `/api/*` endpoints require `X-
 
 | Topic | File |
 |-------|------|
+| Changelog | [CHANGELOG.md](CHANGELOG.md) |
 | Dashboard — features, building, development | [docs/dashboard.md](docs/dashboard.md) |
 | Configuration, database, auth, IP allowlist | [docs/configuration.md](docs/configuration.md) |
 | Full API reference (all endpoints) | [docs/api.md](docs/api.md) |

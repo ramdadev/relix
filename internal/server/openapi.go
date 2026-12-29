@@ -1,5 +1,7 @@
 package server
 
+import "github.com/matramdans/relix/internal/version"
+
 func buildOpenAPISpec() map[string]any {
 	idParam := map[string]any{
 		"name":        "id",
@@ -15,7 +17,7 @@ func buildOpenAPISpec() map[string]any {
 		"info": map[string]any{
 			"title":       "Relix API",
 			"description": "Self-hosted WhatsApp gateway built on [whatsmeow](https://github.com/tulir/whatsmeow). Authenticate all `/api/*` endpoints with the `X-API-Key` header.",
-			"version":     "1.0.0",
+			"version":     version.Version,
 		},
 		"components": map[string]any{
 			"securitySchemes": map[string]any{
