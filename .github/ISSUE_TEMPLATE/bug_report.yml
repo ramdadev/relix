@@ -1,0 +1,41 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please remove API keys, phone numbers, QR codes and pairing codes from everything you paste. Never attach `relix.db`.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Also say what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      placeholder: |
+        1. Open …
+        2. Send …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Relix version
+      description: Run `./relix --version`.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: Ubuntu 24.04 on ARM, SQLite, Chrome 140
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      render: text

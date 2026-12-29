@@ -162,6 +162,12 @@ Once a master password or `--api-key` is set, all `/api/*` endpoints require `X-
 
 ---
 
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up the project and what to check. Please report security problems [privately](SECURITY.md).
+
+---
+
 ## License
 
-MIT
+[MIT](LICENSE)

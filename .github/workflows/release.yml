@@ -61,7 +61,7 @@ jobs:
           for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
             GOOS=${target%/*} GOARCH=${target#*/} go build -trimpath \
               -ldflags "-s -w -X github.com/matramdans/relix/internal/version.Version=$version" -o relix .
-            tar -czf "dist/relix_${target/\//_}.tar.gz" relix relix.example.yaml
+            tar -czf "dist/relix_${target/\//_}.tar.gz" relix relix.example.yaml LICENSE
           done
           (cd dist && sha256sum *.tar.gz > checksums.txt)
 
