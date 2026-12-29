@@ -4,8 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"strings"
+	"time"
 )
 
 // Replier calls an AI backend and returns a text response.
@@ -40,7 +44,7 @@ func New(provider, apiKey, model, systemPrompt, baseURL string, headers map[stri
 		baseURL:      baseURL,
 		headers:      headers,
 		maxTokens:    maxTokens,
-		client:       &http.Client{},
+		client:       &http.Client{Timeout: 2 * time.Minute},
 	}
 }
 
@@ -87,7 +91,7 @@ type anthropicResp struct {
 		Type string `json:"type"`
 		Text string `json:"text"`
 	} `json:"content"`
-	Error *struct{ Message string `json:"message"` } `json:"error"`
+	StopReason string `json:"stop_reason"`
 }
 
 func (r *Replier) anthropic(ctx context.Context, history []Turn) (string, error) {
@@ -110,25 +114,20 @@ func (r *Replier) anthropic(ctx context.Context, history []Turn) (string, error)
 	req.Header.Set("anthropic-version", "2023-06-01")
 	r.addHeaders(req)
 
-	resp, err := r.client.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-
 	var out anthropicResp
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	if err := r.do(req, &out); err != nil {
 		return "", err
 	}
-	if out.Error != nil {
-		return "", fmt.Errorf("anthropic: %s", out.Error.Message)
+	if out.StopReason == "refusal" {
+		return "", errors.New("the model declined to answer")
 	}
+	var text strings.Builder
 	for _, c := range out.Content {
 		if c.Type == "text" {
-			return c.Text, nil
+			text.WriteString(c.Text)
 		}
 	}
-	return "", fmt.Errorf("anthropic: no text in response")
+	return finished(text.String(), out.StopReason == "max_tokens")
 }
 
 // ─── OpenAI-compatible ────────────────────────────────────────────────────────
@@ -149,8 +148,8 @@ type openaiResp struct {
 		Message struct {
 			Content string `json:"content"`
 		} `json:"message"`
+		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
-	Error *struct{ Message string `json:"message"` } `json:"error"`
 }
 
 func (r *Replier) openai(ctx context.Context, history []Turn) (string, error) {
@@ -177,21 +176,72 @@ func (r *Replier) openai(ctx context.Context, history []Turn) (string, error) {
 	}
 	r.addHeaders(req)
 
-	resp, err := r.client.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-
 	var out openaiResp
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	if err := r.do(req, &out); err != nil {
 		return "", err
-	}
-	if out.Error != nil {
-		return "", fmt.Errorf("openai: %s", out.Error.Message)
 	}
 	if len(out.Choices) == 0 {
-		return "", fmt.Errorf("openai: no choices in response")
+		return "", errors.New("the AI service sent no reply")
 	}
-	return out.Choices[0].Message.Content, nil
+	choice := out.Choices[0]
+	return finished(choice.Message.Content, choice.FinishReason == "length")
+}
+
+// ─── Shared ───────────────────────────────────────────────────────────────────
+
+// do sends the request and decodes the answer, or returns the service's own error message.
+func (r *Replier) do(req *http.Request, out any) error {
+	resp, err := r.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("the AI service answered %d: %s", resp.StatusCode, errorMessage(body))
+	}
+	if err := json.Unmarshal(body, out); err != nil {
+		return fmt.Errorf("the AI service sent an unexpected answer: %w", err)
+	}
+	return nil
+}
+
+// errorMessage finds the message in {"error": {"message": "…"}} or {"error": "…"}.
+func errorMessage(body []byte) string {
+	var wrapped struct {
+		Error json.RawMessage `json:"error"`
+	}
+	if json.Unmarshal(body, &wrapped) == nil && len(wrapped.Error) > 0 {
+		var detail struct {
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(wrapped.Error, &detail) == nil && detail.Message != "" {
+			return detail.Message
+		}
+		var text string
+		if json.Unmarshal(wrapped.Error, &text) == nil && text != "" {
+			return text
+		}
+	}
+	text := strings.TrimSpace(string(body))
+	if runes := []rune(text); len(runes) > 200 {
+		text = string(runes[:200]) + "…"
+	}
+	return text
+}
+
+// finished checks that there is something to send. Models that think first can spend
+// every token on that.
+func finished(text string, outOfTokens bool) (string, error) {
+	text = strings.TrimSpace(text)
+	if text != "" {
+		return text, nil
+	}
+	if outOfTokens {
+		return "", errors.New("the model used up max_tokens before it answered; raise the limit")
+	}
+	return "", errors.New("the model sent an empty reply")
 }

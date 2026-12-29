@@ -247,7 +247,7 @@ func (m *mcpHandler) callTool(ctx context.Context, params json.RawMessage) (*mcp
 		if deviceID == "" || phone == "" || msg == "" {
 			return fail("device_id, phone, and message are required"), nil
 		}
-		if err := m.mgr.SendText(ctx, deviceID, phone, msg, "", ""); err != nil {
+		if _, err := m.mgr.SendText(ctx, deviceID, phone, msg, "", ""); err != nil {
 			return fail("send error: " + err.Error()), nil
 		}
 		return ok("Message sent"), nil
@@ -257,7 +257,7 @@ func (m *mcpHandler) callTool(ctx context.Context, params json.RawMessage) (*mcp
 		if deviceID == "" || phone == "" || url == "" {
 			return fail("device_id, phone, and url are required"), nil
 		}
-		if err := m.mgr.SendMedia(ctx, deviceID, phone, url, str("caption")); err != nil {
+		if _, err := m.mgr.SendMedia(ctx, deviceID, phone, url, str("caption")); err != nil {
 			return fail("send error: " + err.Error()), nil
 		}
 		return ok("Media sent"), nil
@@ -302,7 +302,7 @@ func (m *mcpHandler) callTool(ctx context.Context, params json.RawMessage) (*mcp
 		if deviceID == "" || phone == "" {
 			return fail("device_id, phone, latitude, and longitude are required"), nil
 		}
-		if err := m.mgr.SendLocation(ctx, deviceID, phone, lat, lng, str("name"), str("address")); err != nil {
+		if _, err := m.mgr.SendLocation(ctx, deviceID, phone, lat, lng, str("name"), str("address")); err != nil {
 			return fail("send error: " + err.Error()), nil
 		}
 		return ok("Location sent"), nil

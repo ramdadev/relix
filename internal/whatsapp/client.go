@@ -15,10 +15,8 @@ import (
 
 	"github.com/matramdans/relix/internal/ai"
 	"go.mau.fi/whatsmeow"
-	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
-	"google.golang.org/protobuf/proto"
 )
 
 type chatHistory struct {
@@ -28,6 +26,7 @@ type chatHistory struct {
 
 type device struct {
 	id              string
+	label           string // guarded by Manager.mu
 	wac             *whatsmeow.Client
 	webhookURL      string
 	webhookSecret   string
@@ -40,7 +39,7 @@ type device struct {
 	msgCache        map[string]*events.Message
 	histMu          sync.Mutex
 	history         map[string]*chatHistory // chat key -> history
-	aiReply         func(ctx context.Context, d *device, from string, isGroup bool, msg string) (string, error)
+	aiReply         func(d *device, chat, sender types.JID, text string)
 	chatwootPost    func(ctx context.Context, phone, pushName, message string)
 	n8nPost         func(ctx context.Context, from, pushName, messageID, message string, ts time.Time)
 }
@@ -50,6 +49,8 @@ type webhookPayload struct {
 	MessageID string    `json:"message_id,omitempty"`
 	DeviceID  string    `json:"device_id"`
 	From      string    `json:"from"`
+	Chat      string    `json:"chat,omitempty"`   // full JID of the chat; the group for group messages
+	Sender    string    `json:"sender,omitempty"` // full JID of the sender
 	PushName  string    `json:"push_name,omitempty"`
 	Message   string    `json:"message,omitempty"`
 	MediaType string    `json:"media_type,omitempty"` // image, audio, video, document
@@ -80,11 +81,14 @@ func (d *device) handleEvent(evt interface{}) {
 		}
 		d.msgMu.Unlock()
 
+		sender := d.phoneJID(v.Info.Sender, v.Info.SenderAlt)
 		payload := webhookPayload{
 			Event:     "message",
 			MessageID: v.Info.ID,
 			DeviceID:  d.id,
-			From:      v.Info.Sender.User,
+			From:      sender.User,
+			Chat:      d.phoneJID(v.Info.Chat, v.Info.SenderAlt).String(),
+			Sender:    sender.String(),
 			PushName:  v.Info.PushName,
 			IsGroup:   v.Info.IsGroup,
 			Time:      v.Info.Timestamp,
@@ -148,22 +152,11 @@ func (d *device) handleEvent(evt interface{}) {
 		}
 
 		if d.aiReply != nil && payload.Message != "" {
-			go func(from string, isGroup bool, text string) {
-				reply, err := d.aiReply(context.Background(), d, from, isGroup, text)
-				if err != nil || reply == "" {
-					if err != nil {
-						slog.Warn("ai reply error", "err", err)
-					}
-					return
-				}
-				jid := types.NewJID(from, types.DefaultUserServer)
-				_, err = d.wac.SendMessage(context.Background(), jid, &waE2E.Message{
-					Conversation: proto.String(reply),
-				})
-				if err != nil {
-					slog.Warn("ai reply send error", "err", err)
-				}
-			}(v.Info.Sender.User, v.Info.IsGroup, payload.Message)
+			chat := sender
+			if v.Info.IsGroup {
+				chat = v.Info.Chat.ToNonAD()
+			}
+			go d.aiReply(d, chat, sender, payload.Message)
 		}
 
 	case *events.Presence:
@@ -171,7 +164,7 @@ func (d *device) handleEvent(evt interface{}) {
 		presencePayload := webhookPayload{
 			Event:     "presence",
 			DeviceID:  d.id,
-			From:      v.From.User,
+			From:      d.phoneJID(v.From, types.EmptyJID).User,
 			Available: &avail,
 			Time:      time.Now(),
 		}
@@ -183,6 +176,22 @@ func (d *device) handleEvent(evt interface{}) {
 			go d.postWebhook(presencePayload, data)
 		}
 	}
+}
+
+// phoneJID swaps a hidden WhatsApp ID (LID) for the phone number behind it. alt is the
+// alternative address WhatsApp sent along, if any. Returns the LID when the number is unknown.
+func (d *device) phoneJID(jid, alt types.JID) types.JID {
+	jid = jid.ToNonAD()
+	if jid.Server != types.HiddenUserServer {
+		return jid
+	}
+	if alt.Server == types.DefaultUserServer {
+		return alt.ToNonAD()
+	}
+	if pn, err := d.wac.Store.LIDs.GetPNForLID(context.Background(), jid); err == nil && !pn.IsEmpty() {
+		return pn.ToNonAD()
+	}
+	return jid
 }
 
 var webhookRetryDelays = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}

@@ -6,7 +6,7 @@
 GET /docs
 ```
 
-Swagger UI — browse all endpoints and try requests directly in the browser. If `api_key` is configured, the UI prompts for it once and caches it in `localStorage`.
+Swagger UI — browse all endpoints and try requests directly in the browser. The dashboard also has its own [API playground](dashboard.md#api-playground). For Swagger UI, sign in to the [dashboard](dashboard.md) first; requests then use your session. To try a specific key instead, enter it under **Authorize**.
 
 Machine-readable spec:
 
@@ -14,7 +14,7 @@ Machine-readable spec:
 GET /openapi.json
 ```
 
-Both require `X-API-Key` if an API key is configured.
+Both need a dashboard session or the global `X-API-Key` once a dashboard password or API key is set.
 
 ---
 
@@ -53,12 +53,19 @@ GET /ws
 
 Requires authentication. Upgrade to WebSocket to receive real-time events for all devices.
 
+Browsers can't set headers on a WebSocket. There, offer the key as a subprotocol instead, base64url-encoded without padding:
+
+```js
+const key = btoa("your-api-key").replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "")
+new WebSocket("wss://relix.example.com/ws", ["relix", `key.${key}`])
+```
+
 **Event types:**
 - `message` — incoming message (same schema as webhook payload)
 - `presence` — presence update from a contact
 
 ```json
-{"event": "presence", "device_id": "628123456789", "from": "628987654321@s.whatsapp.net", "available": true}
+{"event": "presence", "device_id": "628123456789", "from": "628987654321", "available": true}
 ```
 
 ---
@@ -76,6 +83,7 @@ Response:
 [
   {
     "id": "628123456789",
+    "label": "Online store",
     "phone": "628123456789",
     "connected": true,
     "logged_in": true,
@@ -94,7 +102,8 @@ POST /api/devices
 Content-Type: application/json
 
 {
-  "webhook_url": "https://app.com/webhook/number-a"
+  "webhook_url": "https://app.com/webhook/number-a",
+  "label": "Online store"
 }
 ```
 
@@ -115,15 +124,18 @@ Content-Type: application/json
 
 {
   "phone": "628123456789",
-  "webhook_url": "https://app.com/webhook/number-a"
+  "webhook_url": "https://app.com/webhook/number-a",
+  "label": "Online store"
 }
 ```
+
+`webhook_url` and `label` are optional.
 
 Open **WhatsApp > Linked Devices > Link with phone number** and enter the returned code.
 
 Response (`201 Created`):
 ```json
-{"device_id": "uuid-xxx", "pairing_code": "ABCD-1234"}
+{"device_id": "uuid-xxx", "code": "ABCD-1234"}
 ```
 
 ---
@@ -155,6 +167,21 @@ Response:
 ```json
 {"id": "628123456789", "phone": "628123456789", "connected": true, "logged_in": true, "qr_pending": false}
 ```
+
+---
+
+### Label a Device
+
+```
+PUT /api/devices/{id}/label
+Content-Type: application/json
+
+{"label": "Online store"}
+```
+
+A name to show instead of the phone number, up to 50 characters. Send `""` to remove it. The device `id` stays the phone number.
+
+Response: `{"device_id": "628123456789", "label": "Online store"}`
 
 ---
 
@@ -203,7 +230,7 @@ To reply to a specific message, include `quoted_id` and `quoted_sender`:
 }
 ```
 
-Response: `{"status": "sent"}`
+Response: `{"status": "sent", "message_id": "ABCD1234EFGH5678"}`
 
 ---
 
@@ -222,7 +249,7 @@ Content-Type: application/json
 
 Or via `multipart/form-data` with `phone`, `caption`, and `file` fields.
 
-Response: `{"status": "sent"}`
+Response: `{"status": "sent", "message_id": "ABCD1234EFGH5678"}`
 
 ---
 
@@ -241,7 +268,7 @@ Content-Type: application/json
 
 Or via `multipart/form-data` with `phone`, `caption`, and `file` fields.
 
-Response: `{"status": "sent"}`
+Response: `{"status": "sent", "message_id": "ABCD1234EFGH5678"}`
 
 ---
 
@@ -262,7 +289,7 @@ Set `ptt: true` to deliver as a **voice note**; `false` (default) sends as a reg
 
 For file upload: `multipart/form-data` with `phone`, `file`, and `ptt=true` fields.
 
-Response: `{"status": "sent"}`
+Response: `{"status": "sent", "message_id": "ABCD1234EFGH5678"}`
 
 ---
 
@@ -282,7 +309,7 @@ Content-Type: application/json
 
 `filename` overrides the displayed name; if omitted it is derived from the URL path.
 
-Response: `{"status": "sent"}`
+Response: `{"status": "sent", "message_id": "ABCD1234EFGH5678"}`
 
 ---
 
@@ -313,7 +340,7 @@ curl -X POST http://localhost:8080/api/devices/628123456789/send/media \
 
 MIME routing: `image/*` → image, `audio/*` → audio, `video/*` → video, everything else → document. Max 50 MB.
 
-Response: `{"status": "sent"}`
+Response: `{"status": "sent", "message_id": "ABCD1234EFGH5678"}`
 
 ---
 
@@ -331,6 +358,8 @@ Content-Type: application/json
 
 Or via `multipart/form-data` with `phone` and `file` fields.
 
+Response: `{"status": "sent", "message_id": "ABCD1234EFGH5678"}`
+
 ---
 
 ### Send Location
@@ -347,6 +376,8 @@ Content-Type: application/json
 }
 ```
 
+Response: `{"status": "sent", "message_id": "ABCD1234EFGH5678"}`
+
 ---
 
 ### Send Contact
@@ -361,6 +392,8 @@ Content-Type: application/json
   "contact_phone": "628111222333"
 }
 ```
+
+Response: `{"status": "sent", "message_id": "ABCD1234EFGH5678"}`
 
 ---
 
@@ -379,6 +412,8 @@ Content-Type: application/json
 ```
 
 `selectable_count`: number of options a voter can select (0 = unlimited).
+
+Response: `{"status": "sent", "message_id": "ABCD1234EFGH5678"}`
 
 ---
 
@@ -538,6 +573,8 @@ Content-Type: application/json
 }
 ```
 
+Deletes your own message. To delete someone else's message as a group admin, add `"sender"` with the number of the person who sent it.
+
 Response: `{"status": "revoked"}`
 
 ---
@@ -654,7 +691,10 @@ Content-Type: application/json
 }
 ```
 
-Response: `{"jid": "628987654321@s.whatsapp.net", "profile_picture_url": "https://..."}`
+Response:
+```json
+[{"phone": "628987654321", "picture_url": "https://..."}]
+```
 
 ---
 
@@ -1050,6 +1090,81 @@ PUT /api/devices/{id}/proxy           # set or clear proxy
 
 ---
 
+## AI Auto-Reply
+
+These endpoints need the global API key or a dashboard sign-in. See [AI auto-reply](integrations.md#ai-auto-reply) for what the settings do.
+
+### Get the Settings and Status
+
+```http
+GET /api/ai
+```
+
+```json
+{
+  "enabled": true,
+  "provider": "anthropic",
+  "model": "claude-haiku-5-5",
+  "base_url": "",
+  "system_prompt": "Reply concisely and helpfully.",
+  "max_tokens": 4096,
+  "skip_groups": true,
+  "max_history": 20,
+  "history_ttl": 3600,
+  "disabled_devices": [],
+  "headers": [],
+  "api_key_set": true,
+  "source": "dashboard",
+  "has_config": false,
+  "status": { "replies": 12, "last_reply_at": "2026-01-15T10:30:00Z" }
+}
+```
+
+The API key and header values are never returned. `source` is `config` while the settings come from `relix.yaml`. After a failed reply, `status` also has `last_error` and `last_error_at`.
+
+### Change the Settings
+
+```http
+PUT /api/ai
+Content-Type: application/json
+
+{
+  "enabled": true,
+  "provider": "anthropic",
+  "api_key": "sk-ant-...",
+  "model": "claude-haiku-5-5",
+  "disabled_devices": ["628123456789"]
+}
+```
+
+Fields you leave out keep their value. `headers` is an object of names and values and replaces the saved ones. Changing `provider` or `base_url` clears the saved `api_key` and `headers`, so send the new ones along. The response is the same as for `GET`.
+
+### Go Back to relix.yaml
+
+```http
+DELETE /api/ai
+```
+
+### Try It
+
+```http
+POST /api/ai/test
+Content-Type: application/json
+
+{
+  "settings": { "system_prompt": "Answer in one sentence." },
+  "messages": [{ "role": "user", "content": "Are you open today?" }]
+}
+```
+
+```json
+{ "reply": "Yes, we're open until 9 pm.", "ms": 850 }
+```
+
+Asks your AI provider for real, but sends nothing to WhatsApp. `settings` is optional and takes the fields of `PUT /api/ai` without saving them. `messages` must start and end with a `user` message. If the provider refuses the request, the status is `502` and `error` holds its message.
+
+---
+
 ## Full Usage Example
 
 ```bash
@@ -1068,10 +1183,10 @@ curl -X POST http://localhost:8080/api/devices/pair \
   -H "X-API-Key: secret" \
   -H "Content-Type: application/json" \
   -d '{"phone": "628123456789", "webhook_url": "https://app.com/webhook/number-a"}'
-# → {"device_id": "uuid-xxx", "pairing_code": "ABCD-1234"}
+# → {"device_id": "uuid-xxx", "code": "ABCD-1234"}
 
-# 3. Scan the QR code (open in browser) — only needed for QR flow
-# http://localhost:8080/api/devices/uuid-xxx/qr
+# 3. Download and scan the QR code — only needed for QR flow
+curl -o qr.png http://localhost:8080/api/devices/uuid-xxx/qr -H "X-API-Key: secret"
 
 # 4. List devices (after scan/pair succeeds)
 curl http://localhost:8080/api/devices -H "X-API-Key: secret"

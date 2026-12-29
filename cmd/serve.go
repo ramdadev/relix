@@ -44,7 +44,7 @@ func init() {
 	serveCmd.Flags().String("host", "0.0.0.0", "Host to listen on")
 	serveCmd.Flags().Int("port", 8080, "Port to listen on")
 	serveCmd.Flags().String("db", "relix.db", "SQLite database path")
-	serveCmd.Flags().String("api-key", "", "API key (X-API-Key header); leave empty to disable auth")
+	serveCmd.Flags().String("api-key", "", "API key (X-API-Key header); without one, the API is open until a dashboard password is set")
 	serveCmd.Flags().String("webhook-url", "", "URL to POST incoming messages to")
 	serveCmd.Flags().Int("rate-limit", 10, "Max requests per second (0 = disabled)")
 

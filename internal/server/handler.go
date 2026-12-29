@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gorilla/websocket"
 	"github.com/matramdans/relix/internal/whatsapp"
@@ -18,7 +19,30 @@ import (
 )
 
 var wsUpgrader = websocket.Upgrader{
-	CheckOrigin: func(r *http.Request) bool { return true },
+	CheckOrigin:  func(r *http.Request) bool { return true },
+	Subprotocols: []string{wsProtocol},
+}
+
+// Browsers cannot set headers on a WebSocket handshake, so the dashboard offers
+// "relix" plus "key.<base64url API key>" as subprotocols instead.
+const (
+	wsProtocol  = "relix"
+	wsKeyPrefix = "key."
+)
+
+func (h *handler) authWS(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-API-Key") == "" {
+			for _, p := range websocket.Subprotocols(r) {
+				if enc, ok := strings.CutPrefix(p, wsKeyPrefix); ok {
+					if key, err := base64.RawURLEncoding.DecodeString(enc); err == nil {
+						r.Header.Set("X-API-Key", string(key))
+					}
+				}
+			}
+		}
+		h.auth(next)(w, r)
+	}
 }
 
 func (h *handler) wsEvents(w http.ResponseWriter, r *http.Request) {
@@ -43,6 +67,7 @@ type handler struct {
 	mgr       *whatsapp.Manager
 	apiKey    string
 	allowlist []string
+	sessions  sessions
 }
 
 // ipAllowlist middleware restricts access to whitelisted IPs/CIDRs.
@@ -83,42 +108,6 @@ func matchCIDR(cidr, ip string) bool {
 	return network.Contains(net.ParseIP(ip))
 }
 
-func (h *handler) auth(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if h.apiKey != "" && r.Header.Get("X-API-Key") != h.apiKey {
-			jsonError(w, "unauthorized", http.StatusUnauthorized)
-			return
-		}
-		next(w, r)
-	}
-}
-
-// authDevice allows the global key (full access) or a device-specific key
-// (access only when the key's device_id matches the route's {id} path value).
-func (h *handler) authDevice(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if h.apiKey == "" {
-			next(w, r)
-			return
-		}
-		provided := r.Header.Get("X-API-Key")
-		if provided == h.apiKey {
-			next(w, r)
-			return
-		}
-		deviceID, err := h.mgr.LookupDeviceKey(r.Context(), provided)
-		if err != nil || deviceID == "" {
-			jsonError(w, "unauthorized", http.StatusUnauthorized)
-			return
-		}
-		if r.PathValue("id") != deviceID {
-			jsonError(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		next(w, r)
-	}
-}
-
 func (h *handler) health(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Write([]byte(`{"status":"ok"}`))
@@ -128,15 +117,57 @@ func (h *handler) listDevices(w http.ResponseWriter, r *http.Request) {
 	jsonOK(w, h.mgr.Devices())
 }
 
+// cleanLabel trims a device label and reports whether it is short enough.
+func cleanLabel(label string) (string, bool) {
+	label = strings.TrimSpace(label)
+	return label, utf8.RuneCountInString(label) <= maxLabelLength
+}
+
+const (
+	maxLabelLength = 50
+	labelTooLong   = "label must be 50 characters or fewer"
+)
+
+func (h *handler) setDeviceLabel(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Label *string `json:"label"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Label == nil {
+		jsonError(w, "label required (empty string to clear)", http.StatusBadRequest)
+		return
+	}
+	label, ok := cleanLabel(*req.Label)
+	if !ok {
+		jsonError(w, labelTooLong, http.StatusBadRequest)
+		return
+	}
+	id := r.PathValue("id")
+	if _, ok := h.mgr.DeviceStatus(id); !ok {
+		jsonError(w, "device not found", http.StatusNotFound)
+		return
+	}
+	if err := h.mgr.SetDeviceLabel(r.Context(), id, label); err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]string{"device_id": id, "label": label})
+}
+
 type addDeviceReq struct {
 	WebhookURL string `json:"webhook_url"`
+	Label      string `json:"label"`
 }
 
 func (h *handler) addDevice(w http.ResponseWriter, r *http.Request) {
 	var req addDeviceReq
 	json.NewDecoder(r.Body).Decode(&req) // body is optional
 
-	id, err := h.mgr.AddDevice(r.Context(), req.WebhookURL)
+	label, ok := cleanLabel(req.Label)
+	if !ok {
+		jsonError(w, labelTooLong, http.StatusBadRequest)
+		return
+	}
+	id, err := h.mgr.AddDevice(r.Context(), req.WebhookURL, label)
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -209,11 +240,12 @@ func (h *handler) sendText(w http.ResponseWriter, r *http.Request) {
 		jsonOK(w, msg)
 		return
 	}
-	if err := h.mgr.SendText(r.Context(), r.PathValue("id"), req.Phone, req.Message, req.QuotedID, req.QuotedSender); err != nil {
+	msgID, err := h.mgr.SendText(r.Context(), r.PathValue("id"), req.Phone, req.Message, req.QuotedID, req.QuotedSender)
+	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	jsonOK(w, map[string]string{"status": "sent"})
+	jsonOK(w, map[string]string{"status": "sent", "message_id": msgID})
 }
 
 type markReadReq struct {
@@ -277,11 +309,12 @@ func (h *handler) sendMediaURL(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "phone and url required", http.StatusBadRequest)
 		return
 	}
-	if err := h.mgr.SendMedia(r.Context(), r.PathValue("id"), req.Phone, req.URL, req.Caption); err != nil {
+	msgID, err := h.mgr.SendMedia(r.Context(), r.PathValue("id"), req.Phone, req.URL, req.Caption)
+	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	jsonOK(w, map[string]string{"status": "sent"})
+	jsonOK(w, map[string]string{"status": "sent", "message_id": msgID})
 }
 
 func (h *handler) sendMediaUpload(w http.ResponseWriter, r *http.Request) {
@@ -315,11 +348,12 @@ func (h *handler) sendMediaUpload(w http.ResponseWriter, r *http.Request) {
 		mimeType = http.DetectContentType(data)
 	}
 
-	if err := h.mgr.SendMediaData(r.Context(), r.PathValue("id"), phone, data, mimeType, header.Filename, caption); err != nil {
+	msgID, err := h.mgr.SendMediaData(r.Context(), r.PathValue("id"), phone, data, mimeType, header.Filename, caption)
+	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	jsonOK(w, map[string]string{"status": "sent"})
+	jsonOK(w, map[string]string{"status": "sent", "message_id": msgID})
 }
 
 // --- device enhancements ---
@@ -335,6 +369,7 @@ func (h *handler) reconnectDevice(w http.ResponseWriter, r *http.Request) {
 type addDeviceWithPairingReq struct {
 	Phone      string `json:"phone"`
 	WebhookURL string `json:"webhook_url"`
+	Label      string `json:"label"`
 }
 
 func (h *handler) addDeviceWithPairing(w http.ResponseWriter, r *http.Request) {
@@ -343,7 +378,12 @@ func (h *handler) addDeviceWithPairing(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "phone required", http.StatusBadRequest)
 		return
 	}
-	deviceID, code, err := h.mgr.AddDeviceWithPairing(r.Context(), req.Phone, req.WebhookURL)
+	label, ok := cleanLabel(req.Label)
+	if !ok {
+		jsonError(w, labelTooLong, http.StatusBadRequest)
+		return
+	}
+	deviceID, code, err := h.mgr.AddDeviceWithPairing(r.Context(), req.Phone, req.WebhookURL, label)
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -377,11 +417,12 @@ func (h *handler) sendSticker(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, "failed to read file", http.StatusInternalServerError)
 			return
 		}
-		if err := h.mgr.SendSticker(r.Context(), r.PathValue("id"), phone, b); err != nil {
+		msgID, err := h.mgr.SendSticker(r.Context(), r.PathValue("id"), phone, b)
+		if err != nil {
 			jsonError(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		jsonOK(w, map[string]string{"status": "sent"})
+		jsonOK(w, map[string]string{"status": "sent", "message_id": msgID})
 		return
 	}
 	var req struct {
@@ -403,11 +444,12 @@ func (h *handler) sendSticker(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "failed to read sticker", http.StatusInternalServerError)
 		return
 	}
-	if err := h.mgr.SendSticker(r.Context(), r.PathValue("id"), req.Phone, data); err != nil {
+	msgID, err := h.mgr.SendSticker(r.Context(), r.PathValue("id"), req.Phone, data)
+	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	jsonOK(w, map[string]string{"status": "sent"})
+	jsonOK(w, map[string]string{"status": "sent", "message_id": msgID})
 }
 
 func (h *handler) sendLocation(w http.ResponseWriter, r *http.Request) {
@@ -422,11 +464,12 @@ func (h *handler) sendLocation(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "phone, latitude, and longitude required", http.StatusBadRequest)
 		return
 	}
-	if err := h.mgr.SendLocation(r.Context(), r.PathValue("id"), req.Phone, req.Latitude, req.Longitude, req.Name, req.Address); err != nil {
+	msgID, err := h.mgr.SendLocation(r.Context(), r.PathValue("id"), req.Phone, req.Latitude, req.Longitude, req.Name, req.Address)
+	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	jsonOK(w, map[string]string{"status": "sent"})
+	jsonOK(w, map[string]string{"status": "sent", "message_id": msgID})
 }
 
 func (h *handler) sendContact(w http.ResponseWriter, r *http.Request) {
@@ -439,11 +482,12 @@ func (h *handler) sendContact(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "phone, contact_name, and contact_phone required", http.StatusBadRequest)
 		return
 	}
-	if err := h.mgr.SendContact(r.Context(), r.PathValue("id"), req.Phone, req.ContactName, req.ContactPhone); err != nil {
+	msgID, err := h.mgr.SendContact(r.Context(), r.PathValue("id"), req.Phone, req.ContactName, req.ContactPhone)
+	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	jsonOK(w, map[string]string{"status": "sent"})
+	jsonOK(w, map[string]string{"status": "sent", "message_id": msgID})
 }
 
 func (h *handler) sendPoll(w http.ResponseWriter, r *http.Request) {
@@ -457,11 +501,12 @@ func (h *handler) sendPoll(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "phone, question, and at least 2 options required", http.StatusBadRequest)
 		return
 	}
-	if err := h.mgr.SendPoll(r.Context(), r.PathValue("id"), req.Phone, req.Question, req.Options, req.SelectableCount); err != nil {
+	msgID, err := h.mgr.SendPoll(r.Context(), r.PathValue("id"), req.Phone, req.Question, req.Options, req.SelectableCount)
+	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	jsonOK(w, map[string]string{"status": "sent"})
+	jsonOK(w, map[string]string{"status": "sent", "message_id": msgID})
 }
 
 func (h *handler) sendPresence(w http.ResponseWriter, r *http.Request) {
@@ -487,14 +532,11 @@ func (h *handler) revokeMessage(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Phone     string `json:"phone"`
 		MessageID string `json:"message_id"`
-		Sender    string `json:"sender"`
+		Sender    string `json:"sender"` // empty = own message; set to revoke someone else's as group admin
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || req.MessageID == "" {
 		jsonError(w, "phone and message_id required", http.StatusBadRequest)
 		return
-	}
-	if req.Sender == "" {
-		req.Sender = req.Phone
 	}
 	if err := h.mgr.RevokeMessage(r.Context(), r.PathValue("id"), req.Phone, req.MessageID, req.Sender); err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
@@ -1395,11 +1437,12 @@ func (h *handler) sendAudio(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "phone and url required", http.StatusBadRequest)
 		return
 	}
-	if err := h.mgr.SendAudio(r.Context(), r.PathValue("id"), req.Phone, req.URL, req.PTT); err != nil {
+	msgID, err := h.mgr.SendAudio(r.Context(), r.PathValue("id"), req.Phone, req.URL, req.PTT)
+	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	jsonOK(w, map[string]string{"status": "sent"})
+	jsonOK(w, map[string]string{"status": "sent", "message_id": msgID})
 }
 
 func (h *handler) sendAudioUpload(w http.ResponseWriter, r *http.Request) {
@@ -1428,11 +1471,12 @@ func (h *handler) sendAudioUpload(w http.ResponseWriter, r *http.Request) {
 	if mimeType == "" {
 		mimeType = http.DetectContentType(data)
 	}
-	if err := h.mgr.SendAudioData(r.Context(), r.PathValue("id"), phone, data, mimeType, ptt); err != nil {
+	msgID, err := h.mgr.SendAudioData(r.Context(), r.PathValue("id"), phone, data, mimeType, ptt)
+	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	jsonOK(w, map[string]string{"status": "sent"})
+	jsonOK(w, map[string]string{"status": "sent", "message_id": msgID})
 }
 
 func (h *handler) sendDocument(w http.ResponseWriter, r *http.Request) {
@@ -1450,11 +1494,12 @@ func (h *handler) sendDocument(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "phone and url required", http.StatusBadRequest)
 		return
 	}
-	if err := h.mgr.SendDocument(r.Context(), r.PathValue("id"), req.Phone, req.URL, req.Filename, req.Caption); err != nil {
+	msgID, err := h.mgr.SendDocument(r.Context(), r.PathValue("id"), req.Phone, req.URL, req.Filename, req.Caption)
+	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	jsonOK(w, map[string]string{"status": "sent"})
+	jsonOK(w, map[string]string{"status": "sent", "message_id": msgID})
 }
 
 func (h *handler) sendDocumentUpload(w http.ResponseWriter, r *http.Request) {
@@ -1487,11 +1532,12 @@ func (h *handler) sendDocumentUpload(w http.ResponseWriter, r *http.Request) {
 	if filename == "" {
 		filename = header.Filename
 	}
-	if err := h.mgr.SendDocumentData(r.Context(), r.PathValue("id"), phone, data, mimeType, filename, caption); err != nil {
+	msgID, err := h.mgr.SendDocumentData(r.Context(), r.PathValue("id"), phone, data, mimeType, filename, caption)
+	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	jsonOK(w, map[string]string{"status": "sent"})
+	jsonOK(w, map[string]string{"status": "sent", "message_id": msgID})
 }
 
 func (h *handler) serveOpenAPI(w http.ResponseWriter, r *http.Request) {
@@ -1528,16 +1574,7 @@ SwaggerUIBundle({
   dom_id: '#swagger-ui',
   presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
   plugins: [SwaggerUIBundle.plugins.DownloadUrl],
-  layout: "StandaloneLayout",
-  requestInterceptor: function(req) {
-    var key = window.localStorage.getItem('relix_api_key');
-    if (key === null) {
-      key = window.prompt('Enter X-API-Key (leave empty if not configured):') || '';
-      window.localStorage.setItem('relix_api_key', key);
-    }
-    if (key) req.headers['X-API-Key'] = key;
-    return req;
-  }
+  layout: "StandaloneLayout"
 });
 </script>
 </body>

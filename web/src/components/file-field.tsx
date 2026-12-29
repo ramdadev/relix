@@ -1,0 +1,97 @@
+import { FileIcon, UploadIcon, XIcon } from "lucide-react"
+import { useRef } from "react"
+
+import {
+  Attachment,
+  AttachmentAction,
+  AttachmentActions,
+  AttachmentContent,
+  AttachmentDescription,
+  AttachmentMedia,
+  AttachmentTitle,
+  AttachmentTrigger,
+} from "@/components/ui/attachment"
+import { Input } from "@/components/ui/input"
+import { formatBytes } from "@/lib/format"
+
+/** The browser's file dialog without its own button: call `open` from any component. */
+export function useFileDialog({
+  accept,
+  label,
+  onPick,
+}: {
+  accept?: string
+  label: string
+  onPick: (file: File) => void
+}) {
+  const ref = useRef<HTMLInputElement>(null)
+  return {
+    open: () => ref.current?.click(),
+    input: (
+      <Input
+        ref={ref}
+        type="file"
+        accept={accept}
+        aria-label={label}
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          if (file) onPick(file)
+          event.target.value = ""
+        }}
+      />
+    ),
+  }
+}
+
+export function FileField({
+  file,
+  accept,
+  invalid,
+  onChange,
+}: {
+  file?: File
+  accept?: string
+  invalid?: boolean
+  onChange: (file: File | undefined) => void
+}) {
+  const dialog = useFileDialog({
+    accept,
+    label: "Choose a file",
+    onPick: onChange,
+  })
+
+  return (
+    <>
+      {dialog.input}
+      <Attachment
+        className="w-full"
+        state={invalid ? "error" : file ? "done" : "idle"}
+      >
+        <AttachmentMedia>
+          {file ? <FileIcon /> : <UploadIcon />}
+        </AttachmentMedia>
+        <AttachmentContent>
+          <AttachmentTitle>{file?.name ?? "Choose a file"}</AttachmentTitle>
+          <AttachmentDescription>
+            {file ? formatBytes(file.size) : "From this device"}
+          </AttachmentDescription>
+        </AttachmentContent>
+        {file && (
+          <AttachmentActions>
+            <AttachmentAction
+              aria-label="Remove file"
+              onClick={() => onChange(undefined)}
+            >
+              <XIcon />
+            </AttachmentAction>
+          </AttachmentActions>
+        )}
+        <AttachmentTrigger
+          aria-label={file ? `Replace ${file.name}` : "Choose a file"}
+          onClick={dialog.open}
+        />
+      </Attachment>
+    </>
+  )
+}

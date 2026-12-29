@@ -9,6 +9,7 @@ import (
 
 	"github.com/matramdans/relix/config"
 	"github.com/matramdans/relix/internal/whatsapp"
+	"github.com/matramdans/relix/web"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
@@ -32,16 +33,31 @@ func (s *Server) routes() {
 
 	s.mux.HandleFunc("GET /health", h.health)
 	s.mux.Handle("GET /metrics", promhttp.Handler())
-	s.mux.HandleFunc("GET /ws", h.auth(h.wsEvents))
+	s.mux.HandleFunc("GET /ws", h.authWS(h.wsEvents))
 	s.mux.HandleFunc("POST /mcp", h.auth(h.mcpServe))
 	s.mux.HandleFunc("GET /openapi.json", h.auth(h.serveOpenAPI))
 	s.mux.HandleFunc("GET /docs",         h.auth(h.serveDocs))
+	s.mux.Handle("GET /", uiHandler(web.Dist()))
+
+	// dashboard password
+	s.mux.HandleFunc("GET /api/auth", rl(h.getAuth))
+	s.mux.HandleFunc("POST /api/auth/setup", rl(authForm(h.setupPassword)))
+	s.mux.HandleFunc("POST /api/auth/login", rl(authForm(h.login)))
+	s.mux.HandleFunc("POST /api/auth/logout", rl(authForm(h.logout)))
+	s.mux.HandleFunc("PUT /api/auth/password", rl(authForm(h.changePassword)))
+
+	// AI replies (global-key only)
+	s.mux.HandleFunc("GET /api/ai", rl(h.auth(h.getAI)))
+	s.mux.HandleFunc("PUT /api/ai", rl(h.auth(h.setAI)))
+	s.mux.HandleFunc("DELETE /api/ai", rl(h.auth(h.resetAI)))
+	s.mux.HandleFunc("POST /api/ai/test", rl(h.auth(h.testAI)))
 
 	// devices (global-key only — no {id}, or destructive ops)
 	s.mux.HandleFunc("GET /api/devices", rl(h.auth(h.listDevices)))
 	s.mux.HandleFunc("POST /api/devices/pair", rl(h.auth(h.addDeviceWithPairing)))
 	s.mux.HandleFunc("POST /api/devices", rl(h.auth(h.addDevice)))
 	s.mux.HandleFunc("DELETE /api/devices/{id}", rl(h.auth(h.removeDevice)))
+	s.mux.HandleFunc("PUT /api/devices/{id}/label", rl(h.authDevice(h.setDeviceLabel)))
 	s.mux.HandleFunc("GET /api/devices/{id}/qr", rl(h.authDevice(h.deviceQR)))
 	s.mux.HandleFunc("GET /api/devices/{id}/status", rl(h.authDevice(h.deviceStatus)))
 	s.mux.HandleFunc("POST /api/devices/{id}/reconnect", rl(h.authDevice(h.reconnectDevice)))

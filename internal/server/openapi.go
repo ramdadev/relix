@@ -34,6 +34,7 @@ func buildOpenAPISpec() map[string]any {
 			map[string]any{"name": "Devices", "description": "Device lifecycle management"},
 			map[string]any{"name": "Send", "description": "Outbound messaging"},
 			map[string]any{"name": "Messages", "description": "Message actions (read, revoke, react, edit, pin, star, download)"},
+			map[string]any{"name": "AI", "description": "Automatic replies"},
 			map[string]any{"name": "Users", "description": "Contact & profile operations"},
 			map[string]any{"name": "Groups", "description": "Group management & admin"},
 			map[string]any{"name": "Scheduled", "description": "Scheduled messages"},
@@ -73,6 +74,7 @@ func buildOpenAPISpec() map[string]any {
 				"get": map[string]any{
 					"tags":    []any{"System"},
 					"summary": "WebSocket — real-time events for all devices",
+					"description": "Browsers can't set X-API-Key here; offer the subprotocols `relix` and `key.<base64url API key>` instead.",
 					"responses": map[string]any{
 						"101": map[string]any{"description": "Switching Protocols"},
 					},
@@ -119,7 +121,7 @@ func buildOpenAPISpec() map[string]any {
 					"summary": "List all devices",
 					"responses": map[string]any{
 						"200": resp([]any{map[string]any{
-							"id": "628123456789", "phone": "628123456789",
+							"id": "628123456789", "label": "Online store", "phone": "628123456789",
 							"connected": true, "logged_in": true, "qr_pending": false,
 							"webhook_url": "https://app.com/webhook/number-a",
 						}}),
@@ -129,7 +131,7 @@ func buildOpenAPISpec() map[string]any {
 					"tags":    []any{"Devices"},
 					"summary": "Add a new device (QR scan flow)",
 					"requestBody": jsonBody(map[string]any{
-						"webhook_url": "https://app.com/webhook/number-a",
+						"webhook_url": "https://app.com/webhook/number-a", "label": "Online store",
 					}),
 					"responses": map[string]any{
 						"201": resp(map[string]any{"device_id": "550e8400-e29b-41d4-a716-446655440000"}),
@@ -141,10 +143,10 @@ func buildOpenAPISpec() map[string]any {
 					"tags":    []any{"Devices"},
 					"summary": "Add a new device (pairing code, no QR needed)",
 					"requestBody": jsonBody(map[string]any{
-						"phone": "628123456789", "webhook_url": "https://app.com/webhook/number-a",
+						"phone": "628123456789", "webhook_url": "https://app.com/webhook/number-a", "label": "Online store",
 					}),
 					"responses": map[string]any{
-						"201": resp(map[string]any{"device_id": "uuid-xxx", "pairing_code": "ABCD-1234"}),
+						"201": resp(map[string]any{"device_id": "uuid-xxx", "code": "ABCD-1234"}),
 					},
 				},
 			},
@@ -155,6 +157,17 @@ func buildOpenAPISpec() map[string]any {
 					"parameters": []any{idParam},
 					"responses": map[string]any{
 						"204": map[string]any{"description": "No Content"},
+					},
+				},
+			},
+			"/api/devices/{id}/label": map[string]any{
+				"put": map[string]any{
+					"tags":        []any{"Devices"},
+					"summary":     "Set or clear the label of a device (empty string to clear)",
+					"parameters":  []any{idParam},
+					"requestBody": jsonBody(map[string]any{"label": "Online store"}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"device_id": "628123456789", "label": "Online store"}),
 					},
 				},
 			},
@@ -180,7 +193,7 @@ func buildOpenAPISpec() map[string]any {
 					"parameters": []any{idParam},
 					"responses": map[string]any{
 						"200": resp(map[string]any{
-							"id": "628123456789", "phone": "628123456789",
+							"id": "628123456789", "label": "Online store", "phone": "628123456789",
 							"connected": true, "logged_in": true, "qr_pending": false,
 						}),
 					},
@@ -208,7 +221,7 @@ func buildOpenAPISpec() map[string]any {
 						"quoted_id": "", "quoted_sender": "",
 					}),
 					"responses": map[string]any{
-						"200": resp(map[string]any{"status": "sent"}),
+						"200": resp(map[string]any{"status": "sent", "message_id": "ABCD1234EFGH5678"}),
 					},
 				},
 			},
@@ -238,7 +251,7 @@ func buildOpenAPISpec() map[string]any {
 						},
 					},
 					"responses": map[string]any{
-						"200": resp(map[string]any{"status": "sent"}),
+						"200": resp(map[string]any{"status": "sent", "message_id": "ABCD1234EFGH5678"}),
 					},
 				},
 			},
@@ -265,7 +278,7 @@ func buildOpenAPISpec() map[string]any {
 							},
 						},
 					},
-					"responses": map[string]any{"200": resp(map[string]any{"status": "sent"})},
+					"responses": map[string]any{"200": resp(map[string]any{"status": "sent", "message_id": "ABCD1234EFGH5678"})},
 				},
 			},
 			"/api/devices/{id}/send/video": map[string]any{
@@ -291,7 +304,7 @@ func buildOpenAPISpec() map[string]any {
 							},
 						},
 					},
-					"responses": map[string]any{"200": resp(map[string]any{"status": "sent"})},
+					"responses": map[string]any{"200": resp(map[string]any{"status": "sent", "message_id": "ABCD1234EFGH5678"})},
 				},
 			},
 			"/api/devices/{id}/send/audio": map[string]any{
@@ -317,7 +330,7 @@ func buildOpenAPISpec() map[string]any {
 							},
 						},
 					},
-					"responses": map[string]any{"200": resp(map[string]any{"status": "sent"})},
+					"responses": map[string]any{"200": resp(map[string]any{"status": "sent", "message_id": "ABCD1234EFGH5678"})},
 				},
 			},
 			"/api/devices/{id}/send/document": map[string]any{
@@ -344,7 +357,7 @@ func buildOpenAPISpec() map[string]any {
 							},
 						},
 					},
-					"responses": map[string]any{"200": resp(map[string]any{"status": "sent"})},
+					"responses": map[string]any{"200": resp(map[string]any{"status": "sent", "message_id": "ABCD1234EFGH5678"})},
 				},
 			},
 			"/api/devices/{id}/send/sticker": map[string]any{
@@ -352,11 +365,14 @@ func buildOpenAPISpec() map[string]any {
 					"tags":       []any{"Send"},
 					"summary":    "Send a sticker (via URL or file upload)",
 					"parameters": []any{idParam},
-					"requestBody": jsonBody(map[string]any{
+					"requestBody": withUpload(jsonBody(map[string]any{
 						"phone": "628987654321", "url": "https://example.com/sticker.webp",
+					}), map[string]any{
+						"phone": map[string]any{"type": "string"},
+						"file":  map[string]any{"type": "string", "format": "binary"},
 					}),
 					"responses": map[string]any{
-						"200": resp(map[string]any{"status": "sent"}),
+						"200": resp(map[string]any{"status": "sent", "message_id": "ABCD1234EFGH5678"}),
 					},
 				},
 			},
@@ -370,7 +386,7 @@ func buildOpenAPISpec() map[string]any {
 						"name": "Jakarta, Indonesia", "address": "Jakarta, Indonesia",
 					}),
 					"responses": map[string]any{
-						"200": resp(map[string]any{"status": "sent"}),
+						"200": resp(map[string]any{"status": "sent", "message_id": "ABCD1234EFGH5678"}),
 					},
 				},
 			},
@@ -383,7 +399,7 @@ func buildOpenAPISpec() map[string]any {
 						"phone": "628987654321", "contact_name": "John Doe", "contact_phone": "628111222333",
 					}),
 					"responses": map[string]any{
-						"200": resp(map[string]any{"status": "sent"}),
+						"200": resp(map[string]any{"status": "sent", "message_id": "ABCD1234EFGH5678"}),
 					},
 				},
 			},
@@ -397,7 +413,7 @@ func buildOpenAPISpec() map[string]any {
 						"options": []any{"Monday", "Tuesday", "Wednesday"}, "selectable_count": 1,
 					}),
 					"responses": map[string]any{
-						"200": resp(map[string]any{"status": "sent"}),
+						"200": resp(map[string]any{"status": "sent", "message_id": "ABCD1234EFGH5678"}),
 					},
 				},
 			},
@@ -522,6 +538,7 @@ func buildOpenAPISpec() map[string]any {
 				"post": map[string]any{
 					"tags":       []any{"Messages"},
 					"summary":    "Delete a message for everyone (revoke)",
+					"description": "Deletes your own message. Add `sender` to delete someone else's as a group admin.",
 					"parameters": []any{idParam},
 					"requestBody": jsonBody(map[string]any{
 						"phone": "628987654321", "message_id": "ABCD1234EFGH5678",
@@ -676,8 +693,8 @@ func buildOpenAPISpec() map[string]any {
 					"parameters":  []any{idParam},
 					"requestBody": jsonBody(map[string]any{"phone": "628987654321"}),
 					"responses": map[string]any{
-						"200": resp(map[string]any{
-							"jid": "628987654321@s.whatsapp.net", "profile_picture_url": "https://...",
+						"200": resp([]any{
+							map[string]any{"phone": "628987654321", "picture_url": "https://..."},
 						}),
 					},
 				},
@@ -877,7 +894,9 @@ func buildOpenAPISpec() map[string]any {
 						"schema":  map[string]any{"type": "string"},
 						"example": "120363000000000001@g.us",
 					}},
-					"requestBody": jsonBody(map[string]any{"url": "https://example.com/icon.jpg"}),
+					"requestBody": withUpload(jsonBody(map[string]any{"url": "https://example.com/icon.jpg"}), map[string]any{
+						"file": map[string]any{"type": "string", "format": "binary"},
+					}),
 					"responses": map[string]any{
 						"200": resp(map[string]any{"updated": true}),
 					},
@@ -1099,6 +1118,41 @@ func buildOpenAPISpec() map[string]any {
 					},
 				},
 			},
+			// ── AI ──────────────────────────────────────────────────────────
+			"/api/ai": map[string]any{
+				"get": map[string]any{
+					"tags":        []any{"AI"},
+					"summary":     "Get the AI reply settings and status",
+					"description": "The API key and header values are never returned.",
+					"responses":   map[string]any{"200": resp(aiExample)},
+				},
+				"put": map[string]any{
+					"tags":        []any{"AI"},
+					"summary":     "Change the AI reply settings",
+					"description": "Fields you leave out keep their value. Changing `provider` or `base_url` clears the saved `api_key`, so send the new one along.",
+					"requestBody": jsonBody(map[string]any{
+						"system_prompt": "You answer customers of a shoe store. Keep it short and friendly.",
+						"skip_groups":   true,
+					}),
+					"responses": map[string]any{"200": resp(aiExample)},
+				},
+				"delete": map[string]any{
+					"tags":      []any{"AI"},
+					"summary":   "Forget the saved AI settings and use relix.yaml again",
+					"responses": map[string]any{"200": resp(aiExample)},
+				},
+			},
+			"/api/ai/test": map[string]any{
+				"post": map[string]any{
+					"tags":        []any{"AI"},
+					"summary":     "Try the AI without sending a WhatsApp message",
+					"description": "Uses your AI provider for real. Add `settings` with any fields of `PUT /api/ai` to try them before saving.",
+					"requestBody": jsonBody(map[string]any{
+						"messages": []any{map[string]any{"role": "user", "content": "Hi, are you open today?"}},
+					}),
+					"responses": map[string]any{"200": resp(map[string]any{"reply": "Hi! Yes, we're open until 9 pm.", "ms": 850})},
+				},
+			},
 			"/api/keys/{key}": map[string]any{
 				"delete": map[string]any{
 					"tags":    []any{"Keys"},
@@ -1141,4 +1195,20 @@ func jsonBody(example any) map[string]any {
 			},
 		},
 	}
+}
+
+// withUpload adds a multipart form with the given fields to a jsonBody.
+func withUpload(body, fields map[string]any) map[string]any {
+	body["content"].(map[string]any)["multipart/form-data"] = map[string]any{
+		"schema": map[string]any{"type": "object", "properties": fields},
+	}
+	return body
+}
+
+var aiExample = map[string]any{
+	"enabled": true, "provider": "anthropic", "model": "claude-haiku-5-5", "api_key_set": true,
+	"base_url": "", "headers": []any{}, "system_prompt": "Reply concisely and helpfully.",
+	"max_tokens": 4096, "skip_groups": true, "max_history": 20, "history_ttl": 3600,
+	"disabled_devices": []any{}, "source": "dashboard", "has_config": false,
+	"status": map[string]any{"replies": 12, "last_reply_at": "2026-01-15T09:00:00Z"},
 }

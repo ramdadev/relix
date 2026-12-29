@@ -9,7 +9,7 @@ Relix can be configured via **CLI flags**, **environment variables**, or a **`re
 | `--host` | `0.0.0.0` | Server listen address |
 | `--port` | `8080` | Server port |
 | `--db` | `relix.db` | SQLite file path for WhatsApp sessions |
-| `--api-key` | _(empty)_ | API key for authentication; leave empty to disable |
+| `--api-key` | _(empty)_ | Global API key; without one, the API is open until a [dashboard password](dashboard.md#master-password) is set |
 | `--webhook-url` | _(empty)_ | URL to POST incoming messages to |
 | `--rate-limit` | `10` | Max requests per second (0 = disabled) |
 
@@ -69,13 +69,13 @@ The `db` key / `--db` flag is still supported for backward compatibility and act
 
 ## Authentication
 
-If `--api-key` is set, all `/api/*` endpoints require the following header:
+Once `--api-key` or a [dashboard password](dashboard.md#master-password) is set, all `/api/*` endpoints require the following header:
 
 ```
 X-API-Key: <your-api-key>
 ```
 
-The `/health` and `/metrics` endpoints do not require authentication.
+A browser that is signed in to the dashboard can use the API and `/docs` without the header. The `/health` and `/metrics` endpoints never require authentication.
 
 ### Per-device API Keys
 
@@ -86,7 +86,7 @@ In addition to the global key, you can create API keys scoped to a specific devi
 | Global (`--api-key`) | Full access — all devices and management endpoints |
 | Device key | Restricted — only endpoints for the specific `{device_id}` the key was created for |
 
-**Create a key for a device** (requires the global key):
+**Create a key for a device** (in the dashboard under **Device settings**, or with the global key):
 
 ```bash
 curl -X POST http://localhost:8080/api/devices/{device_id}/keys \

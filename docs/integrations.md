@@ -80,6 +80,8 @@ webhook_template: |
 | `.MessageID` | string | Unique message ID |
 | `.DeviceID` | string | Receiving WhatsApp number |
 | `.From` | string | Sender's phone number |
+| `.Chat` | string | Full JID of the chat; the group for group messages |
+| `.Sender` | string | Full JID of the sender |
 | `.PushName` | string | Sender's display name |
 | `.Message` | string | Text content |
 | `.MediaType` | string | `image`, `audio`, `video`, `document`, or empty |
@@ -94,9 +96,21 @@ Leave `webhook_template` absent or empty to use the default JSON format.
 
 ## AI Auto-Reply
 
-Relix can automatically reply to incoming messages using any AI backend.
+Relix can answer incoming text messages with Claude or any OpenAI-compatible service. Messages are sent to the provider you choose, under your own account.
 
-### Option A — Anthropic Claude
+### In the dashboard
+
+Open **Automation → AI auto-reply**, choose a provider, enter an API key and a model, and describe how the AI should answer. Write a few messages under **Try it** first: that uses the settings on the page, saved or not, and sends nothing to WhatsApp. Then choose **Save and turn on**.
+
+- Changes apply from the next message, without a restart.
+- Under **Numbers** you choose which numbers answer. New numbers start switched on.
+- If a message gets no reply because of an error, the reason is shown under **Status**.
+- Settings saved here, or through [`PUT /api/ai`](api.md#ai-auto-reply), are stored in the Relix database and replace the whole `ai_reply` block below. **Use relix.yaml again** deletes them.
+- The API key is stored unencrypted in the database, so protect that file as you would `relix.yaml`. The API never returns it. Changing the provider or its address clears the saved key, so it can't end up at another service.
+
+### In `relix.yaml`
+
+Claude:
 
 ```yaml
 ai_reply:
@@ -104,13 +118,10 @@ ai_reply:
   api_key: sk-ant-...
   model: claude-haiku-5-5
   system_prompt: "Reply concisely and helpfully."
-  max_tokens: 1024
   skip_groups: true
 ```
 
-### Option B — OpenAI-compatible
-
-Covers OpenAI, Groq, Mistral, Together, Fireworks, Ollama, LM Studio, and any other service that speaks `/v1/chat/completions`.
+OpenAI, Groq, Mistral, Together, Fireworks, Ollama, LM Studio, and any other service that speaks `/v1/chat/completions`:
 
 ```yaml
 ai_reply:
@@ -119,21 +130,23 @@ ai_reply:
   model: gpt-4o-mini
   base_url: https://api.groq.com/openai/v1   # omit to use OpenAI default
   system_prompt: "Reply concisely and helpfully."
-  max_tokens: 1024
   skip_groups: true
-  headers:                        # optional — extra headers for any provider
+  headers:                        # optional: extra headers for any provider
     X-Custom-Header: "value"
 ```
-
-**All options:**
 
 | Field | Description |
 |-------|-------------|
 | `skip_groups` | Don't reply in group chats (default: `false`) |
-| `max_tokens` | Max tokens in the AI response (default: `1024`) |
-| `max_history` | Max conversation turns to remember per chat (default: `20`) |
-| `history_ttl` | Seconds of inactivity before conversation resets (default: `3600` = 1 hour) |
-| `base_url` | Override the API endpoint (openai provider only) |
+| `max_tokens` | Token limit per reply (default: `4096` for Claude, whose thinking counts towards it, otherwise `1024`) |
+| `max_history` | Messages to remember per person in each chat, including the AI's own (default: `20`) |
+| `history_ttl` | Seconds without a message before a conversation starts fresh (default: `3600` = 1 hour) |
+| `base_url` | Address of the service (`openai` provider only) |
 | `headers` | Extra HTTP headers sent with every AI request |
 
-Each incoming text message triggers a goroutine that calls the configured backend and sends the reply back to the sender. Conversation history (up to `max_history` turns) is sent with every request and resets after `history_ttl` seconds of inactivity. Errors are logged and silently dropped — webhook delivery is not affected.
+### How it behaves
+
+- Only text messages get a reply. Status updates and channels never do.
+- In a group, the reply goes to the group. Every text message there gets one, so leave groups off unless you want that.
+- The conversation is kept in memory and is forgotten when the server restarts.
+- A failed reply is logged and not retried. Webhooks are not affected.

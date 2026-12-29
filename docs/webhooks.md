@@ -48,6 +48,8 @@ HTTP 4xx responses are not retried — the payload is considered invalid.
   "message_id": "ABCD1234EFGH5678",
   "device_id": "628123456789",
   "from": "628111222333",
+  "chat": "628111222333@s.whatsapp.net",
+  "sender": "628111222333@s.whatsapp.net",
   "push_name": "John",
   "message": "Hello!",
   "media_type": "image",
@@ -62,7 +64,9 @@ HTTP 4xx responses are not retried — the payload is considered invalid.
 |-------|-------------|
 | `message_id` | Use as `quoted_id` for replies, and for mark-as-read, revoke, react, and edit |
 | `device_id` | The WhatsApp number that received the message |
-| `from` | Sender's phone number — use as `quoted_sender` when replying |
+| `from` | Sender's phone number — use as `quoted_sender` when replying. WhatsApp sometimes hides the number; Relix looks it up, and sends the hidden ID only if it can't be found |
+| `chat` | Full JID of the chat: the group for group messages, otherwise the sender. Use it as `phone` to answer in the same chat |
+| `sender` | Full JID of the sender |
 | `push_name` | Sender's display name |
 | `message` | Text content (empty for media messages) |
 | `media_type` | `image`, `audio`, `video`, or `document` (empty for text) |

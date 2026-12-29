@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -38,6 +39,7 @@ import (
 
 type DeviceInfo struct {
 	ID         string `json:"id"`
+	Label      string `json:"label,omitempty"`
 	Phone      string `json:"phone,omitempty"`
 	Connected  bool   `json:"connected"`
 	LoggedIn   bool   `json:"logged_in"`
@@ -56,6 +58,7 @@ func (d *device) info() DeviceInfo {
 	}
 	return DeviceInfo{
 		ID:         d.id,
+		Label:      d.label,
 		Phone:      phone,
 		Connected:  d.wac.IsConnected(),
 		LoggedIn:   d.wac.IsLoggedIn(),
@@ -77,10 +80,13 @@ type Manager struct {
 	webhookEvents   map[string]bool    // nil = all event types forwarded
 	db              *sql.DB            // stores per-device webhook URLs
 	Hub             *Hub
+	aiMu            sync.RWMutex // guards the fields below, up to aiStatus
+	ai              AISettings
+	aiSaved         bool // saved through the API, not from relix.yaml
 	aiReplier       *ai.Replier
-	skipGroupsAI    bool
-	maxHistory      int
-	historyTTL      time.Duration
+	aiStatus        AIStatus
+	aiSaveMu        sync.Mutex // one settings change at a time
+	aiConfig        AISettings // from relix.yaml
 	dbDriver        string // "sqlite" or "pgx"
 	chatwootClient  *chatwoot.Client
 	n8nClient       *n8n.Client
@@ -105,22 +111,32 @@ func (m *Manager) rewrite(query string) string {
 	return b.String()
 }
 
-func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, webhookSecret, webhookTemplateStr string, webhookEvents []string, aiCfg config.AIConfig, chatwootCfg config.ChatwootConfig, n8nCfg config.N8nConfig) (*Manager, error) {
-	driver := dbCfg.Driver
+// sqliteWait makes a connection wait for a locked database instead of failing at once.
+// whatsmeow and Relix write to the same file through separate connections.
+const sqliteWait = "_pragma=busy_timeout(5000)"
+
+// databaseSource returns the driver and connection string for the configured database.
+func databaseSource(cfg config.DatabaseConfig) (driver, dsn string) {
+	driver, dsn = cfg.Driver, cfg.DSN
 	if driver == "" {
 		driver = "sqlite"
 	}
-	dsn := dbCfg.DSN
-	if driver == "sqlite" && dsn == "" {
-		dsn = "relix.db"
-	}
-
-	// whatsmeow container — for SQLite we need the file: URI form with foreign keys on.
-	var containerDSN string
 	if driver == "sqlite" {
-		containerDSN = "file:" + dsn + "?_foreign_keys=on"
-	} else {
-		containerDSN = dsn
+		if dsn == "" {
+			dsn = "relix.db"
+		}
+		dsn = "file:" + dsn + "?" + sqliteWait
+	}
+	return driver, dsn
+}
+
+func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, webhookSecret, webhookTemplateStr string, webhookEvents []string, aiCfg config.AIConfig, chatwootCfg config.ChatwootConfig, n8nCfg config.N8nConfig) (*Manager, error) {
+	driver, dsn := databaseSource(dbCfg)
+
+	// whatsmeow needs foreign keys on.
+	containerDSN := dsn
+	if driver == "sqlite" {
+		containerDSN += "&_foreign_keys=on"
 	}
 	container, err := sqlstore.New(ctx, driver, containerDSN, waLog.Noop)
 	if err != nil {
@@ -128,12 +144,7 @@ func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, we
 	}
 
 	// Separate connection for Relix's own tables.
-	var db *sql.DB
-	if driver == "sqlite" {
-		db, err = sql.Open("sqlite", "file:"+dsn)
-	} else {
-		db, err = sql.Open(driver, dsn)
-	}
+	db, err := sql.Open(driver, dsn)
 	if err != nil {
 		container.Close()
 		return nil, err
@@ -168,6 +179,16 @@ func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, we
 	}
 
 	if _, err = db.ExecContext(ctx, createWebhooks); err != nil {
+		db.Close()
+		container.Close()
+		return nil, err
+	}
+	if _, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS relix_device_labels (phone TEXT PRIMARY KEY, label TEXT NOT NULL)`); err != nil {
+		db.Close()
+		container.Close()
+		return nil, err
+	}
+	if _, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS relix_settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)`); err != nil {
 		db.Close()
 		container.Close()
 		return nil, err
@@ -231,11 +252,6 @@ func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, we
 		return nil, err
 	}
 
-	var replier *ai.Replier
-	if aiCfg.Provider != "" {
-		replier = ai.New(aiCfg.Provider, aiCfg.APIKey, aiCfg.Model, aiCfg.SystemPrompt, aiCfg.BaseURL, aiCfg.Headers, aiCfg.MaxTokens)
-	}
-
 	var webhookTmpl *template.Template
 	if webhookTemplateStr != "" {
 		t, err := template.New("webhook").Parse(webhookTemplateStr)
@@ -276,13 +292,14 @@ func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, we
 		webhookEvents:   evtMap,
 		db:              db,
 		Hub:             newHub(),
-		aiReplier:       replier,
-		skipGroupsAI:    aiCfg.SkipGroups,
-		maxHistory:      aiCfg.MaxHistory,
-		historyTTL:      time.Duration(aiCfg.HistoryTTL) * time.Second,
 		dbDriver:        driver,
 		chatwootClient:  chatwootClient,
 		n8nClient:       n8nClient,
+	}
+	if err := m.initAI(ctx, aiCfg); err != nil {
+		db.Close()
+		container.Close()
+		return nil, err
 	}
 	m.startScheduler(ctx)
 	m.startQueueProcessor(ctx)
@@ -310,58 +327,6 @@ func (m *Manager) makeN8nPostFunc() func(ctx context.Context, from, pushName, me
 		if err := cl.Send(ctx, from, pushName, messageID, message, ts); err != nil {
 			slog.Warn("n8n delivery failed", "from", from, "err", err)
 		}
-	}
-}
-
-func (m *Manager) makeAIReplyFunc() func(ctx context.Context, d *device, from string, isGroup bool, msg string) (string, error) {
-	if m.aiReplier == nil {
-		return nil
-	}
-	skipGroups := m.skipGroupsAI
-	maxHistory := m.maxHistory
-	if maxHistory <= 0 {
-		maxHistory = 20
-	}
-	historyTTL := m.historyTTL
-	if historyTTL <= 0 {
-		historyTTL = time.Hour
-	}
-	return func(ctx context.Context, d *device, from string, isGroup bool, msg string) (string, error) {
-		if isGroup && skipGroups {
-			return "", nil
-		}
-		d.histMu.Lock()
-		if d.history == nil {
-			d.history = make(map[string]*chatHistory)
-		}
-		h := d.history[from]
-		if h == nil || time.Since(h.lastActive) > historyTTL {
-			h = &chatHistory{}
-			d.history[from] = h
-		}
-		h.turns = append(h.turns, ai.Turn{Role: "user", Content: msg})
-		// trim to maxHistory turns (each turn = 1; keep last maxHistory)
-		if len(h.turns) > maxHistory {
-			h.turns = h.turns[len(h.turns)-maxHistory:]
-		}
-		turns := make([]ai.Turn, len(h.turns))
-		copy(turns, h.turns)
-		d.histMu.Unlock()
-
-		reply, err := m.aiReplier.Reply(ctx, turns)
-		if err != nil {
-			return "", err
-		}
-
-		d.histMu.Lock()
-		h.turns = append(h.turns, ai.Turn{Role: "assistant", Content: reply})
-		if len(h.turns) > maxHistory {
-			h.turns = h.turns[len(h.turns)-maxHistory:]
-		}
-		h.lastActive = time.Now()
-		d.histMu.Unlock()
-
-		return reply, nil
 	}
 }
 
@@ -398,6 +363,54 @@ func (m *Manager) deleteWebhookURL(phone string) {
 	m.db.Exec(m.rewrite(`DELETE FROM relix_device_webhooks WHERE phone = ?`), phone)
 }
 
+func (m *Manager) loadLabel(ctx context.Context, phone string) string {
+	var label string
+	err := m.db.QueryRowContext(ctx, m.rewrite(`SELECT label FROM relix_device_labels WHERE phone = ?`), phone).Scan(&label)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		slog.Warn("failed to load device label", "phone", phone, "err", err)
+	}
+	return label
+}
+
+func (m *Manager) saveLabel(ctx context.Context, phone, label string) error {
+	if label == "" {
+		_, err := m.db.ExecContext(ctx, m.rewrite(`DELETE FROM relix_device_labels WHERE phone = ?`), phone)
+		return err
+	}
+	_, err := m.db.ExecContext(ctx, m.rewrite(`INSERT INTO relix_device_labels (phone, label) VALUES (?, ?)
+		ON CONFLICT (phone) DO UPDATE SET label = excluded.label`), phone, label)
+	return err
+}
+
+// linkLabel stores the label chosen while linking, or restores the one this number already had.
+// The caller must hold m.mu.
+func (m *Manager) linkLabel(d *device, phone string) {
+	ctx := context.Background()
+	if d.label == "" {
+		d.label = m.loadLabel(ctx, phone)
+	} else if err := m.saveLabel(ctx, phone, d.label); err != nil {
+		slog.Error("failed to save device label", "phone", phone, "err", err)
+	}
+}
+
+// SetDeviceLabel names a device. An empty label removes the name.
+func (m *Manager) SetDeviceLabel(ctx context.Context, deviceID, label string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d, ok := m.find(deviceID)
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	// A pending device has no number yet; linkLabel saves its label later.
+	if _, linked := m.linked[deviceID]; linked {
+		if err := m.saveLabel(ctx, deviceID, label); err != nil {
+			return err
+		}
+	}
+	d.label = label
+	return nil
+}
+
 // ConnectAll reconnects all previously linked devices from the store.
 func (m *Manager) ConnectAll(ctx context.Context) error {
 	webhooks := m.loadWebhookURLs(ctx)
@@ -417,6 +430,7 @@ func (m *Manager) ConnectAll(ctx context.Context) error {
 		}
 		d := &device{
 			id:              phone,
+			label:           m.loadLabel(ctx, phone),
 			wac:             whatsmeow.NewClient(ds, waLog.Noop),
 			webhookURL:      webhookURL,
 			webhookSecret:   m.webhookSecret,
@@ -424,7 +438,7 @@ func (m *Manager) ConnectAll(ctx context.Context) error {
 			webhookEvents:   m.webhookEvents,
 			broadcast:       m.Hub.Broadcast,
 			msgCache:        make(map[string]*events.Message),
-			aiReply:         m.makeAIReplyFunc(),
+			aiReply:         m.replyWithAI,
 			chatwootPost:    m.makeChatwootPostFunc(),
 			n8nPost:         m.makeN8nPostFunc(),
 		}
@@ -472,7 +486,7 @@ func (m *Manager) Devices() []DeviceInfo {
 }
 
 // AddDevice starts a new QR scan flow. webhookURL overrides the global default for this device.
-func (m *Manager) AddDevice(ctx context.Context, webhookURL string) (string, error) {
+func (m *Manager) AddDevice(ctx context.Context, webhookURL, label string) (string, error) {
 	if webhookURL == "" {
 		webhookURL = m.webhookURL
 	}
@@ -483,6 +497,7 @@ func (m *Manager) AddDevice(ctx context.Context, webhookURL string) (string, err
 	id := uuid.New().String()
 	d := &device{
 		id:              id,
+		label:           label,
 		wac:             wac,
 		webhookURL:      webhookURL,
 		webhookSecret:   m.webhookSecret,
@@ -490,13 +505,14 @@ func (m *Manager) AddDevice(ctx context.Context, webhookURL string) (string, err
 		webhookEvents:   m.webhookEvents,
 		broadcast:       m.Hub.Broadcast,
 		msgCache:        make(map[string]*events.Message),
-		aiReply:         m.makeAIReplyFunc(),
+		aiReply:         m.replyWithAI,
 		chatwootPost:    m.makeChatwootPostFunc(),
 		n8nPost:         m.makeN8nPostFunc(),
 	}
 	wac.AddEventHandler(d.handleEvent)
 
-	qrChan, err := wac.GetQRChannel(ctx)
+	// The QR session must outlive the HTTP request that started it.
+	qrChan, err := wac.GetQRChannel(context.WithoutCancel(ctx))
 	if err != nil {
 		return "", err
 	}
@@ -520,6 +536,7 @@ func (m *Manager) AddDevice(ctx context.Context, webhookURL string) (string, err
 				delete(m.pending, id)
 				phone := wac.Store.ID.User
 				d.id = phone
+				m.linkLabel(d, phone)
 				m.linked[phone] = d
 				m.mu.Unlock()
 
@@ -528,6 +545,9 @@ func (m *Manager) AddDevice(ctx context.Context, webhookURL string) (string, err
 				slog.Info("device linked", "phone", phone)
 			}
 		}
+		d.qrMu.Lock()
+		d.latestQR = ""
+		d.qrMu.Unlock()
 	}()
 
 	m.mu.Lock()
@@ -538,7 +558,7 @@ func (m *Manager) AddDevice(ctx context.Context, webhookURL string) (string, err
 }
 
 // parseJID parses a phone number or full JID string into a types.JID.
-// Supports @g.us (groups) and @s.whatsapp.net (users); bare numbers default to user server.
+// Supports @g.us (groups), @s.whatsapp.net and @lid (users); bare numbers default to user server.
 func parseJID(input string) types.JID {
 	if strings.HasSuffix(input, "@g.us") {
 		return types.NewJID(strings.TrimSuffix(input, "@g.us"), types.GroupServer)
@@ -546,7 +566,25 @@ func parseJID(input string) types.JID {
 	if strings.HasSuffix(input, "@s.whatsapp.net") {
 		return types.NewJID(strings.TrimSuffix(input, "@s.whatsapp.net"), types.DefaultUserServer)
 	}
+	if strings.HasSuffix(input, "@lid") {
+		return types.NewJID(strings.TrimSuffix(input, "@lid"), types.HiddenUserServer)
+	}
 	return types.NewJID(input, types.DefaultUserServer)
+}
+
+// messageAddress returns the chat and sender a message has to be referenced by. Received
+// messages keep the address they arrived with, which can be a hidden ID (LID) even though
+// the API reports phone numbers. Messages not in the cache use the caller's values.
+func (d *device) messageAddress(messageID, chat, sender string) (chatJID, senderJID types.JID, received bool) {
+	d.msgMu.RLock()
+	defer d.msgMu.RUnlock()
+	if evt, ok := d.msgCache[messageID]; ok {
+		return evt.Info.Chat.ToNonAD(), evt.Info.Sender.ToNonAD(), true
+	}
+	if sender != "" {
+		senderJID = parseJID(sender)
+	}
+	return parseJID(chat), senderJID, false
 }
 
 func (m *Manager) find(id string) (*device, bool) {
@@ -582,18 +620,18 @@ func (m *Manager) DeviceStatus(id string) (DeviceInfo, bool) {
 }
 
 // SendText sends a text message. If quotedID is set, the message is sent as a reply.
-func (m *Manager) SendText(ctx context.Context, deviceID, phone, text, quotedID, quotedSender string) error {
+func (m *Manager) SendText(ctx context.Context, deviceID, phone, text, quotedID, quotedSender string) (string, error) {
 	m.mu.RLock()
 	d, ok := m.find(deviceID)
 	m.mu.RUnlock()
 	if !ok {
-		return fmt.Errorf("device %q not found", deviceID)
+		return "", fmt.Errorf("device %q not found", deviceID)
 	}
 
 	jid := parseJID(phone)
 
 	if quotedID != "" {
-		senderJID := parseJID(quotedSender).String()
+		_, senderJID, _ := d.messageAddress(quotedID, phone, quotedSender)
 
 		// Look up the original message from cache to populate the quoted preview.
 		d.msgMu.RLock()
@@ -613,12 +651,12 @@ func (m *Manager) SendText(ctx context.Context, deviceID, phone, text, quotedID,
 			quotedMsg = &waE2E.Message{Conversation: proto.String("")}
 		}
 
-		_, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+		resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
 			ExtendedTextMessage: &waE2E.ExtendedTextMessage{
 				Text: proto.String(text),
 				ContextInfo: &waE2E.ContextInfo{
 					StanzaID:      proto.String(quotedID),
-					Participant:   proto.String(senderJID),
+					Participant:   proto.String(senderJID.String()),
 					QuotedMessage: quotedMsg,
 				},
 			},
@@ -626,16 +664,16 @@ func (m *Manager) SendText(ctx context.Context, deviceID, phone, text, quotedID,
 		if err == nil {
 			metricMessagesSent.WithLabelValues(deviceID).Inc()
 		}
-		return err
+		return resp.ID, err
 	}
 
-	_, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+	resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
 		Conversation: proto.String(text),
 	})
 	if err == nil {
 		metricMessagesSent.WithLabelValues(deviceID).Inc()
 	}
-	return err
+	return resp.ID, err
 }
 
 // MarkRead marks a message as read.
@@ -647,8 +685,7 @@ func (m *Manager) MarkRead(ctx context.Context, deviceID, phone, messageID, send
 		return fmt.Errorf("device %q not found", deviceID)
 	}
 
-	chatJID := parseJID(phone)
-	senderJID := parseJID(senderPhone)
+	chatJID, senderJID, _ := d.messageAddress(messageID, phone, senderPhone)
 
 	return d.wac.MarkRead(ctx, []types.MessageID{messageID}, time.Now(), chatJID, senderJID)
 }
@@ -688,26 +725,26 @@ func (m *Manager) CheckPhones(ctx context.Context, deviceID string, phones []str
 const maxMediaBytes = 50 << 20 // 50 MB
 
 // SendMedia downloads media from a URL then sends it.
-func (m *Manager) SendMedia(ctx context.Context, deviceID, phone, mediaURL, caption string) error {
+func (m *Manager) SendMedia(ctx context.Context, deviceID, phone, mediaURL, caption string) (string, error) {
 	m.mu.RLock()
 	d, ok := m.find(deviceID)
 	m.mu.RUnlock()
 	if !ok {
-		return fmt.Errorf("device %q not found", deviceID)
+		return "", fmt.Errorf("device %q not found", deviceID)
 	}
 
 	resp, err := http.Get(mediaURL)
 	if err != nil {
-		return fmt.Errorf("download: %w", err)
+		return "", fmt.Errorf("download: %w", err)
 	}
 	defer resp.Body.Close()
 
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxMediaBytes+1))
 	if err != nil {
-		return fmt.Errorf("read body: %w", err)
+		return "", fmt.Errorf("read body: %w", err)
 	}
 	if int64(len(data)) > maxMediaBytes {
-		return fmt.Errorf("media too large (max 50 MB)")
+		return "", fmt.Errorf("media too large (max 50 MB)")
 	}
 
 	mimeType := strings.Split(resp.Header.Get("Content-Type"), ";")[0]
@@ -724,36 +761,36 @@ func (m *Manager) SendMedia(ctx context.Context, deviceID, phone, mediaURL, capt
 }
 
 // SendMediaData sends media from raw bytes, for direct file uploads.
-func (m *Manager) SendMediaData(ctx context.Context, deviceID, phone string, data []byte, mimeType, filename, caption string) error {
+func (m *Manager) SendMediaData(ctx context.Context, deviceID, phone string, data []byte, mimeType, filename, caption string) (string, error) {
 	m.mu.RLock()
 	d, ok := m.find(deviceID)
 	m.mu.RUnlock()
 	if !ok {
-		return fmt.Errorf("device %q not found", deviceID)
+		return "", fmt.Errorf("device %q not found", deviceID)
 	}
 	return m.uploadAndSend(ctx, d, phone, data, mimeType, filename, caption)
 }
 
 // SendAudio downloads audio from a URL and sends it.
 // Set ptt=true to send as a voice note (push-to-talk).
-func (m *Manager) SendAudio(ctx context.Context, deviceID, phone, audioURL string, ptt bool) error {
+func (m *Manager) SendAudio(ctx context.Context, deviceID, phone, audioURL string, ptt bool) (string, error) {
 	m.mu.RLock()
 	d, ok := m.find(deviceID)
 	m.mu.RUnlock()
 	if !ok {
-		return fmt.Errorf("device %q not found", deviceID)
+		return "", fmt.Errorf("device %q not found", deviceID)
 	}
 	resp, err := http.Get(audioURL)
 	if err != nil {
-		return fmt.Errorf("download: %w", err)
+		return "", fmt.Errorf("download: %w", err)
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxMediaBytes+1))
 	if err != nil {
-		return fmt.Errorf("read body: %w", err)
+		return "", fmt.Errorf("read body: %w", err)
 	}
 	if int64(len(data)) > maxMediaBytes {
-		return fmt.Errorf("media too large (max 50 MB)")
+		return "", fmt.Errorf("media too large (max 50 MB)")
 	}
 	mimeType := strings.Split(resp.Header.Get("Content-Type"), ";")[0]
 	if mimeType == "" {
@@ -764,23 +801,23 @@ func (m *Manager) SendAudio(ctx context.Context, deviceID, phone, audioURL strin
 
 // SendAudioData sends audio from raw bytes.
 // Set ptt=true to send as a voice note (push-to-talk).
-func (m *Manager) SendAudioData(ctx context.Context, deviceID, phone string, data []byte, mimeType string, ptt bool) error {
+func (m *Manager) SendAudioData(ctx context.Context, deviceID, phone string, data []byte, mimeType string, ptt bool) (string, error) {
 	m.mu.RLock()
 	d, ok := m.find(deviceID)
 	m.mu.RUnlock()
 	if !ok {
-		return fmt.Errorf("device %q not found", deviceID)
+		return "", fmt.Errorf("device %q not found", deviceID)
 	}
 	return m.uploadAndSendAudio(ctx, d, phone, data, mimeType, ptt)
 }
 
-func (m *Manager) uploadAndSendAudio(ctx context.Context, d *device, phone string, data []byte, mimeType string, ptt bool) error {
+func (m *Manager) uploadAndSendAudio(ctx context.Context, d *device, phone string, data []byte, mimeType string, ptt bool) (string, error) {
 	jid := parseJID(phone)
 	up, err := d.wac.Upload(ctx, data, whatsmeow.MediaAudio)
 	if err != nil {
-		return fmt.Errorf("upload: %w", err)
+		return "", fmt.Errorf("upload: %w", err)
 	}
-	_, err = d.wac.SendMessage(ctx, jid, &waE2E.Message{
+	resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
 		AudioMessage: &waE2E.AudioMessage{
 			URL:           proto.String(up.URL),
 			DirectPath:    proto.String(up.DirectPath),
@@ -795,29 +832,29 @@ func (m *Manager) uploadAndSendAudio(ctx context.Context, d *device, phone strin
 	if err == nil {
 		metricMessagesSent.WithLabelValues(d.id).Inc()
 	}
-	return err
+	return resp.ID, err
 }
 
 // SendDocument downloads a file from a URL and sends it as a document.
 // If filename is empty it is derived from the URL path.
-func (m *Manager) SendDocument(ctx context.Context, deviceID, phone, docURL, filename, caption string) error {
+func (m *Manager) SendDocument(ctx context.Context, deviceID, phone, docURL, filename, caption string) (string, error) {
 	m.mu.RLock()
 	d, ok := m.find(deviceID)
 	m.mu.RUnlock()
 	if !ok {
-		return fmt.Errorf("device %q not found", deviceID)
+		return "", fmt.Errorf("device %q not found", deviceID)
 	}
 	resp, err := http.Get(docURL)
 	if err != nil {
-		return fmt.Errorf("download: %w", err)
+		return "", fmt.Errorf("download: %w", err)
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxMediaBytes+1))
 	if err != nil {
-		return fmt.Errorf("read body: %w", err)
+		return "", fmt.Errorf("read body: %w", err)
 	}
 	if int64(len(data)) > maxMediaBytes {
-		return fmt.Errorf("media too large (max 50 MB)")
+		return "", fmt.Errorf("media too large (max 50 MB)")
 	}
 	mimeType := strings.Split(resp.Header.Get("Content-Type"), ";")[0]
 	if mimeType == "" {
@@ -833,17 +870,17 @@ func (m *Manager) SendDocument(ctx context.Context, deviceID, phone, docURL, fil
 }
 
 // SendDocumentData sends a document from raw bytes.
-func (m *Manager) SendDocumentData(ctx context.Context, deviceID, phone string, data []byte, mimeType, filename, caption string) error {
+func (m *Manager) SendDocumentData(ctx context.Context, deviceID, phone string, data []byte, mimeType, filename, caption string) (string, error) {
 	m.mu.RLock()
 	d, ok := m.find(deviceID)
 	m.mu.RUnlock()
 	if !ok {
-		return fmt.Errorf("device %q not found", deviceID)
+		return "", fmt.Errorf("device %q not found", deviceID)
 	}
 	return m.uploadAndSendDocument(ctx, d, phone, data, mimeType, filename, caption)
 }
 
-func (m *Manager) uploadAndSendDocument(ctx context.Context, d *device, phone string, data []byte, mimeType, filename, caption string) error {
+func (m *Manager) uploadAndSendDocument(ctx context.Context, d *device, phone string, data []byte, mimeType, filename, caption string) (string, error) {
 	jid := parseJID(phone)
 	if filename == "" {
 		if exts, _ := mime.ExtensionsByType(mimeType); len(exts) > 0 {
@@ -854,9 +891,9 @@ func (m *Manager) uploadAndSendDocument(ctx context.Context, d *device, phone st
 	}
 	up, err := d.wac.Upload(ctx, data, whatsmeow.MediaDocument)
 	if err != nil {
-		return fmt.Errorf("upload: %w", err)
+		return "", fmt.Errorf("upload: %w", err)
 	}
-	_, err = d.wac.SendMessage(ctx, jid, &waE2E.Message{
+	resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
 		DocumentMessage: &waE2E.DocumentMessage{
 			URL:           proto.String(up.URL),
 			DirectPath:    proto.String(up.DirectPath),
@@ -872,18 +909,18 @@ func (m *Manager) uploadAndSendDocument(ctx context.Context, d *device, phone st
 	if err == nil {
 		metricMessagesSent.WithLabelValues(d.id).Inc()
 	}
-	return err
+	return resp.ID, err
 }
 
-func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, data []byte, mimeType, filename, caption string) error {
+func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, data []byte, mimeType, filename, caption string) (string, error) {
 	jid := parseJID(phone)
 
 	if strings.HasPrefix(mimeType, "image/") {
 		up, err := d.wac.Upload(ctx, data, whatsmeow.MediaImage)
 		if err != nil {
-			return fmt.Errorf("upload: %w", err)
+			return "", fmt.Errorf("upload: %w", err)
 		}
-		_, err = d.wac.SendMessage(ctx, jid, &waE2E.Message{
+		resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
 			ImageMessage: &waE2E.ImageMessage{
 				URL:           proto.String(up.URL),
 				DirectPath:    proto.String(up.DirectPath),
@@ -898,15 +935,15 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 		if err == nil {
 			metricMessagesSent.WithLabelValues(d.id).Inc()
 		}
-		return err
+		return resp.ID, err
 	}
 
 	if strings.HasPrefix(mimeType, "video/") {
 		up, err := d.wac.Upload(ctx, data, whatsmeow.MediaVideo)
 		if err != nil {
-			return fmt.Errorf("upload: %w", err)
+			return "", fmt.Errorf("upload: %w", err)
 		}
-		_, err = d.wac.SendMessage(ctx, jid, &waE2E.Message{
+		resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
 			VideoMessage: &waE2E.VideoMessage{
 				URL:           proto.String(up.URL),
 				DirectPath:    proto.String(up.DirectPath),
@@ -918,15 +955,15 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 				Caption:       proto.String(caption),
 			},
 		})
-		return err
+		return resp.ID, err
 	}
 
 	if strings.HasPrefix(mimeType, "audio/") {
 		up, err := d.wac.Upload(ctx, data, whatsmeow.MediaAudio)
 		if err != nil {
-			return fmt.Errorf("upload: %w", err)
+			return "", fmt.Errorf("upload: %w", err)
 		}
-		_, err = d.wac.SendMessage(ctx, jid, &waE2E.Message{
+		resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
 			AudioMessage: &waE2E.AudioMessage{
 				URL:           proto.String(up.URL),
 				DirectPath:    proto.String(up.DirectPath),
@@ -941,7 +978,7 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 		if err == nil {
 			metricMessagesSent.WithLabelValues(d.id).Inc()
 		}
-		return err
+		return resp.ID, err
 	}
 
 	if filename == "" {
@@ -954,9 +991,9 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 
 	up, err := d.wac.Upload(ctx, data, whatsmeow.MediaDocument)
 	if err != nil {
-		return fmt.Errorf("upload: %w", err)
+		return "", fmt.Errorf("upload: %w", err)
 	}
-	_, err = d.wac.SendMessage(ctx, jid, &waE2E.Message{
+	resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
 		DocumentMessage: &waE2E.DocumentMessage{
 			URL:           proto.String(up.URL),
 			DirectPath:    proto.String(up.DirectPath),
@@ -972,23 +1009,23 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 	if err == nil {
 		metricMessagesSent.WithLabelValues(d.id).Inc()
 	}
-	return err
+	return resp.ID, err
 }
 
 // SendSticker sends a sticker (webp) to the given phone.
-func (m *Manager) SendSticker(ctx context.Context, deviceID, phone string, data []byte) error {
+func (m *Manager) SendSticker(ctx context.Context, deviceID, phone string, data []byte) (string, error) {
 	m.mu.RLock()
 	d, ok := m.find(deviceID)
 	m.mu.RUnlock()
 	if !ok {
-		return fmt.Errorf("device %q not found", deviceID)
+		return "", fmt.Errorf("device %q not found", deviceID)
 	}
-	jid := types.NewJID(phone, types.DefaultUserServer)
+	jid := parseJID(phone)
 	up, err := d.wac.Upload(ctx, data, whatsmeow.MediaImage)
 	if err != nil {
-		return fmt.Errorf("upload: %w", err)
+		return "", fmt.Errorf("upload: %w", err)
 	}
-	_, err = d.wac.SendMessage(ctx, jid, &waE2E.Message{
+	resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
 		StickerMessage: &waE2E.StickerMessage{
 			URL:           proto.String(up.URL),
 			DirectPath:    proto.String(up.DirectPath),
@@ -999,19 +1036,19 @@ func (m *Manager) SendSticker(ctx context.Context, deviceID, phone string, data 
 			Mimetype:      proto.String("image/webp"),
 		},
 	})
-	return err
+	return resp.ID, err
 }
 
 // SendLocation sends a location message.
-func (m *Manager) SendLocation(ctx context.Context, deviceID, phone string, lat, lng float64, name, address string) error {
+func (m *Manager) SendLocation(ctx context.Context, deviceID, phone string, lat, lng float64, name, address string) (string, error) {
 	m.mu.RLock()
 	d, ok := m.find(deviceID)
 	m.mu.RUnlock()
 	if !ok {
-		return fmt.Errorf("device %q not found", deviceID)
+		return "", fmt.Errorf("device %q not found", deviceID)
 	}
-	jid := types.NewJID(phone, types.DefaultUserServer)
-	_, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+	jid := parseJID(phone)
+	resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
 		LocationMessage: &waE2E.LocationMessage{
 			DegreesLatitude:  proto.Float64(lat),
 			DegreesLongitude: proto.Float64(lng),
@@ -1019,51 +1056,51 @@ func (m *Manager) SendLocation(ctx context.Context, deviceID, phone string, lat,
 			Address:          proto.String(address),
 		},
 	})
-	return err
+	return resp.ID, err
 }
 
 // SendContact sends a contact vCard message.
-func (m *Manager) SendContact(ctx context.Context, deviceID, phone, contactName, contactPhone string) error {
+func (m *Manager) SendContact(ctx context.Context, deviceID, phone, contactName, contactPhone string) (string, error) {
 	m.mu.RLock()
 	d, ok := m.find(deviceID)
 	m.mu.RUnlock()
 	if !ok {
-		return fmt.Errorf("device %q not found", deviceID)
+		return "", fmt.Errorf("device %q not found", deviceID)
 	}
-	jid := types.NewJID(phone, types.DefaultUserServer)
+	jid := parseJID(phone)
 	vcard := "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:" + contactName +
 		"\r\nTEL;type=CELL;type=VOICE;waid=" + contactPhone + ":+" + contactPhone +
 		"\r\nEND:VCARD"
-	_, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+	resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
 		ContactMessage: &waE2E.ContactMessage{
 			DisplayName: proto.String(contactName),
 			Vcard:       proto.String(vcard),
 		},
 	})
-	return err
+	return resp.ID, err
 }
 
 // SendPoll sends a poll message.
-func (m *Manager) SendPoll(ctx context.Context, deviceID, phone, question string, options []string, selectableCount uint32) error {
+func (m *Manager) SendPoll(ctx context.Context, deviceID, phone, question string, options []string, selectableCount uint32) (string, error) {
 	m.mu.RLock()
 	d, ok := m.find(deviceID)
 	m.mu.RUnlock()
 	if !ok {
-		return fmt.Errorf("device %q not found", deviceID)
+		return "", fmt.Errorf("device %q not found", deviceID)
 	}
-	jid := types.NewJID(phone, types.DefaultUserServer)
+	jid := parseJID(phone)
 	opts := make([]*waE2E.PollCreationMessage_Option, len(options))
 	for i, o := range options {
 		opts[i] = &waE2E.PollCreationMessage_Option{OptionName: proto.String(o)}
 	}
-	_, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+	resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
 		PollCreationMessage: &waE2E.PollCreationMessage{
 			Name:                   proto.String(question),
 			Options:                opts,
 			SelectableOptionsCount: proto.Uint32(selectableCount),
 		},
 	})
-	return err
+	return resp.ID, err
 }
 
 // SetTyping sends a typing or paused presence to the chat.
@@ -1074,7 +1111,7 @@ func (m *Manager) SetTyping(ctx context.Context, deviceID, phone string, composi
 	if !ok {
 		return fmt.Errorf("device %q not found", deviceID)
 	}
-	jid := types.NewJID(phone, types.DefaultUserServer)
+	jid := parseJID(phone)
 	state := types.ChatPresenceComposing
 	if !composing {
 		state = types.ChatPresencePaused
@@ -1090,8 +1127,11 @@ func (m *Manager) RevokeMessage(ctx context.Context, deviceID, phone, messageID,
 	if !ok {
 		return fmt.Errorf("device %q not found", deviceID)
 	}
-	chatJID := types.NewJID(phone, types.DefaultUserServer)
-	senderJID := types.NewJID(senderPhone, types.DefaultUserServer)
+	chatJID := parseJID(phone)
+	senderJID := types.EmptyJID // empty means the message is our own
+	if senderPhone != "" {
+		senderJID = parseJID(senderPhone)
+	}
 	_, err := d.wac.SendMessage(ctx, chatJID, d.wac.BuildRevoke(chatJID, senderJID, messageID))
 	return err
 }
@@ -1104,8 +1144,7 @@ func (m *Manager) ReactMessage(ctx context.Context, deviceID, phone, messageID, 
 	if !ok {
 		return fmt.Errorf("device %q not found", deviceID)
 	}
-	chatJID := types.NewJID(phone, types.DefaultUserServer)
-	senderJID := types.NewJID(senderPhone, types.DefaultUserServer)
+	chatJID, senderJID, _ := d.messageAddress(messageID, phone, senderPhone)
 	fromMe := senderPhone == d.id
 	_, err := d.wac.SendMessage(ctx, chatJID, &waE2E.Message{
 		ReactionMessage: &waE2E.ReactionMessage{
@@ -1130,7 +1169,7 @@ func (m *Manager) EditMessage(ctx context.Context, deviceID, phone, messageID, n
 	if !ok {
 		return fmt.Errorf("device %q not found", deviceID)
 	}
-	chatJID := types.NewJID(phone, types.DefaultUserServer)
+	chatJID := parseJID(phone)
 	_, err := d.wac.SendMessage(ctx, chatJID, d.wac.BuildEdit(chatJID, messageID, &waE2E.Message{
 		Conversation: proto.String(newText),
 	}))
@@ -1187,6 +1226,9 @@ func (m *Manager) RemoveDevice(ctx context.Context, id string) error {
 	m.mu.Unlock()
 
 	m.deleteWebhookURL(id)
+	if err := m.saveLabel(ctx, id, ""); err != nil {
+		slog.Warn("failed to delete device label", "id", id, "err", err)
+	}
 	metricDevicesConnected.Dec()
 
 	if err := d.wac.Logout(ctx); err != nil {
@@ -1212,7 +1254,7 @@ func (m *Manager) ReconnectDevice(ctx context.Context, deviceID string) error {
 
 // AddDeviceWithPairing starts a pairing-code login flow (no QR scan needed).
 // Returns the temporary device_id and the 8-character code shown to the user.
-func (m *Manager) AddDeviceWithPairing(ctx context.Context, phone, webhookURL string) (string, string, error) {
+func (m *Manager) AddDeviceWithPairing(ctx context.Context, phone, webhookURL, label string) (string, string, error) {
 	if webhookURL == "" {
 		webhookURL = m.webhookURL
 	}
@@ -1222,11 +1264,15 @@ func (m *Manager) AddDeviceWithPairing(ctx context.Context, phone, webhookURL st
 	id := uuid.New().String()
 	d := &device{
 		id:              id,
+		label:           label,
 		wac:             wac,
 		webhookURL:      webhookURL,
 		webhookSecret:   m.webhookSecret,
 		webhookTemplate: m.webhookTemplate,
 		webhookEvents:   m.webhookEvents,
+		broadcast:       m.Hub.Broadcast,
+		msgCache:        make(map[string]*events.Message),
+		aiReply:         m.replyWithAI,
 		chatwootPost:    m.makeChatwootPostFunc(),
 		n8nPost:         m.makeN8nPostFunc(),
 	}
@@ -1260,6 +1306,7 @@ func (m *Manager) AddDeviceWithPairing(ctx context.Context, phone, webhookURL st
 					d.id = linkedPhone
 					m.mu.Lock()
 					delete(m.pending, id)
+					m.linkLabel(d, linkedPhone)
 					m.linked[linkedPhone] = d
 					m.mu.Unlock()
 					m.saveWebhookURL(linkedPhone, d.webhookURL)
@@ -1504,7 +1551,7 @@ func (m *Manager) processScheduled(ctx context.Context) {
 	rows.Close()
 
 	for _, j := range jobs {
-		sendErr := m.SendText(ctx, j.deviceID, j.phone, j.message, "", "")
+		_, sendErr := m.SendText(ctx, j.deviceID, j.phone, j.message, "", "")
 		status := "sent"
 		if sendErr != nil {
 			status = "failed"
@@ -1572,9 +1619,11 @@ func (m *Manager) StarMessage(ctx context.Context, deviceID, phone, messageID st
 	if !ok {
 		return fmt.Errorf("device %q not found", deviceID)
 	}
-	chatJID := parseJID(phone)
-	ownJID := *d.wac.Store.ID
-	patch := appstate.BuildStar(chatJID, ownJID, types.MessageID(messageID), true, starred)
+	chatJID, sender, received := d.messageAddress(messageID, phone, "")
+	if !received {
+		sender = *d.wac.Store.ID
+	}
+	patch := appstate.BuildStar(chatJID, sender, types.MessageID(messageID), !received, starred)
 	return d.wac.SendAppState(ctx, patch)
 }
 
@@ -1938,7 +1987,7 @@ func (m *Manager) PinMessage(ctx context.Context, deviceID, phone, messageID str
 		return fmt.Errorf("device %q not found", deviceID)
 	}
 
-	chatJID := parseJID(phone)
+	chatJID, sender, _ := d.messageAddress(messageID, phone, "")
 
 	pinType := waE2E.PinInChatMessage_PIN_FOR_ALL
 	if !pinned {
@@ -1947,12 +1996,12 @@ func (m *Manager) PinMessage(ctx context.Context, deviceID, phone, messageID str
 
 	_, err := d.wac.SendMessage(ctx, chatJID, &waE2E.Message{
 		PinInChatMessage: &waE2E.PinInChatMessage{
-			Key: &waCommon.MessageKey{
-				RemoteJID: proto.String(chatJID.String()),
-				ID:        proto.String(messageID),
-			},
+			Key:               d.wac.BuildMessageKey(chatJID, sender, messageID),
 			Type:              pinType.Enum(),
 			SenderTimestampMS: proto.Int64(time.Now().UnixMilli()),
+		},
+		MessageContextInfo: &waE2E.MessageContextInfo{
+			MessageAddOnDurationInSecs: proto.Uint32(uint32(durationSecs)),
 		},
 	})
 	return err
@@ -2124,7 +2173,7 @@ func (m *Manager) processQueue(ctx context.Context) {
 			continue
 		}
 
-		sendErr := m.SendText(ctx, j.deviceID, j.phone, j.message, "", "")
+		_, sendErr := m.SendText(ctx, j.deviceID, j.phone, j.message, "", "")
 		now := time.Now().UTC()
 		if sendErr == nil {
 			m.db.ExecContext(ctx,

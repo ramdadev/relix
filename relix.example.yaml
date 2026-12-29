@@ -1,7 +1,7 @@
 host: 0.0.0.0
 port: 8080
 db: relix.db        # legacy; overridden by database.dsn when database block is present
-api_key: your-secret-key
+api_key: your-secret-key  # for apps that call the API; the dashboard has its own password
 
 # ── Database ───────────────────────────────────────────────────────────────────
 # Default: SQLite at relix.db (backward-compatible with the db key above).
@@ -37,7 +37,7 @@ rate_limit: 10  # requests per second, 0 = disabled
 #   api_key: sk-ant-...
 #   model: claude-haiku-5-5
 #   system_prompt: "Balas dengan singkat dan ramah."
-#   max_tokens: 1024
+#   max_tokens: 4096    # termasuk proses berpikir Claude (default: 4096)
 #   skip_groups: true   # jangan balas pesan grup
 
 # --- Option B: OpenAI-compatible ---
@@ -52,7 +52,7 @@ rate_limit: 10  # requests per second, 0 = disabled
 #   system_prompt: "Balas dengan singkat dan ramah."
 #   max_tokens: 1024
 #   skip_groups: true
-#   max_history: 20              # max turns per chat to remember (default: 20)
+#   max_history: 20              # messages to remember per person in each chat (default: 20)
 #   history_ttl: 3600            # seconds of inactivity before history resets (default: 3600 = 1h)
 #   headers:                     # opsional — tambah header apapun
 #     X-Custom-Header: "value"
@@ -60,8 +60,8 @@ rate_limit: 10  # requests per second, 0 = disabled
 # ── Webhook template (optional) ───────────────────────────────────────────────
 # Override the default JSON webhook payload with a custom Go template.
 # The template data is the incoming message payload struct (same fields as the
-# default JSON: .Event, .MessageID, .DeviceID, .From, .PushName, .Message,
-# .MediaType, .MediaMime, .Caption, .IsGroup, .Time).
+# default JSON: .Event, .MessageID, .DeviceID, .From, .Chat, .Sender, .PushName,
+# .Message, .MediaType, .MediaMime, .Caption, .IsGroup, .Time).
 # Leave this key absent or empty to use the default JSON format.
 #
 # webhook_template: |

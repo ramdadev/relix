@@ -1,0 +1,334 @@
+import {
+  ActivityIcon,
+  ArrowDownLeftIcon,
+  ArrowUpRightIcon,
+  ClockIcon,
+  InboxIcon,
+  MegaphoneIcon,
+  SendIcon,
+  SmartphoneIcon,
+  TriangleAlertIcon,
+  WebhookIcon,
+} from "lucide-react"
+import { Link } from "react-router"
+
+import { AddDeviceDialog } from "@/components/add-device-dialog"
+import { ContactAvatar } from "@/components/contact-avatar"
+import { IconTile } from "@/components/icon-tile"
+import { Page } from "@/components/page"
+import { EmptyState, QueryState } from "@/components/query-state"
+import { DeviceStatusBadge } from "@/components/status-badge"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item"
+import { Skeleton } from "@/components/ui/skeleton"
+import { devicePath, preferredDevice } from "@/lib/current-device"
+import { deviceName, formatNumber, formatPhone, formatTime } from "@/lib/format"
+import { useLive } from "@/lib/live"
+import { messagePreview } from "@/lib/message-preview"
+import { useDevices, useMetrics } from "@/lib/queries"
+import type { Tone } from "@/lib/tone"
+import type { Device } from "@/lib/types"
+
+const RECENT_LIMIT = 8
+
+const QUICK_ACTIONS = [
+  { page: "send", label: "Send a message", icon: SendIcon },
+  { page: "broadcast", label: "Start a broadcast", icon: MegaphoneIcon },
+  { page: "outbox", label: "Schedule a message", icon: ClockIcon },
+  { page: "inbox", label: "Open the inbox", icon: InboxIcon },
+]
+
+export default function OverviewPage() {
+  const devices = useDevices()
+  const metrics = useMetrics()
+  const linked = devices.data?.filter((device) => device.phone)
+  const sender = preferredDevice(devices.data ?? [])
+  const online = linked?.filter((device) => device.connected).length
+
+  return (
+    <Page
+      title="Overview"
+      description="Counts start from zero each time the server restarts."
+      actions={<AddDeviceDialog />}
+    >
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Stat
+          label="Numbers online"
+          icon={SmartphoneIcon}
+          tone="teal"
+          value={linked && `${online} of ${linked.length}`}
+          failed={devices.isError}
+        />
+        <Stat
+          label="Messages sent"
+          icon={ArrowUpRightIcon}
+          tone="blue"
+          value={metrics.data && formatNumber(metrics.data.sent)}
+          failed={metrics.isError}
+        />
+        <Stat
+          label="Messages received"
+          icon={ArrowDownLeftIcon}
+          tone="violet"
+          value={metrics.data && formatNumber(metrics.data.received)}
+          failed={metrics.isError}
+        />
+        <Stat
+          label="Webhooks delivered"
+          icon={WebhookIcon}
+          tone="orange"
+          value={metrics.data && formatNumber(metrics.data.delivered)}
+          note={
+            metrics.data?.failed
+              ? `${formatNumber(metrics.data.failed)} failed`
+              : undefined
+          }
+          failed={metrics.isError}
+        />
+      </div>
+
+      {sender && <QuickActions device={sender} />}
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Numbers</CardTitle>
+            <CardDescription>
+              WhatsApp accounts linked to this server.
+            </CardDescription>
+            <CardAction>
+              <Button
+                variant="outline"
+                size="sm"
+                render={<Link to="/devices" />}
+                nativeButton={false}
+              >
+                Manage
+              </Button>
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <QueryState query={devices}>
+              {(items) =>
+                items.length === 0 ? (
+                  <EmptyState
+                    icon={SmartphoneIcon}
+                    title="No numbers yet"
+                    description="Link a WhatsApp account to start sending messages."
+                  />
+                ) : (
+                  <ItemGroup className="has-data-[size=sm]:gap-1">
+                    {items.map((device) => (
+                      <Item
+                        key={device.id}
+                        size="sm"
+                        render={
+                          <Link
+                            to={
+                              device.phone ? devicePath(device.id) : "/devices"
+                            }
+                          />
+                        }
+                      >
+                        <ItemMedia>
+                          <ContactAvatar
+                            jid={device.id}
+                            name={deviceName(device)}
+                            icon={device.phone ? undefined : SmartphoneIcon}
+                          />
+                        </ItemMedia>
+                        <ItemContent>
+                          <ItemTitle className="tabular-nums">
+                            {deviceName(device)}
+                          </ItemTitle>
+                          {device.label && device.phone && (
+                            <ItemDescription className="tabular-nums">
+                              {formatPhone(device.phone)}
+                            </ItemDescription>
+                          )}
+                        </ItemContent>
+                        <ItemActions>
+                          <DeviceStatusBadge device={device} />
+                        </ItemActions>
+                      </Item>
+                    ))}
+                  </ItemGroup>
+                )
+              }
+            </QueryState>
+          </CardContent>
+        </Card>
+
+        <RecentMessages />
+      </div>
+    </Page>
+  )
+}
+
+function Stat({
+  label,
+  icon,
+  tone,
+  value,
+  note,
+  failed,
+}: {
+  label: string
+  icon: React.ComponentType<{ className?: string }>
+  tone: Tone
+  value?: string
+  note?: string
+  failed: boolean
+}) {
+  return (
+    <Card size="sm">
+      <CardHeader>
+        <CardDescription>{label}</CardDescription>
+        <CardAction>
+          <IconTile icon={icon} tone={tone} />
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {value === undefined && !failed ? (
+          <Skeleton className="h-9 w-16" />
+        ) : (
+          <span className="font-heading text-3xl font-semibold">
+            {value ?? "—"}
+          </span>
+        )}
+        {note && (
+          <Badge variant="destructive">
+            <TriangleAlertIcon data-icon="inline-start" />
+            {note}
+          </Badge>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+function QuickActions({ device }: { device: Device }) {
+  return (
+    <Card size="sm">
+      <CardHeader>
+        <CardTitle>Quick actions</CardTitle>
+        <CardDescription className="tabular-nums">
+          Using {deviceName(device)}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        {QUICK_ACTIONS.map(({ page, label, icon }) => (
+          <Item
+            key={page}
+            size="xs"
+            variant="outline"
+            render={<Link to={devicePath(device.id, page)} />}
+          >
+            <ItemMedia>
+              <IconTile icon={icon} />
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle>{label}</ItemTitle>
+            </ItemContent>
+          </Item>
+        ))}
+      </CardContent>
+    </Card>
+  )
+}
+
+function RecentMessages() {
+  const messages = useLive((live) => live.messages)
+  const recent = Object.entries(messages)
+    .flatMap(([deviceId, items]) =>
+      items.map((item) => ({ deviceId, ...item }))
+    )
+    .toSorted((a, b) => Date.parse(b.time) - Date.parse(a.time))
+    .slice(0, RECENT_LIMIT)
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Recent messages</CardTitle>
+        <CardDescription>
+          What came in and went out while this tab was open.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {recent.length === 0 ? (
+          <EmptyState
+            icon={ActivityIcon}
+            title="Nothing yet"
+            description="New messages show up here as they arrive."
+          />
+        ) : (
+          <ItemGroup className="has-data-[size=sm]:gap-1">
+            {recent.map((message) => (
+              <Item
+                key={`${message.deviceId}-${message.id}`}
+                size="sm"
+                render={
+                  <Link
+                    to={devicePath(
+                      message.deviceId,
+                      `inbox/${encodeURIComponent(message.chat)}`
+                    )}
+                  />
+                }
+              >
+                <ItemMedia>
+                  <ContactAvatar
+                    jid={message.fromMe ? message.chat : message.sender}
+                    name={
+                      message.fromMe
+                        ? formatPhone(message.chat)
+                        : message.senderName || formatPhone(message.sender)
+                    }
+                  />
+                </ItemMedia>
+                <ItemContent className="min-w-0">
+                  <ItemTitle>
+                    {message.fromMe
+                      ? `To ${formatPhone(message.chat)}`
+                      : message.senderName || formatPhone(message.sender)}
+                  </ItemTitle>
+                  <ItemDescription className="truncate">
+                    {messagePreview(message)}
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions className="text-xs text-muted-foreground tabular-nums">
+                  {message.fromMe ? (
+                    <ArrowUpRightIcon className="size-4" aria-label="Sent" />
+                  ) : (
+                    <ArrowDownLeftIcon
+                      className="size-4"
+                      aria-label="Received"
+                    />
+                  )}
+                  {formatTime(message.time)}
+                </ItemActions>
+              </Item>
+            ))}
+          </ItemGroup>
+        )}
+      </CardContent>
+    </Card>
+  )
+}

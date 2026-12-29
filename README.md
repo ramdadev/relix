@@ -2,11 +2,42 @@
 
 Relix is a self-hosted WhatsApp gateway built on top of [whatsmeow](https://github.com/tulir/whatsmeow). It provides a simple HTTP API for sending messages, receiving incoming messages via webhook, and managing multiple WhatsApp numbers in a single instance.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-overview-dark.png">
+  <img src="docs/images/dashboard-overview-light.png" alt="Relix dashboard: numbers online, message counters, quick actions and recent messages">
+</picture>
+
+<table>
+  <tr>
+    <th width="33%">Inbox</th>
+    <th width="33%">AI auto-reply</th>
+    <th width="33%">API playground</th>
+  </tr>
+  <tr>
+    <td><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-inbox-dark.png">
+  <img src="docs/images/dashboard-inbox-light.png" alt="Inbox with a list of conversations and an open chat">
+</picture></td>
+    <td><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-ai-dark.png">
+  <img src="docs/images/dashboard-ai-light.png" alt="AI auto-reply settings with a test conversation">
+</picture></td>
+    <td><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-playground-dark.png">
+  <img src="docs/images/dashboard-playground-light.png" alt="API playground showing a request and its response">
+</picture></td>
+  </tr>
+</table>
+
+The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The screenshots use sample data.
+
 ---
 
 ## Features
 
-- **Multi-device** — manage multiple WhatsApp numbers from one instance
+- **Web dashboard** — manage numbers, chats, groups and settings in the browser; built into the binary
+- **Master password** — chosen the first time you open the dashboard, then asked for at every sign-in
+- **Multi-device** — manage multiple WhatsApp numbers from one instance, each with its own label
 - **Send text** — plain messages or as a reply to a specific message
 - **Send media** — generic endpoint (auto-detects MIME type) or explicit `/send/image`, `/send/video`, `/send/audio`, `/send/document` endpoints
 - **Voice note** — send audio as a push-to-talk voice note with `ptt: true`
@@ -32,7 +63,7 @@ Relix is a self-hosted WhatsApp gateway built on top of [whatsmeow](https://gith
 - **Per-device proxy** — route each number through its own HTTP or SOCKS5 proxy
 - **Mention, forward** — @mention participants or forward cached messages
 - **Buttons message** — interactive messages with clickable buttons (experimental)
-- **AI auto-reply** — auto-answer incoming messages via Anthropic Claude or any OpenAI-compatible API
+- **AI auto-reply** — auto-answer incoming messages via Anthropic Claude or any OpenAI-compatible API, set up and tested in the dashboard
 - **Chatwoot integration** — forward messages to Chatwoot; contacts and conversations created automatically
 - **n8n integration** — post messages to n8n in WhatsApp Business API format
 - **Custom webhook template** — Go template to format the webhook body for any consumer
@@ -40,6 +71,7 @@ Relix is a self-hosted WhatsApp gateway built on top of [whatsmeow](https://gith
 - **IP allowlist** — restrict API access to specific IPs or CIDR ranges
 - **Webhook event filtering** — configure which event types are forwarded
 - **API key auth** — global key or per-device scoped keys
+- **API playground** — try every endpoint from the dashboard and copy the code as cURL, JavaScript or Python
 - **OpenAPI 3.1 / Swagger UI** — interactive docs at `/docs`, spec at `/openapi.json`
 - **Rate limiting** — cap requests per second
 - **Auto-reconnect** — previously linked devices reconnect automatically on restart
@@ -67,7 +99,8 @@ Relix is a self-hosted WhatsApp gateway built on top of [whatsmeow](https://gith
 
 ## Requirements
 
-- [Go](https://golang.org/dl/) 1.22 or later (for building from source)
+- [Go](https://golang.org/dl/) 1.26 or later (for building from source)
+- [Node.js](https://nodejs.org/) 22.22 or later (for building the dashboard)
 - Linux or macOS server
 
 ---
@@ -77,25 +110,30 @@ Relix is a self-hosted WhatsApp gateway built on top of [whatsmeow](https://gith
 ```bash
 git clone https://github.com/ramdadev/relix.git
 cd relix
-go mod tidy
+
+# Dashboard (embedded into the binary)
+cd web && npm ci && npm run build && cd ..
+
 go build -o relix .
 ```
 
-The `relix` binary runs without Go installed on the target server.
+The `relix` binary runs without Go or Node.js installed on the target server.
 
 ---
 
 ## Quick Start
 
 ```bash
-# Without auth
+# Without an API key
 ./relix serve
 
 # With API key and webhook
 ./relix serve --api-key secret --webhook-url https://app.com/webhook
 ```
 
-If `--api-key` is set, all `/api/*` endpoints require `X-API-Key: <your-api-key>`. See [Authentication](docs/configuration.md#authentication) for per-device keys.
+Open `http://localhost:8080` for the [dashboard](docs/dashboard.md), choose a master password, then link a number under **Devices**.
+
+Once a master password or `--api-key` is set, all `/api/*` endpoints require `X-API-Key`. See [Authentication](docs/configuration.md#authentication) for per-device keys.
 
 ---
 
@@ -103,6 +141,7 @@ If `--api-key` is set, all `/api/*` endpoints require `X-API-Key: <your-api-key>
 
 | Topic | File |
 |-------|------|
+| Dashboard — features, building, development | [docs/dashboard.md](docs/dashboard.md) |
 | Configuration, database, auth, IP allowlist | [docs/configuration.md](docs/configuration.md) |
 | Full API reference (all endpoints) | [docs/api.md](docs/api.md) |
 | Integrations — Chatwoot, n8n, AI auto-reply, webhook template | [docs/integrations.md](docs/integrations.md) |

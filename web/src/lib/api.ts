@@ -1,0 +1,446 @@
+import { setAuth } from "@/lib/auth"
+import type { Method, OpenApiSpec } from "@/lib/openapi"
+import type {
+  AiChange,
+  AiMessage,
+  AiState,
+  BlastResult,
+  ContactInfo,
+  Device,
+  DeviceKey,
+  Group,
+  Newsletter,
+  PhoneCheck,
+  PrivacySettings,
+  QueuedMessage,
+  ScheduledMessage,
+  SendResult,
+} from "@/lib/types"
+
+export class ApiError extends Error {
+  status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = "ApiError"
+    this.status = status
+  }
+}
+
+const MAX_RATE_LIMIT_RETRIES = 4
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function send(
+  method: Method,
+  path: string,
+  body?: unknown
+): Promise<Response> {
+  const headers: Record<string, string> = {}
+  const isForm = body instanceof FormData
+  if (body !== undefined && !isForm)
+    headers["Content-Type"] = "application/json"
+
+  for (let attempt = 0; ; attempt++) {
+    let response: Response
+    try {
+      response = await fetch(path, {
+        method,
+        headers,
+        body: isForm
+          ? body
+          : body === undefined
+            ? undefined
+            : JSON.stringify(body),
+      })
+    } catch {
+      throw new ApiError("Can't reach the Relix server.", 0)
+    }
+
+    // The rate limiter rejects before the handler runs, so repeating never sends twice.
+    // Retry-After marks too many password attempts instead, which need a real pause.
+    if (
+      response.status === 429 &&
+      !response.headers.has("Retry-After") &&
+      attempt < MAX_RATE_LIMIT_RETRIES
+    ) {
+      await wait(300 * 2 ** attempt)
+      continue
+    }
+
+    if (!response.ok) {
+      const message = await response
+        .json()
+        .then((data: { error?: string }) => data.error)
+        .catch(() => undefined)
+      throw new ApiError(
+        message ?? `Request failed (${response.status})`,
+        response.status
+      )
+    }
+    return response
+  }
+}
+
+async function request<T>(method: Method, path: string, body?: unknown) {
+  try {
+    const response = await send(method, path, body)
+    if (response.status === 204) return undefined as T
+    return (await response.json()) as T
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401)
+      setAuth({ status: "signed-out" })
+    throw error
+  }
+}
+
+async function requestBlob(path: string) {
+  return (await send("GET", path)).blob()
+}
+
+export type ApiResponse = {
+  status: number
+  statusText: string
+  headers: [string, string][]
+  type: string
+  size: number
+  ms: number
+  text: string
+  isJson: boolean
+  /** Set for anything that isn't text. Whoever shows it must revoke it. */
+  fileUrl?: string
+}
+
+/** Sends a request once and returns whatever comes back, errors included. */
+export async function tryRequest({
+  method,
+  path,
+  body,
+  apiKey,
+}: {
+  method: Method
+  path: string
+  body?: unknown
+  apiKey?: string
+}): Promise<ApiResponse> {
+  const headers: Record<string, string> = {}
+  const isForm = body instanceof FormData
+  if (body !== undefined && !isForm)
+    headers["Content-Type"] = "application/json"
+  if (apiKey) headers["X-API-Key"] = apiKey
+
+  const start = performance.now()
+  let response: Response
+  let blob: Blob
+  try {
+    response = await fetch(path, {
+      method,
+      headers,
+      body: isForm
+        ? body
+        : body === undefined
+          ? undefined
+          : JSON.stringify(body),
+      // The session would hide what the key alone is allowed to do.
+      credentials: apiKey ? "omit" : "same-origin",
+      cache: "no-store",
+    })
+    blob = await response.blob()
+  } catch {
+    throw new ApiError("Can't reach the Relix server.", 0)
+  }
+  const ms = performance.now() - start
+  if (response.status === 401 && !apiKey) setAuth({ status: "signed-out" })
+
+  const type = (response.headers.get("Content-Type") ?? "").split(";")[0]
+  const isText = type.startsWith("text/") || type === "application/json"
+  let text = isText ? await blob.text() : ""
+  let isJson = false
+  if (type === "application/json") {
+    try {
+      text = JSON.stringify(JSON.parse(text), null, 2)
+      isJson = true
+    } catch {
+      // Shown as it came.
+    }
+  }
+
+  return {
+    status: response.status,
+    statusText: response.statusText,
+    headers: [...response.headers],
+    type,
+    size: blob.size,
+    ms,
+    text,
+    isJson,
+    fileUrl: isText || !blob.size ? undefined : URL.createObjectURL(blob),
+  }
+}
+
+export function formData(fields: Record<string, string | Blob | undefined>) {
+  const form = new FormData()
+  for (const [name, value] of Object.entries(fields)) {
+    if (value !== undefined && value !== "") form.append(name, value)
+  }
+  return form
+}
+
+async function openSession(path: string, body: unknown) {
+  try {
+    await send("POST", path, body)
+    setAuth({ status: "signed-in" })
+  } catch (error) {
+    // The password was set or reset elsewhere, so this form is out of date.
+    if ((error as ApiError).status === 409) return auth.load()
+    throw error
+  }
+}
+
+export const auth = {
+  /** Asks the server whether to show setup, sign-in or the dashboard. */
+  load: async () => {
+    setAuth({ status: "loading" })
+    try {
+      const response = await send("GET", "/api/auth")
+      const state: {
+        setup_required: boolean
+        api_key_required: boolean
+        signed_in: boolean
+      } = await response.json()
+      if (state.setup_required) {
+        setAuth({ status: "setup", needsApiKey: state.api_key_required })
+      } else {
+        setAuth({ status: state.signed_in ? "signed-in" : "signed-out" })
+      }
+    } catch (error) {
+      setAuth({ status: "error", message: (error as ApiError).message })
+    }
+  },
+  setup: async (password: string, api_key: string) => {
+    await openSession("/api/auth/setup", { password, api_key })
+  },
+  login: async (password: string) => {
+    await openSession("/api/auth/login", { password })
+  },
+  logout: async () => {
+    await send("POST", "/api/auth/logout")
+    setAuth({ status: "signed-out" })
+  },
+  changePassword: (current_password: string, new_password: string) =>
+    request<unknown>("PUT", "/api/auth/password", {
+      current_password,
+      new_password,
+    }),
+}
+
+export type MediaSource = { file?: File; url?: string }
+
+type MediaKind = "image" | "video" | "audio" | "document" | "sticker"
+
+export const api = {
+  devices: () => request<Device[]>("GET", "/api/devices"),
+  addDevice: (options: { webhook_url: string; label: string }) =>
+    request<{ device_id: string }>("POST", "/api/devices", options),
+  pairDevice: (options: {
+    phone: string
+    webhook_url: string
+    label: string
+  }) =>
+    request<{ device_id: string; code: string }>(
+      "POST",
+      "/api/devices/pair",
+      options
+    ),
+  removeDevice: (id: string) =>
+    request<void>("DELETE", `/api/devices/${encodeURIComponent(id)}`),
+  openApi: () => request<OpenApiSpec>("GET", "/openapi.json"),
+  ai: () => request<AiState>("GET", "/api/ai"),
+  setAi: (change: AiChange) => request<AiState>("PUT", "/api/ai", change),
+  resetAi: () => request<AiState>("DELETE", "/api/ai"),
+  /** Asks the AI provider for real; `settings` don't have to be saved. */
+  testAi: (settings: AiChange, messages: AiMessage[]) =>
+    request<{ reply: string; ms: number }>("POST", "/api/ai/test", {
+      settings,
+      messages,
+    }),
+  metrics: async () => (await send("GET", "/metrics")).text(),
+  cancelScheduled: (id: string) =>
+    request<unknown>("DELETE", `/api/scheduled/${encodeURIComponent(id)}`),
+  cancelQueued: (id: string) =>
+    request<unknown>("DELETE", `/api/queue/${encodeURIComponent(id)}`),
+  revokeKey: (key: string) =>
+    request<unknown>("DELETE", `/api/keys/${encodeURIComponent(key)}`),
+}
+
+export function deviceApi(deviceId: string) {
+  const base = `/api/devices/${encodeURIComponent(deviceId)}`
+  const get = <T>(path: string) => request<T>("GET", base + path)
+  const post = <T = SendResult>(path: string, body?: unknown) =>
+    request<T>("POST", base + path, body)
+  const put = <T = { updated: boolean }>(path: string, body: unknown) =>
+    request<T>("PUT", base + path, body)
+  const query = (params: Record<string, string>) =>
+    `?${new URLSearchParams(params)}`
+
+  return {
+    status: () => get<Device>("/status"),
+    qr: () => requestBlob(`${base}/qr`),
+    reconnect: () => post("/reconnect"),
+    setLabel: (label: string) => put("/label", { label }),
+
+    sendText: (body: {
+      phone: string
+      message: string
+      quoted_id?: string
+      quoted_sender?: string
+    }) => post("/send", body),
+    sendMedia: (
+      kind: MediaKind,
+      phone: string,
+      source: MediaSource,
+      extra: { caption?: string; filename?: string; ptt?: boolean } = {}
+    ) =>
+      post(
+        `/send/${kind}`,
+        source.file
+          ? formData({
+              phone,
+              file: source.file,
+              caption: extra.caption,
+              filename: extra.filename,
+              ptt: extra.ptt ? "true" : undefined,
+            })
+          : { phone, url: source.url, ...extra }
+      ),
+    sendLocation: (body: {
+      phone: string
+      latitude: number
+      longitude: number
+      name: string
+      address: string
+    }) => post("/send/location", body),
+    sendContact: (body: {
+      phone: string
+      contact_name: string
+      contact_phone: string
+    }) => post("/send/contact", body),
+    sendPoll: (body: {
+      phone: string
+      question: string
+      options: string[]
+      selectable_count: number
+    }) => post("/send/poll", body),
+    sendMention: (body: {
+      group_jid: string
+      message: string
+      mentions: string[]
+    }) => post<{ sent: boolean }>("/send/mention", body),
+    sendButtons: (body: {
+      phone: string
+      body: string
+      footer: string
+      buttons: { id: string; text: string }[]
+    }) => post<{ sent: boolean }>("/send/buttons", body),
+    setTyping: (phone: string, action: "composing" | "paused") =>
+      post("/send/presence", { phone, action }),
+    forward: (message_id: string, to: string) =>
+      post<{ forwarded: boolean }>("/send/forward", { message_id, to }),
+    blast: (body: { phones: string[]; message: string; delay_ms: number }) =>
+      post<{ results: BlastResult[] }>("/send/blast", body),
+    sendTextStatus: (text: string, background_color: number) =>
+      post<{ sent: boolean }>("/send/status/text", { text, background_color }),
+    sendImageStatus: (url: string, caption: string) =>
+      post<{ sent: boolean }>("/send/status/image", { url, caption }),
+
+    markRead: (phone: string, message_id: string, sender: string) =>
+      post("/message/read", { phone, message_id, sender }),
+    react: (phone: string, message_id: string, sender: string, emoji: string) =>
+      post("/message/react", { phone, message_id, sender, emoji }),
+    edit: (phone: string, message_id: string, new_text: string) =>
+      post("/message/edit", { phone, message_id, new_text }),
+    revoke: (phone: string, message_id: string) =>
+      post("/message/revoke", { phone, message_id }),
+    star: (phone: string, message_id: string, starred: boolean) =>
+      post("/message/star", { phone, message_id, starred }),
+    pin: (
+      phone: string,
+      message_id: string,
+      pinned: boolean,
+      duration = 86400
+    ) => post("/message/pin", { phone, message_id, pinned, duration }),
+    downloadMedia: (messageId: string) =>
+      requestBlob(`${base}/message/${encodeURIComponent(messageId)}/download`),
+
+    checkPhones: (phones: string[]) =>
+      post<PhoneCheck[]>("/user/check", { phones }),
+    contactInfo: (phone: string) =>
+      post<ContactInfo[]>("/user/info", { phone }),
+    setBlocked: (phone: string, blocked: boolean) =>
+      post("/user/block", { phone, action: blocked ? "block" : "unblock" }),
+    subscribePresence: (phone: string) =>
+      post("/user/presence/subscribe", { phone }),
+    avatar: (phone = "") =>
+      get<{ url: string }>(`/user/avatar${phone ? query({ phone }) : ""}`),
+    setAvatar: (file: Blob) => put("/user/avatar", formData({ file })),
+    setAbout: (text: string) => put("/user/about", { text }),
+    blocklist: () => get<{ blocked: string[] }>("/user/blocklist"),
+    privacy: () => get<PrivacySettings>("/user/privacy"),
+    setPrivacy: (settings: Partial<PrivacySettings>) =>
+      put<PrivacySettings>("/user/privacy", settings),
+
+    groups: async () =>
+      (await get<{ groups: Group[] | null }>("/group/list")).groups ?? [],
+    group: (jid: string) => get<Group>(`/group${query({ jid })}`),
+    createGroup: (name: string, participants: string[]) =>
+      post<Group>("/group", { name, participants }),
+    updateParticipants: (
+      jid: string,
+      action: "add" | "remove" | "promote" | "demote",
+      participants: string[]
+    ) => post("/group/participants", { jid, action, participants }),
+    joinGroup: (link: string) => post<{ jid: string }>("/group/join", { link }),
+    leaveGroup: (jid: string) => post("/group/leave", { jid }),
+    setGroupName: (group_jid: string, name: string) =>
+      put("/group/name", { group_jid, name }),
+    setGroupDescription: (group_jid: string, description: string) =>
+      put("/group/description", { group_jid, description }),
+    setGroupIcon: (group_jid: string, file: Blob) =>
+      put(`/group/icon${query({ group_jid })}`, formData({ file })),
+    setGroupSettings: (
+      group_jid: string,
+      settings: { announce?: boolean; locked?: boolean }
+    ) => put("/group/settings", { group_jid, ...settings }),
+    inviteLink: (group_jid: string, reset = false) =>
+      get<{ link: string }>(
+        `/group/invite-link${query({ group_jid, ...(reset && { reset: "true" }) })}`
+      ),
+
+    newsletters: async () =>
+      (await get<Newsletter[] | null>("/newsletter")) ?? [],
+    newsletter: (jid: string) =>
+      get<Newsletter>(`/newsletter/${encodeURIComponent(jid)}`),
+    followNewsletter: (jid: string, follow: boolean) =>
+      post<unknown>("/newsletter/follow", { jid, follow }),
+    muteNewsletter: (jid: string, muted: boolean) =>
+      post<unknown>("/newsletter/mute", { jid, muted }),
+
+    scheduled: async () =>
+      (await get<{ scheduled: ScheduledMessage[] }>("/scheduled")).scheduled,
+    schedule: (body: {
+      phone: string
+      message: string
+      scheduled_at: string
+    }) => post<ScheduledMessage>("/scheduled", body),
+    queued: async () =>
+      (await get<{ queued: QueuedMessage[] }>("/queue")).queued,
+    enqueue: (body: { phone: string; message: string }) =>
+      post<QueuedMessage>("/queue", body),
+
+    proxy: () => get<{ proxy_url: string }>("/proxy"),
+    setProxy: (proxy_url: string) =>
+      put<{ proxy_url: string }>("/proxy", { proxy_url }),
+    keys: async () => (await get<{ keys: DeviceKey[] }>("/keys")).keys,
+    createKey: (label: string) => post<DeviceKey>("/keys", { label }),
+  }
+}

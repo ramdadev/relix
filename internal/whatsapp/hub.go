@@ -3,6 +3,7 @@ package whatsapp
 import (
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/gorilla/websocket"
 )
@@ -11,6 +12,7 @@ import (
 type Hub struct {
 	mu      sync.RWMutex
 	clients map[*websocket.Conn]struct{}
+	writeMu sync.Mutex // gorilla/websocket panics on concurrent writes to one conn
 }
 
 func newHub() *Hub {
@@ -38,7 +40,10 @@ func (h *Hub) Broadcast(msg []byte) {
 	}
 	h.mu.RUnlock()
 
+	h.writeMu.Lock()
+	defer h.writeMu.Unlock()
 	for _, c := range conns {
+		c.SetWriteDeadline(time.Now().Add(5 * time.Second))
 		if err := c.WriteMessage(websocket.TextMessage, msg); err != nil {
 			slog.Warn("ws write error, dropping client", "err", err)
 			h.Unregister(c)
