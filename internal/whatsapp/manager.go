@@ -127,6 +127,9 @@ func databaseSource(cfg config.DatabaseConfig) (driver, dsn string) {
 		}
 		dsn = "file:" + dsn + "?" + sqliteWait
 	}
+	if driver == "postgres" {
+		driver = "pgx" // the name the PostgreSQL driver registers
+	}
 	return driver, dsn
 }
 
@@ -151,6 +154,10 @@ func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, we
 	}
 
 	// CREATE TABLE statements differ between dialects.
+	timeType := "DATETIME"
+	if driver == "pgx" {
+		timeType = "TIMESTAMPTZ"
+	}
 	createWebhooks := `CREATE TABLE IF NOT EXISTS relix_device_webhooks (phone TEXT PRIMARY KEY, webhook_url TEXT NOT NULL)`
 
 	var createScheduled string
@@ -201,7 +208,7 @@ func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, we
 	if _, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS relix_device_proxy (
 		device_id  TEXT PRIMARY KEY,
 		proxy_url  TEXT NOT NULL,
-		updated_at DATETIME NOT NULL
+		updated_at `+timeType+` NOT NULL
 	)`); err != nil {
 		db.Close()
 		return nil, err
@@ -210,7 +217,7 @@ func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, we
 		key        TEXT PRIMARY KEY,
 		device_id  TEXT NOT NULL,
 		label      TEXT NOT NULL DEFAULT '',
-		created_at DATETIME NOT NULL
+		created_at `+timeType+` NOT NULL
 	)`); err != nil {
 		db.Close()
 		return nil, err
@@ -1779,7 +1786,8 @@ func (m *Manager) SetDeviceProxy(ctx context.Context, deviceID, proxyURL string)
 		return err
 	}
 	_, err := m.db.ExecContext(ctx,
-		`INSERT OR REPLACE INTO relix_device_proxy (device_id, proxy_url, updated_at) VALUES (?, ?, ?)`,
+		m.rewrite(`INSERT INTO relix_device_proxy (device_id, proxy_url, updated_at) VALUES (?, ?, ?)
+			ON CONFLICT (device_id) DO UPDATE SET proxy_url = excluded.proxy_url, updated_at = excluded.updated_at`),
 		deviceID, proxyURL, time.Now().UTC(),
 	)
 	if err != nil {
@@ -1798,7 +1806,7 @@ func (m *Manager) SetDeviceProxy(ctx context.Context, deviceID, proxyURL string)
 func (m *Manager) GetDeviceProxy(ctx context.Context, deviceID string) (string, error) {
 	var proxyURL string
 	err := m.db.QueryRowContext(ctx,
-		`SELECT proxy_url FROM relix_device_proxy WHERE device_id = ?`, deviceID,
+		m.rewrite(`SELECT proxy_url FROM relix_device_proxy WHERE device_id = ?`), deviceID,
 	).Scan(&proxyURL)
 	if err == sql.ErrNoRows {
 		return "", nil
@@ -1809,7 +1817,7 @@ func (m *Manager) GetDeviceProxy(ctx context.Context, deviceID string) (string, 
 // RemoveDeviceProxy removes the proxy setting for a device.
 func (m *Manager) RemoveDeviceProxy(ctx context.Context, deviceID string) error {
 	_, err := m.db.ExecContext(ctx,
-		`DELETE FROM relix_device_proxy WHERE device_id = ?`, deviceID,
+		m.rewrite(`DELETE FROM relix_device_proxy WHERE device_id = ?`), deviceID,
 	)
 	return err
 }
@@ -1833,7 +1841,7 @@ func (m *Manager) CreateDeviceKey(ctx context.Context, deviceID, label string) (
 	key := hex.EncodeToString(b)
 	now := time.Now().UTC()
 	_, err := m.db.ExecContext(ctx,
-		`INSERT INTO relix_device_keys (key, device_id, label, created_at) VALUES (?, ?, ?, ?)`,
+		m.rewrite(`INSERT INTO relix_device_keys (key, device_id, label, created_at) VALUES (?, ?, ?, ?)`),
 		key, deviceID, label, now,
 	)
 	if err != nil {
@@ -1845,7 +1853,7 @@ func (m *Manager) CreateDeviceKey(ctx context.Context, deviceID, label string) (
 // ListDeviceKeys returns all keys for a device.
 func (m *Manager) ListDeviceKeys(ctx context.Context, deviceID string) ([]DeviceKey, error) {
 	rows, err := m.db.QueryContext(ctx,
-		`SELECT key, device_id, label, created_at FROM relix_device_keys WHERE device_id = ? ORDER BY created_at ASC`,
+		m.rewrite(`SELECT key, device_id, label, created_at FROM relix_device_keys WHERE device_id = ? ORDER BY created_at ASC`),
 		deviceID,
 	)
 	if err != nil {
@@ -1865,7 +1873,7 @@ func (m *Manager) ListDeviceKeys(ctx context.Context, deviceID string) ([]Device
 
 // RevokeDeviceKey deletes a key.
 func (m *Manager) RevokeDeviceKey(ctx context.Context, key string) error {
-	res, err := m.db.ExecContext(ctx, `DELETE FROM relix_device_keys WHERE key = ?`, key)
+	res, err := m.db.ExecContext(ctx, m.rewrite(`DELETE FROM relix_device_keys WHERE key = ?`), key)
 	if err != nil {
 		return err
 	}
@@ -1879,7 +1887,7 @@ func (m *Manager) RevokeDeviceKey(ctx context.Context, key string) error {
 // LookupDeviceKey returns the deviceID for a given key, or "" if not found.
 func (m *Manager) LookupDeviceKey(ctx context.Context, key string) (string, error) {
 	var deviceID string
-	err := m.db.QueryRowContext(ctx, `SELECT device_id FROM relix_device_keys WHERE key = ?`, key).Scan(&deviceID)
+	err := m.db.QueryRowContext(ctx, m.rewrite(`SELECT device_id FROM relix_device_keys WHERE key = ?`), key).Scan(&deviceID)
 	if err == sql.ErrNoRows {
 		return "", nil
 	}
