@@ -4,6 +4,7 @@ import {
   ClockIcon,
   CodeXmlIcon,
   ContactIcon,
+  HeartPulseIcon,
   InboxIcon,
   LayoutDashboardIcon,
   MegaphoneIcon,
@@ -24,6 +25,7 @@ import { useDevices } from "@/lib/queries"
 export const SERVER_PAGES = [
   { path: "/", label: t("Overview"), icon: LayoutDashboardIcon },
   { path: "/devices", label: t("Devices"), icon: SmartphoneIcon },
+  { path: "/system", label: t("Server health"), icon: HeartPulseIcon },
 ]
 
 export const DEVELOPER_PATH = "/developer"

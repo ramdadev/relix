@@ -6,6 +6,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -32,6 +33,8 @@ type device struct {
 	wac        *whatsmeow.Client
 	ownWebhook atomic.Pointer[string] // nil or "" = defaultWebhook
 	broadcast  func([]byte)
+	webhooks   serviceLog
+	connection connectionLog
 	qrMu       sync.RWMutex
 	latestQR   string
 	msgMu      sync.RWMutex
@@ -222,8 +225,14 @@ func (d *device) postWebhook(payload webhookPayload, defaultBody []byte) {
 			resp.Body.Close()
 			if code < 500 {
 				metricWebhookDeliveries.WithLabelValues(d.id, "success").Inc()
+				if code >= 400 { // it arrived, but the address or a login is probably wrong
+					d.webhooks.note(url, fmt.Errorf("the server answered %s", resp.Status))
+				} else {
+					d.webhooks.note(url, nil)
+				}
 				return
 			}
+			err = fmt.Errorf("the server answered %s", resp.Status)
 			slog.Warn("webhook server error", "attempt", attempt+1, "status", code)
 		} else {
 			slog.Warn("webhook request failed", "attempt", attempt+1, "err", err)
@@ -232,6 +241,7 @@ func (d *device) postWebhook(payload webhookPayload, defaultBody []byte) {
 		if attempt >= len(webhookRetryDelays) {
 			slog.Error("webhook gave up after retries", "url", url)
 			metricWebhookDeliveries.WithLabelValues(d.id, "failed").Inc()
+			d.webhooks.note(url, err)
 			return
 		}
 		time.Sleep(webhookRetryDelays[attempt])

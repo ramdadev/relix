@@ -27,6 +27,7 @@ export const queryClient = new QueryClient({
 export const keys = {
   devices: ["devices"] as const,
   metrics: ["metrics"] as const,
+  health: ["health"] as const,
   integrations: ["integrations"] as const,
   openApi: ["openapi"] as const,
   ai: ["ai"] as const,

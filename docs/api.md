@@ -28,7 +28,37 @@ Every endpoint except `/health` needs an API key, as `X-API-Key: <key>` or `Auth
 GET /health
 ```
 
-Response: `{"status": "ok"}`
+Needs no API key. Response: `{"status": "ok"}`, or `{"status": "error"}` with the status `503` when the database doesn't answer. Point your uptime monitor at it. It says nothing about WhatsApp, because restarting Relix wouldn't help there.
+
+```
+GET /api/health
+```
+
+Needs the global API key, and shows the details behind the [Server health](dashboard.md#server-health) page:
+
+```json
+{
+  "status": "warning",
+  "version": "1.3.0",
+  "started_at": "2026-01-12T08:00:00Z",
+  "memory": 48234496,
+  "memory_of": "process",
+  "database": {"status": "ok", "type": "sqlite", "latency_ms": 0.4, "size": 12582912, "disk_free": 53687091200},
+  "numbers": [
+    {"id": "6281234567890", "label": "Shop", "status": "ok", "connection": "connected", "since": "2026-01-15T07:12:00Z", "drops": 1}
+  ],
+  "outbox": {"status": "ok", "queued": 0, "queue_failed": 0, "scheduled_overdue": 0, "broadcasts": 1, "broadcasts_paused": 0},
+  "webhook": {"status": "warning", "done": 120, "last_error": "the server answered 404 Not Found", "last_error_at": "2026-01-15T09:00:00Z"},
+  "chatwoot": {"status": "off", "done": 0},
+  "n8n": {"status": "off", "done": 0},
+  "ai": {"status": "ok", "done": 12, "last_done_at": "2026-01-15T09:00:00Z"}
+}
+```
+
+- Each part is `ok`, `warning`, `error` or `off` (not set up). The `status` at the top is the worst of them.
+- `connection` is `connected`, `disconnected`, `logged_out` or `banned`.
+- `memory_of` is `process` on Linux: the memory of all of Relix, as `htop` shows it. Elsewhere it is `data`, which leaves out the program itself.
+- Sizes are in bytes. `disk_free` is only there with SQLite. Counts start with the server.
 
 ---
 

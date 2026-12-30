@@ -53,6 +53,7 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 - **Chat names and labels** — give chats your own name and coloured labels, and filter the inbox by them
 - **Contacts** — search the contacts of the linked phone, add your own in Relix, and pick them as recipients
 - **WebSocket events** — all webhook events and saved messages in real time
+- **Server health** — a page and API that show whether the database, numbers, webhook and other services work, and `/health` for uptime monitors
 - **Prometheus metrics** — `messages_sent`, `messages_received`, `webhook_deliveries`, `devices_connected`
 - **Group management** — create, update, join, leave, rename, describe, icon, settings, invite link
 - **User operations** — profile picture, About text, blocklist, block/unblock, privacy settings, presence subscribe

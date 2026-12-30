@@ -1399,6 +1399,55 @@ export default {
   "It disappears from WhatsApp for everyone.":
     "Status ini hilang dari WhatsApp untuk semua orang.",
 
+  // pages/system.tsx
+  "Server health": "Kesehatan server",
+  Good: "Baik",
+  "Needs attention": "Perlu dicek",
+  Problem: "Bermasalah",
+  "Not in use": "Tidak dipakai",
+  "Logged out on the phone": "Dikeluarkan dari ponsel",
+  "Banned by WhatsApp": "Diblokir WhatsApp",
+  "Checked again every 10 seconds while this page is open.":
+    "Dicek ulang setiap 10 detik selama halaman ini terbuka.",
+  "Check now": "Cek sekarang",
+  "What you see below is from {time}.":
+    "Yang tampil di bawah adalah data dari {time}.",
+  "Everything works": "Semuanya berjalan baik",
+  "Relix works, but something needs attention":
+    "Relix berjalan, tetapi ada yang perlu dicek",
+  "Something doesn't work": "Ada yang tidak berjalan",
+  "The details are below.": "Rinciannya ada di bawah.",
+  "Running for": "Berjalan selama",
+  Version: "Versi",
+  Memory: "Memori",
+  "Memory for data": "Memori untuk data",
+  "Database size": "Ukuran database",
+  "Free disk space": "Sisa ruang disk",
+  "WhatsApp numbers": "Nomor WhatsApp",
+  "Relix reconnects by itself when the connection drops.":
+    "Relix menyambung ulang sendiri saat koneksi terputus.",
+  "{state} since {time}": "{state} sejak {time}",
+  "connection lost {count} times": "koneksi terputus {count} kali",
+  "Not set up.": "Belum diatur.",
+  "Nothing to do yet since the server started.":
+    "Belum ada pekerjaan sejak server dimulai.",
+  Database: "Database",
+  "Outgoing messages": "Pesan keluar",
+  "What Relix needs, and what it passes messages on to.":
+    "Yang dibutuhkan Relix, dan tujuan penerusan pesannya.",
+  "{count} requests delivered.": "{count} permintaan terkirim.",
+  "{count} messages passed on.": "{count} pesan diteruskan.",
+  "{type}, answers in {ms} ms": "{type}, menjawab dalam {ms} md",
+  "the disk is almost full": "disk hampir penuh",
+  "{count} in the queue failed in the last 24 hours":
+    "{count} di antrean gagal dalam 24 jam terakhir",
+  "{count} scheduled messages are late": "{count} pesan terjadwal terlambat",
+  "{count} broadcasts were paused because of a problem":
+    "{count} broadcast dijeda karena ada masalah",
+  "{count} waiting in the queue": "{count} menunggu di antrean",
+  "{count} broadcasts running": "{count} broadcast berjalan",
+  "Nothing is waiting.": "Tidak ada yang menunggu.",
+
   // What the server answers. Messages that are not listed stay in English.
   "This number isn't on WhatsApp.": "Nomor ini tidak ada di WhatsApp.",
   "Relix stopped while sending this, so it may or may not have arrived.":

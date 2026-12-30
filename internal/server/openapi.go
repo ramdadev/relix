@@ -82,7 +82,25 @@ func buildOpenAPISpec() map[string]any {
 					"security": []any{},
 					"responses": map[string]any{
 						"200": resp(`{"status":"ok"}`),
+						"503": map[string]any{"description": "The database doesn't answer"},
 					},
+				},
+			},
+			"/api/health": map[string]any{
+				"get": map[string]any{
+					"tags":        []any{"System"},
+					"summary":     "See how Relix and everything it talks to is doing",
+					"description": "Each part is `ok`, `warning`, `error` or `off` (not set up). `status` is the worst of them. Counts start with the server.",
+					"responses": map[string]any{"200": resp(map[string]any{
+						"status": "warning", "version": "1.3.0", "started_at": "2026-01-12T08:00:00Z", "memory": 48234496, "memory_of": "process",
+						"database": map[string]any{"status": "ok", "type": "sqlite", "latency_ms": 0.4, "size": 12582912, "disk_free": 53687091200},
+						"numbers": []any{map[string]any{"id": "6281234567890", "label": "Shop", "status": "ok", "connection": "connected", "since": "2026-01-15T07:12:00Z", "drops": 1}},
+						"outbox":   map[string]any{"status": "ok", "queued": 0, "queue_failed": 0, "scheduled_overdue": 0, "broadcasts": 1, "broadcasts_paused": 0},
+						"webhook":  map[string]any{"status": "warning", "done": 120, "last_done_at": "2026-01-15T08:30:00Z", "last_error": "the server answered 404 Not Found", "last_error_at": "2026-01-15T09:00:00Z"},
+						"chatwoot": map[string]any{"status": "off", "done": 0},
+						"n8n":      map[string]any{"status": "off", "done": 0},
+						"ai":       map[string]any{"status": "ok", "done": 12, "last_done_at": "2026-01-15T09:00:00Z"},
+					})},
 				},
 			},
 			"/metrics": map[string]any{

@@ -156,6 +156,7 @@ type integrations struct {
 	template *template.Template // nil = JSON
 	chatwoot *chatwoot.Client   // nil = off
 	n8n      *n8n.Client        // nil = off
+	n8nLog   serviceLog
 }
 
 func newIntegrations(s Integrations) *integrations {
@@ -178,7 +179,9 @@ func newIntegrations(s Integrations) *integrations {
 func (in *integrations) forward(p webhookPayload) {
 	if in.n8n != nil {
 		go func() {
-			if err := in.n8n.Send(context.Background(), p.From, p.PushName, p.MessageID, p.Message, p.Time); err != nil {
+			err := in.n8n.Send(context.Background(), p.From, p.PushName, p.MessageID, p.Message, p.Time)
+			in.n8nLog.note("n8n", err)
+			if err != nil {
 				slog.Warn("n8n delivery failed", "from", p.From, "err", err)
 			}
 		}()

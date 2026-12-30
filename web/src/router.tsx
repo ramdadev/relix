@@ -24,6 +24,7 @@ export const router = createBrowserRouter([
         children: [
           { index: true, lazy: page(() => import("@/pages/overview")) },
           { path: "devices", lazy: page(() => import("@/pages/devices")) },
+          { path: "system", lazy: page(() => import("@/pages/system")) },
           { path: "ai", lazy: page(() => import("@/pages/ai")) },
           {
             path: "integrations",

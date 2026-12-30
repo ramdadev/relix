@@ -357,3 +357,56 @@ export type LiveEvent =
       /** What the phone says it has left; empty when it doesn't say. */
       status: "" | "more" | "end" | "no_access"
     }
+
+export type HealthStatus = "ok" | "warning" | "error" | "off"
+
+/** Something that Relix sends requests to. Counts start with the server. */
+export type ServiceHealth = {
+  status: HealthStatus
+  done: number
+  last_done_at?: string
+  last_error?: string
+  last_error_at?: string
+}
+
+export type NumberHealth = {
+  id: string
+  label?: string
+  status: HealthStatus
+  connection: "connected" | "disconnected" | "logged_out" | "banned"
+  since?: string
+  reason?: string
+  /** How often the connection was lost since the server started. */
+  drops: number
+}
+
+export type Health = {
+  status: HealthStatus
+  version: string
+  started_at: string
+  /** Bytes, like the other sizes. */
+  memory: number
+  /** All of Relix, or only its data where the system does not tell. */
+  memory_of: "process" | "data"
+  database: {
+    status: HealthStatus
+    type: "sqlite" | "postgres"
+    latency_ms: number
+    size?: number
+    disk_free?: number
+    error?: string
+  }
+  numbers: NumberHealth[]
+  outbox: {
+    status: HealthStatus
+    queued: number
+    queue_failed: number
+    scheduled_overdue: number
+    broadcasts: number
+    broadcasts_paused: number
+  }
+  webhook: ServiceHealth
+  chatwoot: ServiceHealth
+  n8n: ServiceHealth
+  ai: ServiceHealth
+}

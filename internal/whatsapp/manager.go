@@ -92,6 +92,7 @@ type Manager struct {
 	chatwoot        chatwootBridge
 	broadcasts      broadcasts
 	dbDriver        string // "sqlite" or "pgx"
+	dbFile          string // for sqlite
 }
 
 // rewrite replaces ? placeholders with $1, $2, … for PostgreSQL.
@@ -274,6 +275,7 @@ func NewManager(ctx context.Context, cfg config.Config) (*Manager, error) {
 		db:              db,
 		Hub:             newHub(),
 		dbDriver:        driver,
+		dbFile:          databaseFile(dsn),
 	}
 	if err := m.initIntegrations(ctx, cfg); err != nil {
 		db.Close()

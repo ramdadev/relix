@@ -202,6 +202,7 @@ func (d *device) handleOtherEvent(evt any) {
 	case *events.StreamReplaced:
 		d.emitConnection("disconnected", "another program connected as this device")
 	case *events.LoggedOut:
+		d.connection.note("logged_out", "")
 		d.emit(webhookPayload{Event: "connection", Status: "logged_out"})
 	case *events.TemporaryBan:
 		d.emitConnection("banned", v.String())
@@ -302,6 +303,7 @@ func (d *device) emitCall(call types.BasicCallMeta, status string, video bool, r
 
 // emitConnection leaves out numbers that aren't linked yet: those only wait for a QR scan.
 func (d *device) emitConnection(status, reason string) {
+	d.connection.note(status, strings.TrimSpace(reason))
 	if d.wac.Store.ID != nil {
 		d.emit(webhookPayload{Event: "connection", Status: status, Reason: strings.TrimSpace(reason)})
 	}

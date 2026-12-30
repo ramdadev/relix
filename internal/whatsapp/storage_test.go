@@ -92,6 +92,7 @@ func testStorage(t *testing.T, db config.DatabaseConfig) {
 	testHistory(t, m)
 	testAISkills(t, m)
 	testBroadcasts(t, m)
+	testHealth(t, m)
 	m.db.Close()
 
 	m = open() // a restart keeps everything

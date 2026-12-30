@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -111,8 +112,20 @@ func matchCIDR(cidr, ip string) bool {
 }
 
 func (h *handler) health(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
 	w.Header().Set("Content-Type", "application/json")
+	if err := h.mgr.Ping(ctx); err != nil {
+		slog.Warn("the database doesn't answer", "err", err)
+		w.WriteHeader(http.StatusServiceUnavailable)
+		w.Write([]byte(`{"status":"error"}`))
+		return
+	}
 	w.Write([]byte(`{"status":"ok"}`))
+}
+
+func (h *handler) serverHealth(w http.ResponseWriter, r *http.Request) {
+	jsonOK(w, h.mgr.Health(r.Context()))
 }
 
 func (h *handler) listDevices(w http.ResponseWriter, r *http.Request) {

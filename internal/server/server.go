@@ -32,6 +32,7 @@ func (s *Server) routes() {
 	rl := newRateLimiter(s.cfg.RateLimit)
 
 	s.mux.HandleFunc("GET /health", h.health)
+	s.mux.HandleFunc("GET /api/health", rl(h.auth(h.serverHealth)))
 	s.mux.HandleFunc("GET /metrics", h.auth(promhttp.Handler().ServeHTTP)) // names the linked numbers
 	s.mux.HandleFunc("GET /ws", h.authWS(h.wsEvents))
 	s.mux.HandleFunc("POST /mcp", h.mcpServe(s.mux))

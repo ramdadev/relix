@@ -64,4 +64,28 @@ export default {
       other:
         "{count} people have an empty cell for a tag in the message, so that part stays blank.",
     },
+  "connection lost {count} times": {
+    one: "connection lost {count} time",
+    other: "connection lost {count} times",
+  },
+  "{count} requests delivered.": {
+    one: "{count} request delivered.",
+    other: "{count} requests delivered.",
+  },
+  "{count} messages passed on.": {
+    one: "{count} message passed on.",
+    other: "{count} messages passed on.",
+  },
+  "{count} scheduled messages are late": {
+    one: "{count} scheduled message is late",
+    other: "{count} scheduled messages are late",
+  },
+  "{count} broadcasts were paused because of a problem": {
+    one: "{count} broadcast was paused because of a problem",
+    other: "{count} broadcasts were paused because of a problem",
+  },
+  "{count} broadcasts running": {
+    one: "{count} broadcast running",
+    other: "{count} broadcasts running",
+  },
 } satisfies Messages

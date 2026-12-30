@@ -34,6 +34,7 @@ The top bar shows the page you are on and the number you are working with, which
 |------|----------|
 | Overview | Connection state, message and webhook counters, shortcuts to common tasks, recent messages |
 | Devices | Link a number by QR code or pairing code, label it, change its webhook URL, reconnect, remove |
+| Server health | Whether the database, numbers, webhook, Chatwoot, n8n and AI work, and what waits to be sent |
 | Inbox | Saved chats, updated live: reply, react, edit, delete, star, pin, forward, mark as read, download media, load older messages, name and label chats, set the AI per chat |
 | Send message | Text, image, video, audio, document, sticker, location, contact, poll, mention, buttons (experimental) |
 | Broadcast | Send a personal message to many people from a list or CSV file, pause or cancel it, see who got and read it |
@@ -76,6 +77,17 @@ The Status page posts a text, photo, video or voice recording, from your compute
 - **Deleting** one takes it back on WhatsApp too.
 - Statuses posted before version 1.3.0 don't show up, and neither do those of other people.
 - They are stored [encrypted](configuration.md#encryption) and disappear after 24 hours.
+
+## Server health
+
+The page checks every 10 seconds how Relix is doing.
+
+- **Numbers:** connected or not, since when, and how often the connection was lost since the server started.
+- **Database:** how fast it answers and how big it is. With SQLite it also warns when less than 1 GB of disk space is left.
+- **Outgoing messages:** what waits in the queue, scheduled messages that are late, and broadcasts that Relix paused because of a problem.
+- **Webhook, Chatwoot, n8n and AI:** the last error, until a request works again. A webhook that answers with an error such as 404 shows here too.
+
+To be warned when the server is down, point an uptime monitor at [`/health`](api.md#health-check).
 
 ## Contacts
 

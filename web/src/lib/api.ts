@@ -17,6 +17,7 @@ import type {
   Device,
   DeviceKey,
   Group,
+  Health,
   HistorySettings,
   Label,
   MessagePage,
@@ -286,6 +287,7 @@ export const api = {
   removeDevice: (id: string) =>
     request<void>("DELETE", `/api/devices/${encodeURIComponent(id)}`),
   openApi: () => request<OpenApiSpec>("GET", "/openapi.json"),
+  health: () => request<Health>("GET", "/api/health"),
   integrations: () => request<Integrations>("GET", "/api/integrations"),
   setIntegrations: (change: IntegrationsChange) =>
     request<Integrations>("PUT", "/api/integrations", change),

@@ -64,6 +64,7 @@ func TestDashboardPassword(t *testing.T) {
 		c.do("GET", path, "", http.StatusUnauthorized)
 	}
 	c.do("GET", "/health", "", http.StatusOK)
+	c.do("GET", "/api/health", "", http.StatusUnauthorized)
 	if got := c.do("GET", "/api/auth", "", http.StatusOK); !strings.Contains(got, `"setup_required":true`) {
 		t.Errorf("fresh server state = %s", got)
 	}
