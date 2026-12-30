@@ -2,6 +2,27 @@
 
 The notes under a version become its GitHub release.
 
+## v1.5.0
+
+### Highlights
+
+- **Repeating messages:** send a text every day, on chosen weekdays or once a month, until a date or a number of messages. Pause, edit or skip one, and see what happened each time. See [Repeating messages](https://github.com/ramdadev/relix/blob/main/docs/dashboard.md#repeating-messages). Also in the [API](https://github.com/ramdadev/relix/blob/main/docs/api.md#repeating-messages) and as MCP tools.
+- **Update from the dashboard:** Relix looks for a new release once a day and tells you in the menu. **Update now** on the Server health page downloads it, checks it and restarts; if it can't start, Relix goes back to the version before. The check can be turned off, and nothing is installed without your click. See [New versions](https://github.com/ramdadev/relix/blob/main/docs/dashboard.md#new-versions). Also in the [API](https://github.com/ramdadev/relix/blob/main/docs/api.md#new-versions).
+- **Pin and archive chats** in the inbox. It works both ways: what you pin or archive on the phone shows in Relix, and the other way round. See [Pinned and archived chats](https://github.com/ramdadev/relix/blob/main/docs/dashboard.md#pinned-and-archived-chats). Also in the [API](https://github.com/ramdadev/relix/blob/main/docs/api.md#change-a-chat) and in the MCP tools `list_chats` and `update_chat`.
+
+### Changed
+
+- Server health also counts scheduled messages that failed or were missed in the last 24 hours, as `scheduled_failed` in the API.
+- Removing a number cancels its scheduled messages.
+- Labels in the inbox list are next to the name, so every chat has the same height. A chat with more labels shows the first one and how many others there are.
+
+### Fixed
+
+- A scheduled message that is due while the number is offline waits up to 24 hours for it, instead of failing at once.
+- A scheduled message is no longer sent twice when Relix stops at the moment it sends it.
+- A scheduled message that failed shows the reason.
+- Long options no longer stick out of their list, such as under Profile & privacy in Indonesian.
+
 ## v1.4.0
 
 ### Highlights
