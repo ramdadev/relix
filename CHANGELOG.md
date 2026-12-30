@@ -2,25 +2,37 @@
 
 The notes under a version become its GitHub release.
 
-## Unreleased
+## v1.3.0
 
+### Highlights
+
+- **Answer WhatsApp from Chatwoot:** what agents write goes to WhatsApp, with files, and they see when it was read or why it failed. Media, groups and messages from the phone now appear in Chatwoot too, and the AI stops in a chat once an agent answers there. See [Chatwoot](https://github.com/ramdadev/relix/blob/main/docs/integrations.md#chatwoot).
 - **The dashboard speaks Indonesian.** It follows the language of your browser, and you can change it in the account menu or on the sign-in page. See [Language](https://github.com/ramdadev/relix/blob/main/docs/dashboard.md#language).
-- **Quick search:** press Ctrl K (⌘ K on a Mac) to jump to a page, a chat or a number.
 - **Contacts:** the Contacts page lists the people in the phone's address book, and lets you add your own in Relix with an encrypted name. Pick them, also by label, when you send a message or a broadcast. Available in the [API](https://github.com/ramdadev/relix/blob/main/docs/api.md#list-contacts) and as the MCP tool `list_contacts`. See [Contacts](https://github.com/ramdadev/relix/blob/main/docs/dashboard.md#contacts).
 - **Video and voice statuses**, with a recorder for your voice, and a choice of who can see each status: everyone, only some contacts, or everyone except some.
 - **See and delete your statuses:** the Status page lists what the number posted in the last 24 hours, also from the phone. Files can be uploaded from your computer instead of only linked. Also in the [API](https://github.com/ramdadev/relix/blob/main/docs/api.md#list-your-statuses) and as MCP tools.
-- **Answer WhatsApp from Chatwoot:** what agents write goes to WhatsApp, with files, and they see when it was read or why it failed. Media, groups and messages from the phone now appear in Chatwoot too, and the AI stops in a chat once an agent answers there. See [Chatwoot](https://github.com/ramdadev/relix/blob/main/docs/integrations.md#chatwoot).
-- **If you already use Chatwoot,** check two things under **Integrations**: the token has to be the access token of a user, because Chatwoot refuses those of agent bots, and the new **Address for answers** has to be entered in the Chatwoot inbox, which has to be of the type API. Group messages now go to a conversation of the group instead of the sender's.
-- **More webhook events:** sent messages, delivered and read receipts, edits, deletions, reactions, poll votes, group changes, calls, and numbers that disconnect or are logged out. They are off until you choose them under **Integrations**, and an empty `events` list now means `message` and `presence`. The WebSocket sends all of them. See [Events](https://github.com/ramdadev/relix/blob/main/docs/webhooks.md#events).
-- The `message` event now also covers stickers, locations, contacts, polls and button replies, and has `quoted_id` for replies.
-- Polls that Relix sends include the key that votes are encrypted with.
-- Webhook servers that don't answer within 30 seconds count as failed.
+- **More webhook events:** sent messages, delivered and read receipts, edits, deletions, reactions, poll votes, group changes, calls, and numbers that disconnect or are logged out. They are off until you choose them under **Integrations**. The WebSocket sends all of them. See [Events](https://github.com/ramdadev/relix/blob/main/docs/webhooks.md#events).
+
+### Also new
+
 - **Custom webhook formats are easier:** click tags to insert values, start from an example, and see a preview for each event while you type. The new template function `json` takes care of quotes and escapes.
+- **Quick search:** press Ctrl K (⌘ K on a Mac) to jump to a page, a chat or a number.
 - The webhook's signing secret can be generated with one click.
 - The top bar shows where you are, and keeps language, theme and password in one menu.
 - The Relix logo shows while a page opens.
-- Buttons are marked as experimental on the Send message page, because WhatsApp often hides them.
 - Dates and numbers in the dashboard follow the chosen language.
+
+### Fixed
+
+- Votes on polls that Relix sends can be read. Before, those polls lacked the key that votes are encrypted with.
+
+### Changed
+
+- **If you already use Chatwoot,** check two things under **Integrations**: the token has to be the access token of a user, because Chatwoot refuses those of agent bots, and the new **Address for answers** has to be entered in the Chatwoot inbox, which has to be of the type API. Group messages now go to a conversation of the group instead of the sender's.
+- An empty `webhook.events` list now means `message` and `presence`, instead of all events.
+- The `message` event now also covers stickers, locations, contacts, polls and button replies, and has `quoted_id` for replies.
+- Webhook servers that don't answer within 30 seconds count as failed.
+- Buttons are marked as experimental on the Send message page, because WhatsApp often hides them.
 
 ## v1.2.0
 
