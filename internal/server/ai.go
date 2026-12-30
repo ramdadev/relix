@@ -19,8 +19,6 @@ type aiState struct {
 	APIKey    *struct{} `json:"api_key,omitempty"` // hides the embedded field
 	Headers   []string  `json:"headers"`           // names only
 	APIKeySet bool      `json:"api_key_set"`
-	Source    string    `json:"source"`     // "dashboard" once saved through the API, else "config"
-	HasConfig bool      `json:"has_config"` // relix.yaml has settings to go back to
 
 	Status whatsapp.AIStatus `json:"status"`
 }
@@ -38,6 +36,7 @@ type aiChange struct {
 	SkipGroups      *bool             `json:"skip_groups"`
 	MaxHistory      *int              `json:"max_history"`
 	HistoryTTL      *int              `json:"history_ttl"`
+	ReplyDelay      *int              `json:"reply_delay"`
 	DisabledDevices []string          `json:"disabled_devices"`
 }
 
@@ -69,6 +68,7 @@ func (c aiChange) apply(s *whatsapp.AISettings) {
 	set(&s.SkipGroups, c.SkipGroups)
 	set(&s.MaxHistory, c.MaxHistory)
 	set(&s.HistoryTTL, c.HistoryTTL)
+	set(&s.ReplyDelay, c.ReplyDelay)
 	if c.Headers != nil {
 		s.Headers = c.Headers
 	}
@@ -78,20 +78,15 @@ func (c aiChange) apply(s *whatsapp.AISettings) {
 }
 
 func (h *handler) getAI(w http.ResponseWriter, r *http.Request) {
-	settings, saved := h.mgr.AISettings()
+	settings := h.mgr.AISettings()
 	state := aiState{
 		AISettings: settings,
 		Headers:    slices.Sorted(maps.Keys(settings.Headers)),
 		APIKeySet:  settings.APIKey != "",
-		Source:     "config",
-		HasConfig:  h.mgr.HasAIConfig(),
 		Status:     h.mgr.AIStatus(),
 	}
 	if state.Headers == nil {
 		state.Headers = []string{}
-	}
-	if saved {
-		state.Source = "dashboard"
 	}
 	jsonOK(w, state)
 }
@@ -143,7 +138,7 @@ func (h *handler) testAI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	settings, _ := h.mgr.AISettings()
+	settings := h.mgr.AISettings()
 	body.Settings.apply(&settings)
 	start := time.Now()
 	reply, err := h.mgr.TryAI(r.Context(), settings, turns)

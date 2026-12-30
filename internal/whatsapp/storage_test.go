@@ -32,7 +32,7 @@ func testStorage(t *testing.T, db config.DatabaseConfig) {
 	ctx := t.Context()
 	open := func() *Manager {
 		t.Helper()
-		m, err := NewManager(ctx, db, "", "", "", nil, config.AIConfig{}, config.ChatwootConfig{}, config.N8nConfig{})
+		m, err := NewManager(ctx, config.Config{Database: db})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -86,10 +86,11 @@ func testStorage(t *testing.T, db config.DatabaseConfig) {
 	}
 	check(m.CancelQueuedMessage(ctx, queued.ID))
 
-	m.saveWebhookURL(id, "https://one.example")
-	m.saveWebhookURL(id, "https://two.example")
+	check(m.saveWebhookURL(ctx, id, "https://one.example"))
+	check(m.saveWebhookURL(ctx, id, "https://two.example"))
 	check(m.UpdateAISettings(ctx, func(s *AISettings) { s.SystemPrompt = "Be nice" }))
 	testHistory(t, m)
+	testAISkills(t, m)
 	m.db.Close()
 
 	m = open() // a restart keeps everything
@@ -97,8 +98,8 @@ func testStorage(t *testing.T, db config.DatabaseConfig) {
 	if got := m.loadWebhookURLs(ctx)[id]; got != "https://two.example" {
 		t.Errorf("webhook = %q", got)
 	}
-	if s, saved := m.AISettings(); !saved || s.SystemPrompt != "Be nice" {
-		t.Errorf("AI settings = %+v, saved %v", s, saved)
+	if s := m.AISettings(); s.SystemPrompt != "Be nice" {
+		t.Errorf("AI settings = %+v", s)
 	}
 	if s := m.HistorySettings(); !s.Save || s.Days != 90 {
 		t.Errorf("history settings = %+v", s)

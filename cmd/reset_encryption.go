@@ -14,7 +14,8 @@ var resetEncryptionCmd = &cobra.Command{
 	Short: "Delete all saved, scheduled and queued messages, for when the encryption key is lost",
 	Long: `Delete all saved, scheduled and queued messages, for when the encryption key is lost.
 
-Stop Relix first. Linked numbers and settings are kept, and so are the messages on the phones.`,
+Stop Relix first. The names you gave to chats, AI skills and AI instructions per chat are
+deleted too. Linked numbers, labels and settings are kept, and so are the messages on the phones.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if db := cmd.Flags().Lookup("db"); db.Changed {
@@ -28,7 +29,7 @@ Stop Relix first. Linked numbers and settings are kept, and so are the messages 
 		if err := whatsapp.ResetEncryption(cmd.Context(), cfg.Database); err != nil {
 			return fmt.Errorf("deleting the messages from the database: %w", err)
 		}
-		fmt.Println("Saved, scheduled and queued messages deleted. Relix encrypts new ones with the current key, or creates one, the next time it starts.")
+		fmt.Println("Saved, scheduled and queued messages, chat names, AI skills and AI instructions per chat deleted. Relix encrypts new ones with the current key, or creates one, the next time it starts.")
 		return nil
 	},
 }

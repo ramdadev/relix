@@ -44,20 +44,40 @@ const bubbleVariants = cva(
 function Bubble({
   variant = "default",
   align = "start",
+  tail = false,
   className,
+  children,
   ...props
 }: React.ComponentProps<"div"> &
   VariantProps<typeof bubbleVariants> & {
     align?: "start" | "end"
+    /** Points to the sender. For the first of several bubbles; default and muted only. */
+    tail?: boolean
   }) {
   return (
     <div
       data-slot="bubble"
       data-variant={variant}
       data-align={align}
+      data-tail={tail || undefined}
       className={cn(bubbleVariants({ variant }), className)}
       {...props}
-    />
+    >
+      {tail && <BubbleTail />}
+      {children}
+    </div>
+  )
+}
+
+function BubbleTail() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 9 13"
+      className="pointer-events-none absolute top-0 right-full -mr-px h-3.25 w-2.25 fill-primary group-data-[align=end]/bubble:right-auto group-data-[align=end]/bubble:left-full group-data-[align=end]/bubble:mr-0 group-data-[align=end]/bubble:-ml-px group-data-[align=end]/bubble:-scale-x-100 group-data-[variant=muted]/bubble:fill-muted"
+    >
+      <path d="M9 0H1.8C.3 0-.4 1.6.6 2.7L9 13Z" />
+    </svg>
   )
 }
 
@@ -71,7 +91,7 @@ function BubbleContent({
     props: mergeProps<"div">(
       {
         className: cn(
-          "w-fit max-w-full min-w-0 overflow-hidden rounded-3xl border border-transparent px-3 py-2.5 text-sm leading-relaxed wrap-break-word group-data-[align=end]/bubble:self-end [button]:text-left [button,a]:transition-colors [button,a]:outline-none [button,a]:focus-visible:border-ring [button,a]:focus-visible:ring-3 [button,a]:focus-visible:ring-ring/30",
+          "w-fit max-w-full min-w-0 overflow-hidden rounded-3xl border border-transparent px-3 py-2.5 text-sm leading-relaxed wrap-break-word group-data-tail/bubble:rounded-tl-none group-data-[align=end]/bubble:self-end group-data-[align=end]/bubble:group-data-tail/bubble:rounded-tl-3xl group-data-[align=end]/bubble:group-data-tail/bubble:rounded-tr-none [button]:text-left [button,a]:transition-colors [button,a]:outline-none [button,a]:focus-visible:border-ring [button,a]:focus-visible:ring-3 [button,a]:focus-visible:ring-ring/30",
           className
         ),
       },

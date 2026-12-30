@@ -2,8 +2,7 @@ import { useSyncExternalStore } from "react"
 
 /** `setup` means nobody has chosen the master password yet. */
 export type AuthState =
-  | { status: "loading" | "signed-in" | "signed-out" }
-  | { status: "setup"; needsApiKey: boolean }
+  | { status: "loading" | "setup" | "signed-in" | "signed-out" }
   | { status: "error"; message: string }
 
 let state: AuthState = { status: "loading" }

@@ -153,6 +153,40 @@ func (h *handler) setDeviceLabel(w http.ResponseWriter, r *http.Request) {
 	jsonOK(w, map[string]string{"device_id": id, "label": label})
 }
 
+const badWebhookURL = "webhook_url must be a full URL that starts with http:// or https://"
+
+// cleanWebhookURL trims a webhook URL and reports whether it is usable. Empty is fine.
+func cleanWebhookURL(raw string) (string, bool) {
+	raw = strings.TrimSpace(raw)
+	return raw, raw == "" || whatsapp.IsWebURL(raw)
+}
+
+func (h *handler) setDeviceWebhook(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		WebhookURL *string `json:"webhook_url"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.WebhookURL == nil {
+		jsonError(w, "webhook_url required (empty string for the one in Integrations)", http.StatusBadRequest)
+		return
+	}
+	webhook, ok := cleanWebhookURL(*req.WebhookURL)
+	if !ok {
+		jsonError(w, badWebhookURL, http.StatusBadRequest)
+		return
+	}
+	id := r.PathValue("id")
+	if _, ok := h.mgr.DeviceStatus(id); !ok {
+		jsonError(w, "device not found", http.StatusNotFound)
+		return
+	}
+	info, err := h.mgr.SetDeviceWebhook(r.Context(), id, webhook)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]any{"device_id": id, "webhook_url": info.WebhookURL, "webhook_default": info.WebhookDefault})
+}
+
 type addDeviceReq struct {
 	WebhookURL string `json:"webhook_url"`
 	Label      string `json:"label"`
@@ -167,7 +201,12 @@ func (h *handler) addDevice(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, labelTooLong, http.StatusBadRequest)
 		return
 	}
-	id, err := h.mgr.AddDevice(r.Context(), req.WebhookURL, label)
+	webhook, ok := cleanWebhookURL(req.WebhookURL)
+	if !ok {
+		jsonError(w, badWebhookURL, http.StatusBadRequest)
+		return
+	}
+	id, err := h.mgr.AddDevice(r.Context(), webhook, label)
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -383,7 +422,12 @@ func (h *handler) addDeviceWithPairing(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, labelTooLong, http.StatusBadRequest)
 		return
 	}
-	deviceID, code, err := h.mgr.AddDeviceWithPairing(r.Context(), req.Phone, req.WebhookURL, label)
+	webhook, ok := cleanWebhookURL(req.WebhookURL)
+	if !ok {
+		jsonError(w, badWebhookURL, http.StatusBadRequest)
+		return
+	}
+	deviceID, code, err := h.mgr.AddDeviceWithPairing(r.Context(), req.Phone, webhook, label)
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return

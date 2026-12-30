@@ -18,6 +18,7 @@ import {
 } from "react"
 import { Link } from "react-router"
 
+import { ChatLabels } from "@/components/chat-label"
 import { ContactAvatar } from "@/components/contact-avatar"
 import { EmptyState, QueryState } from "@/components/query-state"
 import { Button } from "@/components/ui/button"
@@ -47,6 +48,8 @@ import { historyAnswer, useLive } from "@/lib/live"
 import { messagePreview } from "@/lib/message-preview"
 import { useAction, useDeviceApi, useHistorySettings } from "@/lib/queries"
 import type { ChatMessage } from "@/lib/types"
+import { ChatAiDialog } from "@/pages/inbox/chat-ai-dialog"
+import { ChatDialog } from "@/pages/inbox/chat-dialog"
 import { MessageRow } from "@/pages/inbox/message-row"
 import { useChatName } from "@/pages/inbox/use-chat-name"
 
@@ -112,7 +115,7 @@ export function Thread({ deviceId, chat }: { deviceId: string; chat: string }) {
           <MessageScrollerProvider autoScroll defaultScrollPosition="end">
             <MessageScroller>
               <MessageScrollerViewport preserveScrollOnPrepend={false}>
-                <MessageScrollerContent className="gap-6 p-4">
+                <MessageScrollerContent className="gap-3 px-2 py-4">
                   <MessageScrollerItem messageId="older">
                     <KeepPosition firstId={thread.data[0].id}>
                       <OlderMessages
@@ -132,7 +135,11 @@ export function Thread({ deviceId, chat }: { deviceId: string; chat: string }) {
                             </Marker>
                           </MessageScrollerItem>
                         )}
-                        <MessageScrollerItem messageId={messages[0].id}>
+                        {/* The padding leaves room for the tails, which would be cut off outside it. */}
+                        <MessageScrollerItem
+                          messageId={messages[0].id}
+                          className="px-3"
+                        >
                           <MessageRow
                             deviceId={deviceId}
                             messages={messages}
@@ -309,6 +316,8 @@ function ThreadHeader({
     (live) => live.presence[deviceId]?.[chat.split("@")[0]]
   )
 
+  const known = useChats(deviceId).data?.find((item) => item.chat === chat)
+
   const phone = formatPhone(chat)
   const detail = isGroupJid(chat)
     ? "Group"
@@ -345,6 +354,15 @@ function ThreadHeader({
           </ItemDescription>
         )}
       </ItemContent>
+      {known && known.labels.length > 0 && (
+        <span className="hidden max-w-[50%] lg:block">
+          <ChatLabels labels={known.labels} />
+        </span>
+      )}
+      {canSendTo(chat) && (
+        <ChatAiDialog key={chat} deviceId={deviceId} chat={chat} />
+      )}
+      {known && <ChatDialog deviceId={deviceId} chat={known} />}
       {isGroupJid(chat) && (
         <Button
           variant="ghost"

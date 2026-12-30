@@ -20,6 +20,17 @@ func buildOpenAPISpec() map[string]any {
 		"schema":      map[string]any{"type": "string"},
 		"example":     "628987654321",
 	}
+	skillParam := map[string]any{
+		"name": "skill", "in": "path", "required": true,
+		"schema":  map[string]any{"type": "string"},
+		"example": "5f0c2b1e-8a7d-4c3e-9b6f-1a2b3c4d5e6f",
+	}
+	skillBody := map[string]any{"name": "Returns", "instructions": "Shoes can be returned within 7 days if they weren't worn outside.", "all_chats": true}
+	skillExample := map[string]any{"id": skillParam["example"]}
+	for k, v := range skillBody {
+		skillExample[k] = v
+	}
+	chatAIExample := map[string]any{"reply": "always", "instructions": "This is a reseller. Give the reseller price.", "skills": []any{skillParam["example"]}}
 	messageExample := map[string]any{
 		"id": "3EB0C767D26A1B2E4F", "chat": "628987654321@s.whatsapp.net",
 		"sender": "628987654321@s.whatsapp.net", "sender_name": "Budi", "from_me": false,
@@ -30,7 +41,7 @@ func buildOpenAPISpec() map[string]any {
 		"openapi": "3.1.0",
 		"info": map[string]any{
 			"title":       "Relix API",
-			"description": "Self-hosted WhatsApp gateway built on [whatsmeow](https://github.com/tulir/whatsmeow). Authenticate all `/api/*` endpoints with the `X-API-Key` header.",
+			"description": "Self-hosted WhatsApp gateway built on [whatsmeow](https://github.com/tulir/whatsmeow). Every endpoint except `/health` needs an API key, as `X-API-Key: <key>` or `Authorization: Bearer <key>`.",
 			"version":     version.Version,
 		},
 		"components": map[string]any{
@@ -52,6 +63,7 @@ func buildOpenAPISpec() map[string]any {
 			map[string]any{"name": "Messages", "description": "Message actions (read, revoke, react, edit, pin, star, download)"},
 			map[string]any{"name": "History", "description": "Stored chats and messages"},
 			map[string]any{"name": "AI", "description": "Automatic replies"},
+			map[string]any{"name": "Integrations", "description": "Where incoming messages are forwarded to"},
 			map[string]any{"name": "Users", "description": "Contact & profile operations"},
 			map[string]any{"name": "Groups", "description": "Group management & admin"},
 			map[string]any{"name": "Scheduled", "description": "Scheduled messages"},
@@ -76,7 +88,6 @@ func buildOpenAPISpec() map[string]any {
 				"get": map[string]any{
 					"tags":    []any{"System"},
 					"summary": "Prometheus metrics",
-					"security": []any{},
 					"responses": map[string]any{
 						"200": map[string]any{
 							"description": "Prometheus text format",
@@ -101,6 +112,7 @@ func buildOpenAPISpec() map[string]any {
 				"post": map[string]any{
 					"tags":    []any{"System"},
 					"summary": "MCP server — JSON-RPC 2.0 endpoint for AI agents",
+					"description": "Accepts the global key or a key for one number, as `X-API-Key` or `Authorization: Bearer`. Add `?readonly=true` for tools that change nothing, or `?only=chats,sending` for some groups of tools.",
 					"requestBody": jsonBody(map[string]any{
 						"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": map[string]any{},
 					}),
@@ -140,7 +152,7 @@ func buildOpenAPISpec() map[string]any {
 						"200": resp([]any{map[string]any{
 							"id": "628123456789", "label": "Online store", "phone": "628123456789",
 							"connected": true, "logged_in": true, "qr_pending": false,
-							"webhook_url": "https://app.com/webhook/number-a",
+							"webhook_url": "https://app.com/webhook/number-a", "webhook_default": false,
 						}}),
 					},
 				},
@@ -174,6 +186,19 @@ func buildOpenAPISpec() map[string]any {
 					"parameters": []any{idParam},
 					"responses": map[string]any{
 						"204": map[string]any{"description": "No Content"},
+					},
+				},
+			},
+			"/api/devices/{id}/webhook": map[string]any{
+				"put": map[string]any{
+					"tags":        []any{"Devices"},
+					"summary":     "Set the webhook URL of a device (empty string for the one in Integrations)",
+					"parameters":  []any{idParam},
+					"requestBody": jsonBody(map[string]any{"webhook_url": "https://app.com/webhook/number-a"}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{
+							"device_id": "628123456789", "webhook_url": "https://app.com/webhook/number-a", "webhook_default": false,
+						}),
 					},
 				},
 			},
@@ -1143,8 +1168,47 @@ func buildOpenAPISpec() map[string]any {
 					"description": "`name` comes from the contacts of the linked phone. Status updates and channels are not stored.",
 					"parameters":  []any{idParam},
 					"responses": map[string]any{"200": resp(map[string]any{"chats": []any{map[string]any{
-						"chat": "628987654321@s.whatsapp.net", "name": "Budi", "unread": 1, "last_message": messageExample,
+						"chat": "628987654321@s.whatsapp.net", "name": "Budi", "custom_name": "", "labels": []any{labelExample}, "unread": 1, "last_message": messageExample,
 					}}})},
+				},
+			},
+			"/api/devices/{id}/chats/{jid}": map[string]any{
+				"put": map[string]any{
+					"tags":        []any{"History"},
+					"summary":     "Name a chat or change its labels",
+					"description": "Only in Relix; WhatsApp and the other person don't see it. Fields you leave out keep their value. `labels` is the full list of label IDs. An empty `name` brings back the name from WhatsApp.",
+					"parameters":  []any{idParam, chatParam},
+					"requestBody": jsonBody(map[string]any{"name": "Budi (reseller)", "labels": []any{labelExample["id"]}}),
+					"responses":   map[string]any{"200": resp(map[string]any{"custom_name": "Budi (reseller)", "labels": []any{labelExample}})},
+				},
+			},
+			"/api/labels": map[string]any{
+				"get": map[string]any{
+					"tags":      []any{"History"},
+					"summary":   "List the labels for chats",
+					"responses": map[string]any{"200": resp(map[string]any{"labels": []any{labelExample}})},
+				},
+				"post": map[string]any{
+					"tags":        []any{"History"},
+					"summary":     "Create a label",
+					"description": "`color` is blue, teal, green, yellow, orange, pink, purple or gray.",
+					"requestBody": jsonBody(map[string]any{"name": "Paid", "color": "green"}),
+					"responses":   map[string]any{"200": resp(labelExample)},
+				},
+			},
+			"/api/labels/{label}": map[string]any{
+				"put": map[string]any{
+					"tags":        []any{"History"},
+					"summary":     "Change a label",
+					"parameters":  []any{labelParam},
+					"requestBody": jsonBody(map[string]any{"name": "Paid", "color": "green"}),
+					"responses":   map[string]any{"200": resp(labelExample)},
+				},
+				"delete": map[string]any{
+					"tags":       []any{"History"},
+					"summary":    "Delete a label, also from the chats that have it",
+					"parameters": []any{labelParam},
+					"responses":  map[string]any{"200": resp(`{"status":"ok"}`)},
 				},
 			},
 			"/api/devices/{id}/chats/{jid}/messages": map[string]any{
@@ -1199,6 +1263,23 @@ func buildOpenAPISpec() map[string]any {
 					"responses":   map[string]any{"200": resp(map[string]any{"save": true, "days": 30})},
 				},
 			},
+			"/api/integrations": map[string]any{
+				"get": map[string]any{
+					"tags":        []any{"Integrations"},
+					"summary":     "Get the webhook, Chatwoot and n8n settings",
+					"description": "The webhook secret and the API keys are never returned.",
+					"responses":   map[string]any{"200": resp(integrationsExample)},
+				},
+				"put": map[string]any{
+					"tags":        []any{"Integrations"},
+					"summary":     "Change the webhook, Chatwoot and n8n settings",
+					"description": "Fields you leave out keep their value. An empty URL turns that part off. Changing the URL of Chatwoot or n8n clears its saved `api_key`, so send the new one along.",
+					"requestBody": jsonBody(map[string]any{
+						"webhook": map[string]any{"url": "https://app.com/webhook", "secret": "your-signing-secret", "events": []any{"message"}},
+					}),
+					"responses": map[string]any{"200": resp(integrationsExample)},
+				},
+			},
 			"/api/ai": map[string]any{
 				"get": map[string]any{
 					"tags":        []any{"AI"},
@@ -1218,7 +1299,7 @@ func buildOpenAPISpec() map[string]any {
 				},
 				"delete": map[string]any{
 					"tags":      []any{"AI"},
-					"summary":   "Forget the saved AI settings and use relix.yaml again",
+					"summary":   "Turn AI replies off and forget the settings and the key",
 					"responses": map[string]any{"200": resp(aiExample)},
 				},
 			},
@@ -1231,6 +1312,51 @@ func buildOpenAPISpec() map[string]any {
 						"messages": []any{map[string]any{"role": "user", "content": "Hi, are you open today?"}},
 					}),
 					"responses": map[string]any{"200": resp(map[string]any{"reply": "Hi! Yes, we're open until 9 pm.", "ms": 850})},
+				},
+			},
+			"/api/ai/skills": map[string]any{
+				"get": map[string]any{
+					"tags":      []any{"AI"},
+					"summary":   "List the AI skills",
+					"responses": map[string]any{"200": resp(map[string]any{"skills": []any{skillExample}})},
+				},
+				"post": map[string]any{
+					"tags":        []any{"AI"},
+					"summary":     "Create an AI skill",
+					"description": "Something the AI should know or do, used in all chats with `all_chats` and otherwise only in the chats that choose it.",
+					"requestBody": jsonBody(skillBody),
+					"responses":   map[string]any{"200": resp(skillExample)},
+				},
+			},
+			"/api/ai/skills/{skill}": map[string]any{
+				"put": map[string]any{
+					"tags":        []any{"AI"},
+					"summary":     "Replace an AI skill",
+					"parameters":  []any{skillParam},
+					"requestBody": jsonBody(skillBody),
+					"responses":   map[string]any{"200": resp(skillExample)},
+				},
+				"delete": map[string]any{
+					"tags":       []any{"AI"},
+					"summary":    "Delete an AI skill, also from the chats that use it",
+					"parameters": []any{skillParam},
+					"responses":  map[string]any{"200": resp(`{"status":"ok"}`)},
+				},
+			},
+			"/api/devices/{id}/chats/{jid}/ai": map[string]any{
+				"get": map[string]any{
+					"tags":       []any{"AI"},
+					"summary":    "Get how the AI behaves in a chat",
+					"parameters": []any{idParam, chatParam},
+					"responses":  map[string]any{"200": resp(chatAIExample)},
+				},
+				"put": map[string]any{
+					"tags":        []any{"AI"},
+					"summary":     "Change how the AI behaves in a chat",
+					"description": "Fields you leave out keep their value. `reply` is `default`, `always` or `never`. `skills` is the full list of skill IDs, besides the skills for all chats.",
+					"parameters":  []any{idParam, chatParam},
+					"requestBody": jsonBody(chatAIExample),
+					"responses":   map[string]any{"200": resp(chatAIExample)},
 				},
 			},
 			"/api/keys/{key}": map[string]any{
@@ -1285,10 +1411,24 @@ func withUpload(body, fields map[string]any) map[string]any {
 	return body
 }
 
+var labelExample = map[string]any{"id": "0b8f6f6e-6c0f-4c55-9a55-0f7c2f1f6f10", "name": "Paid", "color": "green"}
+
+var labelParam = map[string]any{
+	"name": "label", "in": "path", "required": true,
+	"description": "ID of the label",
+	"schema":      map[string]any{"type": "string"},
+}
+
 var aiExample = map[string]any{
 	"enabled": true, "provider": "anthropic", "model": "claude-haiku-5-5", "api_key_set": true,
 	"base_url": "", "headers": []any{}, "system_prompt": "Reply concisely and helpfully.",
-	"max_tokens": 4096, "skip_groups": true, "max_history": 20, "history_ttl": 3600,
-	"disabled_devices": []any{}, "source": "dashboard", "has_config": false,
+	"max_tokens": 4096, "skip_groups": true, "max_history": 20, "history_ttl": 3600, "reply_delay": 3,
+	"disabled_devices": []any{},
 	"status": map[string]any{"replies": 12, "last_reply_at": "2026-01-15T09:00:00Z"},
+}
+
+var integrationsExample = map[string]any{
+	"webhook":  map[string]any{"url": "https://app.com/webhook", "secret_set": true, "events": []any{"message"}, "template": ""},
+	"chatwoot": map[string]any{"url": "https://chatwoot.example.com", "api_key_set": true, "account_id": 1, "inbox_id": 1},
+	"n8n":      map[string]any{"webhook_url": "", "api_key_set": false},
 }

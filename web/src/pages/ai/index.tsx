@@ -1,11 +1,9 @@
-import { CircleAlertIcon, RotateCcwIcon } from "lucide-react"
+import { CircleAlertIcon } from "lucide-react"
 import { useId, useState } from "react"
 
-import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Page } from "@/components/page"
 import { QueryState } from "@/components/query-state"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
@@ -32,6 +30,7 @@ import { keys, queryClient, useAction, useAi, useDevices } from "@/lib/queries"
 import type { AiChange, AiState } from "@/lib/types"
 import { withDraft, withoutUndefined } from "@/pages/ai/draft"
 import { SettingsCard } from "@/pages/ai/settings-card"
+import { SkillsCard } from "@/pages/ai/skills-card"
 import { TryCard } from "@/pages/ai/try-card"
 
 const showState = (state: AiState) => queryClient.setQueryData(keys.ai, state)
@@ -43,9 +42,6 @@ export default function AiPage() {
     <Page
       title="AI auto-reply"
       description="Let an AI answer the messages your numbers receive."
-      actions={
-        ai.data?.source === "dashboard" && ai.data.has_config && <ResetButton />
-      }
     >
       <QueryState query={ai}>
         {(state) => <AiSettingsView state={state} />}
@@ -63,8 +59,6 @@ function AiSettingsView({ state }: { state: AiState }) {
       <div className="flex min-w-0 flex-col gap-4">
         <StatusCard state={state} />
         <SettingsCard
-          // Going back to relix.yaml replaces everything in the form.
-          key={state.source}
           state={state}
           current={current}
           draft={draft}
@@ -76,6 +70,7 @@ function AiSettingsView({ state }: { state: AiState }) {
         />
       </div>
       <div className="flex min-w-0 flex-col gap-4">
+        <SkillsCard />
         <TryCard current={current} />
         <NumbersCard state={state} />
       </div>
@@ -198,26 +193,5 @@ function NumbersCard({ state }: { state: AiState }) {
         </QueryState>
       </CardContent>
     </Card>
-  )
-}
-
-function ResetButton() {
-  const reset = useAction(api.resetAi, {
-    success: "Using relix.yaml again",
-    onSuccess: showState,
-  })
-  return (
-    <ConfirmDialog
-      title="Use relix.yaml again?"
-      description="This deletes the AI settings saved in the dashboard, including the API key, and uses ai_reply from relix.yaml."
-      action="Delete saved settings"
-      onConfirm={() => reset.mutateAsync()}
-      trigger={
-        <Button variant="outline">
-          <RotateCcwIcon data-icon="inline-start" />
-          Use relix.yaml again
-        </Button>
-      }
-    />
   )
 }

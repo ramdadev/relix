@@ -14,7 +14,11 @@ Machine-readable spec:
 GET /openapi.json
 ```
 
-Both need a dashboard session or the global `X-API-Key` once a dashboard password or API key is set.
+Both need a dashboard session or the global API key.
+
+## Authentication
+
+Every endpoint except `/health` needs an API key, as `X-API-Key: <key>` or `Authorization: Bearer <key>`. Without one the answer is `401 Unauthorized`. See [Authentication](configuration.md#authentication) for where to find the key.
 
 ---
 
@@ -34,7 +38,16 @@ Response: `{"status": "ok"}`
 GET /metrics
 ```
 
-No authentication required.
+Needs the global API key, because the metrics name your numbers. In `prometheus.yml`:
+
+```yaml
+scrape_configs:
+  - job_name: relix
+    authorization:
+      credentials: your-key
+    static_configs:
+      - targets: ["localhost:8080"]
+```
 
 | Metric | Description |
 |--------|-------------|
@@ -64,7 +77,7 @@ new WebSocket("wss://relix.example.com/ws", ["relix", `key.${key}`])
 - `message` — incoming message (same schema as webhook payload)
 - `presence` — presence update from a contact
 - `chat` — a [saved message](#message-history) is new or changed (sent, received, edited, reacted to, revoked, starred, pinned); `message` holds it as in [Read a Chat](#read-a-chat)
-- `chats` — the chats of a number changed as a whole, so load them again. `read` names the chat when only its unread count was reset; without `device_id` it concerns all numbers
+- `chats` — the chats of a number changed as a whole, so load them again. `read` names the chat when only its unread count was reset; `changed` names the chat whose [name or labels](#name-and-label-a-chat) changed. Without `device_id` it concerns all numbers
 - `history` — the phone answered a [request for older messages](#get-older-messages-from-the-phone); `added` is how many were new, and `status` what the phone says it has left: `more`, `end`, `no_access` (it has more but won't share them), or empty when it doesn't say
 
 ```json
@@ -92,10 +105,13 @@ Response:
     "connected": true,
     "logged_in": true,
     "qr_pending": false,
-    "webhook_url": "https://app.com/webhook/number-a"
+    "webhook_url": "https://app.com/webhook/number-a",
+    "webhook_default": false
   }
 ]
 ```
+
+`webhook_default` is `true` when the number has no webhook URL of its own. `webhook_url` is then the one from [Integrations](#integrations), or missing if there is none.
 
 ---
 
@@ -171,6 +187,21 @@ Response:
 ```json
 {"id": "628123456789", "phone": "628123456789", "connected": true, "logged_in": true, "qr_pending": false}
 ```
+
+---
+
+### Change the Webhook URL
+
+```
+PUT /api/devices/{id}/webhook
+Content-Type: application/json
+
+{"webhook_url": "https://app.com/webhook/number-a"}
+```
+
+Applies from the next event on, without a restart. Send `""` to use the one from [Integrations](#integrations) again. Needs the global API key, because it decides who receives the messages.
+
+Response: `{"device_id": "628123456789", "webhook_url": "https://app.com/webhook/number-a", "webhook_default": false}`
 
 ---
 
@@ -679,6 +710,8 @@ GET /api/devices/{id}/chats
     {
       "chat": "628111222333@s.whatsapp.net",
       "name": "Budi",
+      "custom_name": "",
+      "labels": [{ "id": "0b9f6a52-6c1e-4b7e-9f0a-3d2c1b4a5e6f", "name": "New order", "color": "orange" }],
       "unread": 1,
       "last_message": {
         "id": "3EB0C767D26A1B2E4F",
@@ -695,7 +728,7 @@ GET /api/devices/{id}/chats
 }
 ```
 
-The most recent chat comes first, up to 1000 chats. `name` is missing for groups and for people without a known name.
+The most recent chat comes first, up to 1000 chats. `name` is missing for groups and for people without a known name. If you [gave the chat a name](#name-and-label-a-chat), `name` and `custom_name` both hold it.
 
 ### Read a Chat
 
@@ -727,6 +760,39 @@ POST /api/devices/{id}/chats/{jid}/read
 ```
 
 Resets `unread` in Relix only. To send a read receipt, use [Mark as Read](#mark-as-read), which resets it too.
+
+### Name and Label a Chat
+
+```
+PUT /api/devices/{id}/chats/{jid}
+Content-Type: application/json
+
+{ "name": "Budi (reseller)", "labels": ["0b9f6a52-6c1e-4b7e-9f0a-3d2c1b4a5e6f"] }
+```
+
+Both exist in Relix only; nothing changes on WhatsApp. Fields you leave out keep their value. Returns the new `custom_name` and `labels`.
+
+| Field | Description |
+|-------|-------------|
+| `name` | Up to 100 characters. `""` goes back to the name from WhatsApp |
+| `labels` | IDs of all [labels](#manage-labels) the chat should have. `[]` removes them |
+
+### Manage Labels
+
+```
+GET    /api/labels
+POST   /api/labels
+PUT    /api/labels/{label}
+DELETE /api/labels/{label}
+```
+
+Labels are shared by all numbers, so these endpoints need the global key. `GET` returns `{"labels": [...]}`. `POST` creates a label and `PUT` changes one; both take a `name` and a `color` and return the label with its `id`:
+
+```json
+{ "name": "New order", "color": "orange" }
+```
+
+`name` can have up to 30 characters and must be unique. `color` is `blue`, `teal`, `green`, `yellow`, `orange`, `pink`, `purple` or `gray`. There can be up to 50 labels. Deleting one also takes it off the chats that have it.
 
 ### Get Older Messages From the Phone
 
@@ -1190,6 +1256,42 @@ PUT /api/devices/{id}/proxy           # set or clear proxy
 
 ---
 
+## Integrations
+
+Where incoming messages are forwarded to. These endpoints need the global API key or a dashboard sign-in.
+
+### Get the Settings
+
+```http
+GET /api/integrations
+```
+
+```json
+{
+  "webhook": { "url": "https://app.com/webhook", "secret_set": true, "events": ["message"], "template": "" },
+  "chatwoot": { "url": "https://chatwoot.example.com", "api_key_set": true, "account_id": 1, "inbox_id": 1 },
+  "n8n": { "webhook_url": "", "api_key_set": false }
+}
+```
+
+`webhook.url` is for numbers without [their own](#change-the-webhook-url). Empty `events` means all. The secret and the API keys are never returned.
+
+### Change the Settings
+
+```http
+PUT /api/integrations
+Content-Type: application/json
+
+{
+  "webhook": { "url": "https://app.com/webhook", "secret": "your-signing-secret" },
+  "n8n": { "webhook_url": "https://n8n.example.com/webhook/abc123", "api_key": "" }
+}
+```
+
+Fields you leave out keep their value, and an empty URL turns that part off. Changing the URL of Chatwoot or n8n clears its saved `api_key`, so send the new one along. Applies from the next message. The response is the same as for `GET`.
+
+---
+
 ## AI Auto-Reply
 
 These endpoints need the global API key or a dashboard sign-in. See [AI auto-reply](integrations.md#ai-auto-reply) for what the settings do.
@@ -1211,16 +1313,15 @@ GET /api/ai
   "skip_groups": true,
   "max_history": 20,
   "history_ttl": 3600,
+  "reply_delay": 3,
   "disabled_devices": [],
   "headers": [],
   "api_key_set": true,
-  "source": "dashboard",
-  "has_config": false,
   "status": { "replies": 12, "last_reply_at": "2026-01-15T10:30:00Z" }
 }
 ```
 
-The API key and header values are never returned. `source` is `config` while the settings come from `relix.yaml`. After a failed reply, `status` also has `last_error` and `last_error_at`.
+The API key and header values are never returned. After a failed reply, `status` also has `last_error` and `last_error_at`.
 
 ### Change the Settings
 
@@ -1239,11 +1340,13 @@ Content-Type: application/json
 
 Fields you leave out keep their value. `headers` is an object of names and values and replaces the saved ones. Changing `provider` or `base_url` clears the saved `api_key` and `headers`, so send the new ones along. The response is the same as for `GET`.
 
-### Go Back to relix.yaml
+### Forget the Settings
 
 ```http
 DELETE /api/ai
 ```
+
+Turns the replies off and deletes the settings, including the key.
 
 ### Try It
 
@@ -1261,7 +1364,52 @@ Content-Type: application/json
 { "reply": "Yes, we're open until 9 pm.", "ms": 850 }
 ```
 
-Asks your AI provider for real, but sends nothing to WhatsApp. `settings` is optional and takes the fields of `PUT /api/ai` without saving them. `messages` must start and end with a `user` message. If the provider refuses the request, the status is `502` and `error` holds its message.
+Asks your AI provider for real, but sends nothing to WhatsApp. `settings` is optional and takes the fields of `PUT /api/ai` without saving them. Skills for all chats are used too. `messages` must start and end with a `user` message. If the provider refuses the request, the status is `502` and `error` holds its message.
+
+### Skills
+
+```
+GET    /api/ai/skills
+POST   /api/ai/skills
+PUT    /api/ai/skills/{skill}
+DELETE /api/ai/skills/{skill}
+```
+
+A skill is something the AI should know or do. `GET` returns `{"skills": [...]}`. `POST` creates a skill and `PUT` replaces one; both return it with its `id`:
+
+```json
+{ "name": "Returns", "instructions": "Shoes can be returned within 7 days.", "all_chats": true }
+```
+
+| Field | Description |
+|-------|-------------|
+| `name` | Up to 60 characters, unique |
+| `instructions` | Up to 20,000 characters |
+| `all_chats` | `true` uses it in every chat, `false` only in the [chats that choose it](#ai-in-one-chat) (default: `false`) |
+
+There can be up to 100 skills. Deleting one also takes it off the chats that use it.
+
+### AI in One Chat
+
+```
+GET /api/devices/{id}/chats/{jid}/ai
+PUT /api/devices/{id}/chats/{jid}/ai
+Content-Type: application/json
+
+{
+  "reply": "always",
+  "instructions": "This is a reseller. Give the reseller price.",
+  "skills": ["5f0c2b1e-8a7d-4c3e-9b6f-1a2b3c4d5e6f"]
+}
+```
+
+`jid` is a phone number or the JID of a group. Fields you leave out keep their value.
+
+| Field | Description |
+|-------|-------------|
+| `reply` | `default` follows the settings, `always` also answers in a group while `skip_groups` is on, `never` doesn't answer. AI replies still have to be on, also for the number |
+| `instructions` | Added after the general instructions and skills, up to 20,000 characters |
+| `skills` | IDs of the extra skills to use here. `[]` removes them |
 
 ---
 
@@ -1269,7 +1417,7 @@ Asks your AI provider for real, but sends nothing to WhatsApp. `settings` is opt
 
 ```bash
 # 1. Start the server
-./relix serve --api-key secret --webhook-url https://app.com/webhook --rate-limit 10
+./relix serve --api-key secret --rate-limit 10
 
 # 2. Add a new device (QR scan)
 curl -X POST http://localhost:8080/api/devices \
@@ -1327,7 +1475,7 @@ curl -X POST http://localhost:8080/api/devices/628123456789/group \
 # wscat -H "X-API-Key: secret" -c ws://localhost:8080/ws
 
 # 11. View Prometheus metrics
-curl http://localhost:8080/metrics
+curl http://localhost:8080/metrics -H "X-API-Key: secret"
 
 # 12. Remove a device
 curl -X DELETE http://localhost:8080/api/devices/628123456789 -H "X-API-Key: secret"

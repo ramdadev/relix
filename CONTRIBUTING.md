@@ -6,7 +6,7 @@ Thanks for helping out. Bug reports, ideas, documentation fixes and code are all
 
 [Open an issue](https://github.com/ramdadev/relix/issues/new/choose). For a larger change, do this before you write code, so we can agree on the approach first.
 
-**Never post** your `relix.db`, `relix.key`, API keys, phone numbers, QR codes or pairing codes. Anyone with your `relix.db` can use your linked WhatsApp accounts. Check logs and screenshots for these before you share them.
+**Never post** your `relix.db`, `relix.key`, `relix-api.key`, API keys, phone numbers, QR codes or pairing codes. Anyone with your `relix.db` can use your linked WhatsApp accounts. Check logs and screenshots for these before you share them.
 
 Found a security problem? Don't open a public issue. See [SECURITY.md](SECURITY.md).
 

@@ -231,6 +231,50 @@ func testHistory(t *testing.T, m *Manager) {
 		t.Errorf("asking for a chat without messages = %v", err)
 	}
 
+	// Custom names and labels
+	paid, err := m.SaveLabel(ctx, Label{Name: "Paid", Color: "green"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	custom := "Budi the reseller"
+	if _, err := m.UpdateChat(ctx, ownNumber, budi.User, &custom, []string{paid.ID}); err != nil {
+		t.Fatal(err)
+	}
+	find := func() Chat {
+		t.Helper()
+		chats, err := m.Chats(ctx, ownNumber)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range chats {
+			if c.Chat == budi.String() {
+				return c
+			}
+		}
+		t.Fatal("the chat is gone")
+		return Chat{}
+	}
+	if c := find(); c.Name != custom || c.ChatInfo.Name != custom || !slices.Equal(c.Labels, []Label{paid}) {
+		t.Errorf("named chat = %+v", c)
+	}
+	var stored string
+	if err := m.db.QueryRow(`SELECT name FROM relix_chat_info`).Scan(&stored); err != nil || stored == "" || stored == custom {
+		t.Errorf("stored name = %q, %v; want it encrypted", stored, err)
+	}
+	custom = ""
+	if info, err := m.UpdateChat(ctx, ownNumber, budi.User, &custom, nil); err != nil || len(info.Labels) != 1 {
+		t.Errorf("clearing the name = %+v, %v", info, err)
+	}
+	if _, err := m.UpdateChat(ctx, ownNumber, budi.User, nil, []string{"unknown"}); err != ErrLabelNotFound {
+		t.Errorf("an unknown label = %v", err)
+	}
+	if err := m.DeleteLabel(ctx, paid.ID); err != nil {
+		t.Fatal(err)
+	}
+	if c := find(); c.Name != "Name of 628222" || len(c.Labels) != 0 {
+		t.Errorf("chat without a name and label = %+v", c)
+	}
+
 	// Settings
 	if _, err := m.UpdateHistorySettings(ctx, func(s *HistorySettings) { s.Days = -1 }); err != ErrInvalidHistorySettings {
 		t.Errorf("negative days = %v", err)
@@ -271,6 +315,20 @@ func testHistory(t *testing.T, m *Manager) {
 	}
 	d.handleEvent(incoming("K1", budi, budi, now, textMessage("kept")))
 	d.handleEvent(incoming("K2", budi, own, now, textMessage("kept too")))
+}
+
+func TestPinContent(t *testing.T) {
+	for _, pinned := range []bool{true, false} {
+		msg := pinContent(&waCommon.MessageKey{ID: proto.String("A1")}, pinned, 86400)
+		kind, seconds := msg.GetPinInChatMessage().GetType(), msg.GetMessageContextInfo().MessageAddOnDurationInSecs
+		wantKind, want := waE2E.PinInChatMessage_PIN_FOR_ALL, uint32(86400)
+		if !pinned {
+			wantKind, want = waE2E.PinInChatMessage_UNPIN_FOR_ALL, 0
+		}
+		if kind != wantKind || seconds == nil || *seconds != want {
+			t.Errorf("pinned %v: %v for %v seconds", pinned, kind, seconds)
+		}
+	}
 }
 
 // The phone may keep a chat under the hidden ID only, and then sends nothing for the number.

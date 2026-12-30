@@ -6,23 +6,21 @@ The dashboard is a static React app that is compiled into the `relix` binary. It
 
 ## Master password
 
-The first time you open the dashboard, it asks you to choose a master password of at least 8 characters. If the server has an `api_key`, enter that once too, to show the server is yours. After that, the password is all you need to sign in.
+The first time you open the dashboard, it asks for the API key, to show the server is yours, and for a master password of at least 8 characters. The key is `api_key` in `relix.yaml`, or else in the file `relix-api.key` next to the database. After that, the password is all you need to sign in.
 
 You're asked for it again when you close the browser, after 12 hours without activity, and when the server restarts. Change it from the account menu in the top bar, which signs out every other browser.
 
-**Setting the password also locks the API.** Without an `api_key`, the API is open to anyone who can reach the server until a password exists. From then on, every request needs a key: create one per number under **Device settings**, or set a global `api_key` for endpoints that aren't tied to one number, such as `GET /api/devices`, `/ws` and `/mcp`. See [Authentication](configuration.md#authentication).
-
-Set the password right after installing, because whoever opens the dashboard first gets to choose it.
+Apps can't use the password. They need an API key: the global one, or one per number that you create under **Device settings**. See [Authentication](configuration.md#authentication).
 
 ### Forgotten password
 
-Run this in the directory with your `relix.yaml`, then open the dashboard right away to choose a new one:
+Run this in the directory with your `relix.yaml`, then open the dashboard to choose a new one:
 
 ```bash
 ./relix reset-password
 ```
 
-The server can keep running. Without an `api_key`, the API is open again until the new password is set.
+The server can keep running. You need the API key again to set the new password.
 
 ### Behind a reverse proxy
 
@@ -35,8 +33,8 @@ The top bar shows which number you are working with. Use it to switch numbers, c
 | Page | Features |
 |------|----------|
 | Overview | Connection state, message and webhook counters, shortcuts to common tasks, recent messages |
-| Devices | Link a number by QR code or pairing code, label it, reconnect, remove |
-| Inbox | Saved chats, updated live: reply, react, edit, delete, star, pin, forward, mark as read, download media, load older messages |
+| Devices | Link a number by QR code or pairing code, label it, change its webhook URL, reconnect, remove |
+| Inbox | Saved chats, updated live: reply, react, edit, delete, star, pin, forward, mark as read, download media, load older messages, name and label chats, set the AI per chat |
 | Send message | Text, image, video, audio, document, sticker, location, contact, poll, mention, buttons |
 | Broadcast | Send one text to many numbers |
 | Scheduled & queue | Create, follow and cancel scheduled or queued messages |
@@ -45,9 +43,20 @@ The top bar shows which number you are working with. Use it to switch numbers, c
 | Channels | Follow, unfollow, mute |
 | Contacts | Check numbers, look someone up, watch online status, block |
 | Profile & privacy | Photo, About text, privacy settings |
-| Device settings | Label, proxy, API keys, remove the number |
-| AI auto-reply | Set up and test automatic answers, switch them on or off per number |
+| Device settings | Label, webhook URL, proxy, API keys, remove the number |
+| AI auto-reply | Set up and test automatic answers, teach the AI [skills](integrations.md#skills-and-instructions-per-chat), switch them on or off per number |
+| Integrations | Send incoming messages to a [webhook](webhooks.md), [Chatwoot or n8n](integrations.md) |
 | API playground | Try every API endpoint, watch live events, copy cURL, JavaScript or Python code |
+
+## Chat names and labels
+
+Give a chat your own name, or sort chats with coloured labels such as "New order" or "Paid". Only Relix shows them; nothing changes on WhatsApp.
+
+- **The tag button in an open chat** sets its name and labels. Leave the name empty to go back to the one from WhatsApp.
+- **The tags button above the list** creates, changes and deletes labels. All numbers share the same labels.
+- **The labels under the search box** show only the chats that have them.
+
+Removing a number deletes the names you gave its chats and takes their labels off. The labels themselves stay.
 
 ## Message history
 

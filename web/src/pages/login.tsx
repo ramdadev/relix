@@ -16,7 +16,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { FieldDescription, FieldGroup } from "@/components/ui/field"
+import { FieldGroup } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 import { ApiError, auth } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
@@ -37,9 +37,7 @@ export function LoginPage() {
           <Button onClick={auth.load}>Try again</Button>
         </AuthCard>
       )}
-      {state.status === "setup" && (
-        <SetupForm needsApiKey={state.needsApiKey} />
-      )}
+      {state.status === "setup" && <SetupForm />}
       {state.status === "signed-out" && <SignInForm />}
     </main>
   )
@@ -88,7 +86,7 @@ function useAuthForm(action: (form: FormData) => Promise<void>) {
   return { pending, error, onSubmit }
 }
 
-function SetupForm({ needsApiKey }: { needsApiKey: boolean }) {
+function SetupForm() {
   const { pending, error, onSubmit } = useAuthForm(async (form) => {
     const password = String(form.get("password"))
     const problem = passwordError(password, String(form.get("repeat")))
@@ -104,26 +102,15 @@ function SetupForm({ needsApiKey }: { needsApiKey: boolean }) {
     >
       <form onSubmit={onSubmit}>
         <FieldGroup>
-          {needsApiKey && (
-            <PasswordField
-              label="API key"
-              name="key"
-              autoComplete="off"
-              description="The api_key value in relix.yaml. You only need it this once."
-              error={wrongKey ? "That key wasn't accepted." : undefined}
-              autoFocus
-            />
-          )}
-          <NewPasswordFields
-            error={wrongKey ? undefined : error?.message}
-            autoFocus={!needsApiKey}
+          <PasswordField
+            label="API key"
+            name="key"
+            autoComplete="off"
+            description="Shows that this server is yours; you only need it this once. It is api_key in relix.yaml, or else in the file relix-api.key next to the database."
+            error={wrongKey ? "That key wasn't accepted." : undefined}
+            autoFocus
           />
-          {!needsApiKey && (
-            <FieldDescription>
-              Apps that use the API will need a key from now on. You can create
-              one under Device settings.
-            </FieldDescription>
-          )}
+          <NewPasswordFields error={wrongKey ? undefined : error?.message} />
           <SubmitButton pending={pending}>Set password</SubmitButton>
         </FieldGroup>
       </form>

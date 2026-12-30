@@ -11,5 +11,5 @@ Fixes go into the latest release.
 ## Running Relix safely
 
 - Set a master password right after installing, and use HTTPS if the server is reachable from the internet. See [Dashboard](docs/dashboard.md#master-password).
-- Protect `relix.db` and `relix.yaml`. They hold your WhatsApp sessions and keys.
+- Protect `relix.db`, `relix.yaml` and `relix-api.key`. They hold your WhatsApp sessions and keys.
 - Protect `relix.key`, which decrypts the stored messages, and keep its backup apart from the database. See [Encryption](docs/configuration.md#encryption).

@@ -47,8 +47,9 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 - **Download media** — download media from received messages via the API
 - **Check phone numbers** — verify if a number is registered on WhatsApp
 - **Incoming webhook** — received messages forwarded to a configured URL with automatic retry
-- **Per-device webhook** — each number can have its own webhook URL
+- **Per-device webhook** — each number can have its own webhook URL, changeable at any time
 - **Message history** — chats are saved encrypted for 30 days (configurable), including what you send from the phone, and older ones can be fetched from the phone
+- **Chat names and labels** — give chats your own name and coloured labels, and filter the inbox by them
 - **WebSocket events** — real-time events (messages, presence) via WebSocket
 - **Prometheus metrics** — `messages_sent`, `messages_received`, `webhook_deliveries`, `devices_connected`
 - **Group management** — create, update, join, leave, rename, describe, icon, settings, invite link
@@ -65,13 +66,14 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 - **Mention, forward** — @mention participants or forward messages
 - **Buttons message** — interactive messages with clickable buttons (experimental)
 - **AI auto-reply** — auto-answer incoming messages via Anthropic Claude or any OpenAI-compatible API, set up and tested in the dashboard
+- **AI skills** — teach the AI prices, rules and more, for all chats or per contact and group
 - **Chatwoot integration** — forward messages to Chatwoot; contacts and conversations created automatically
 - **n8n integration** — post messages to n8n in WhatsApp Business API format
 - **Custom webhook template** — Go template to format the webhook body for any consumer
-- **MCP server** — expose Relix as a tool for AI agents via the Model Context Protocol
+- **MCP server** — let Claude, Cursor and other AI apps read chats, send messages and manage groups, with 65 tools and optional read-only access
 - **IP allowlist** — restrict API access to specific IPs or CIDR ranges
 - **Webhook event filtering** — configure which event types are forwarded
-- **API key auth** — global key or per-device scoped keys
+- **API key auth** — always required, with a global key or keys for one number
 - **API playground** — try every endpoint from the dashboard and copy the code as cURL, JavaScript or Python
 - **OpenAPI 3.1 / Swagger UI** — interactive docs at `/docs`, spec at `/openapi.json`
 - **Rate limiting** — cap requests per second
@@ -135,16 +137,14 @@ go build -o relix .
 ## Quick Start
 
 ```bash
-# Without an API key
 ./relix serve
-
-# With API key and webhook
-./relix serve --api-key secret --webhook-url https://app.com/webhook
 ```
 
-Open `http://localhost:8080` for the [dashboard](docs/dashboard.md), choose a master password, then link a number under **Devices**.
+The first start makes an API key, shows it in the terminal and keeps it in `relix-api.key`. To use your own, set `api_key` in `relix.yaml`.
 
-Once a master password or `--api-key` is set, all `/api/*` endpoints require `X-API-Key`. See [Authentication](docs/configuration.md#authentication) for per-device keys.
+Open `http://localhost:8080` for the [dashboard](docs/dashboard.md), enter the API key and choose a master password, then link a number under **Devices**.
+
+The API always needs a key, sent as `X-API-Key`. See [Authentication](docs/configuration.md#authentication) for per-device keys.
 
 ---
 
@@ -158,7 +158,7 @@ Once a master password or `--api-key` is set, all `/api/*` endpoints require `X-
 | Full API reference (all endpoints) | [docs/api.md](docs/api.md) |
 | Integrations — Chatwoot, n8n, AI auto-reply, webhook template | [docs/integrations.md](docs/integrations.md) |
 | Incoming webhook — HMAC, retry, payload format | [docs/webhooks.md](docs/webhooks.md) |
-| MCP server — Claude Desktop, available tools | [docs/mcp.md](docs/mcp.md) |
+| MCP server — connect AI apps, limit access, available tools | [docs/mcp.md](docs/mcp.md) |
 | Activity diagrams | [docs/diagrams.md](docs/diagrams.md) |
 
 ---

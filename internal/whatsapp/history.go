@@ -72,8 +72,9 @@ type Message struct {
 
 // Chat is a conversation in the inbox.
 type Chat struct {
-	Chat        string  `json:"chat"`
-	Name        string  `json:"name,omitempty"` // empty for groups and unknown people
+	Chat string `json:"chat"`
+	Name string `json:"name,omitempty"` // empty for groups and unknown people without a custom name
+	ChatInfo
 	Unread      int     `json:"unread"`
 	LastMessage Message `json:"last_message"`
 }
@@ -148,6 +149,12 @@ func openMemory(ctx context.Context) (messageDB, error) {
 func (m *Manager) initHistory(ctx context.Context, dbCfg config.DatabaseConfig) error {
 	saved := messageDB{m.db, m.dbDriver}
 	if err := createMessages(ctx, saved); err != nil {
+		return err
+	}
+	if err := m.initLabels(ctx); err != nil {
+		return err
+	}
+	if err := m.initAISkills(ctx); err != nil {
 		return err
 	}
 	if err := m.initVault(ctx, dbCfg); err != nil {
@@ -320,12 +327,25 @@ func (m *Manager) Chats(ctx context.Context, deviceID string) ([]Chat, error) {
 		return nil, fmt.Errorf("device %q not found", deviceID)
 	}
 	chats, err := m.loadChats(ctx, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	infos, err := m.chatInfos(ctx, deviceID)
+	if err != nil {
+		return nil, err
+	}
 	for i := range chats {
-		if name := d.contactName(ctx, chats[i].Chat); name != "" {
+		chats[i].ChatInfo = infos[chats[i].Chat]
+		if chats[i].Labels == nil {
+			chats[i].Labels = []Label{}
+		}
+		if custom := chats[i].ChatInfo.Name; custom != "" {
+			chats[i].Name = custom
+		} else if name := d.contactName(ctx, chats[i].Chat); name != "" {
 			chats[i].Name = name
 		}
 	}
-	return chats, err
+	return chats, nil
 }
 
 func (m *Manager) loadChats(ctx context.Context, deviceID string) ([]Chat, error) {

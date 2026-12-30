@@ -6,6 +6,7 @@ import { useNavigate } from "react-router"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { CopyButton } from "@/components/copy-button"
 import { DeviceLabelForm } from "@/components/device-label-form"
+import { DeviceWebhookForm } from "@/components/device-webhook-form"
 import { Page } from "@/components/page"
 import { EmptyState, QueryState } from "@/components/query-state"
 import { DeviceStatusBadge } from "@/components/status-badge"
@@ -49,6 +50,7 @@ export default function DeviceSettingsPage() {
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <div className="flex flex-col gap-4">
           <ConnectionCard />
+          <WebhookCard />
           <ProxyCard />
           <RemoveCard />
         </div>
@@ -66,15 +68,35 @@ function ConnectionCard() {
     <Card>
       <CardHeader>
         <CardTitle className="tabular-nums">{formatPhone(deviceId)}</CardTitle>
-        <CardDescription className="break-all">
-          Webhook: {device?.webhook_url || "none"}
-        </CardDescription>
         <CardAction>
           {device && <DeviceStatusBadge device={device} />}
         </CardAction>
       </CardHeader>
       <CardContent>
         {device && <DeviceLabelForm key={device.label} device={device} />}
+      </CardContent>
+    </Card>
+  )
+}
+
+function WebhookCard() {
+  const device = useDevice(useDeviceId())
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Webhook</CardTitle>
+        <CardDescription>
+          Relix sends this number&apos;s incoming messages to this address.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {device && (
+          <DeviceWebhookForm
+            key={`${device.id} ${device.webhook_default} ${device.webhook_url}`}
+            device={device}
+          />
+        )}
       </CardContent>
     </Card>
   )

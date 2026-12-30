@@ -13,6 +13,7 @@ import {
   SmartphoneIcon,
   UserIcon,
   UsersIcon,
+  WebhookIcon,
 } from "lucide-react"
 import { useLocation, useMatch, useSearchParams } from "react-router"
 
@@ -30,7 +31,10 @@ export const DEVELOPER_PATH = "/developer"
 export const TOOL_GROUPS = [
   {
     label: "Automation",
-    pages: [{ path: "/ai", label: "AI auto-reply", icon: BotIcon }],
+    pages: [
+      { path: "/ai", label: "AI auto-reply", icon: BotIcon },
+      { path: "/integrations", label: "Integrations", icon: WebhookIcon },
+    ],
   },
   {
     label: "Developer",

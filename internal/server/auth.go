@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -138,20 +139,29 @@ func (h *handler) signedIn(r *http.Request, passwordHash string) bool {
 	return err == nil && sameOrigin(r) && h.sessions.valid(cookie.Value, passwordHash)
 }
 
+// requestKey is the API key of a request. Many tools can only send a bearer token.
+func requestKey(r *http.Request) string {
+	if key := r.Header.Get("X-API-Key"); key != "" {
+		return key
+	}
+	key, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return strings.TrimSpace(key)
+}
+
 // fullAccess reports whether the request may use everything: it carries the global key or
-// a dashboard session, or the server has neither a key nor a password yet.
+// a dashboard session. There is no access without one of them, not even before setup.
 func (h *handler) fullAccess(r *http.Request) (bool, error) {
-	if h.isGlobalKey(r.Header.Get("X-API-Key")) {
+	if h.isGlobalKey(requestKey(r)) {
 		return true, nil
 	}
-	if _, err := r.Cookie(sessionCookie); err != nil && h.apiKey != "" {
+	if _, err := r.Cookie(sessionCookie); err != nil {
 		return false, nil
 	}
 	hash, err := h.mgr.DashboardPassword(r.Context())
 	if err != nil {
 		return false, err
 	}
-	return h.signedIn(r, hash) || (h.apiKey == "" && hash == ""), nil
+	return h.signedIn(r, hash), nil
 }
 
 func (h *handler) auth(next http.HandlerFunc) http.HandlerFunc {
@@ -182,7 +192,7 @@ func (h *handler) authDevice(next http.HandlerFunc) http.HandlerFunc {
 			next(w, r)
 			return
 		}
-		deviceID, err := h.mgr.LookupDeviceKey(r.Context(), r.Header.Get("X-API-Key"))
+		deviceID, err := h.mgr.LookupDeviceKey(r.Context(), requestKey(r))
 		if err != nil || deviceID == "" {
 			jsonError(w, "unauthorized", http.StatusUnauthorized)
 			return
@@ -201,9 +211,8 @@ func authFailed(w http.ResponseWriter, err error) {
 }
 
 type authState struct {
-	SetupRequired  bool `json:"setup_required"`
-	APIKeyRequired bool `json:"api_key_required"` // setup must prove knowledge of the server's key
-	SignedIn       bool `json:"signed_in"`
+	SetupRequired bool `json:"setup_required"` // needs the API key, to show the server is theirs
+	SignedIn      bool `json:"signed_in"`
 }
 
 func (h *handler) getAuth(w http.ResponseWriter, r *http.Request) {
@@ -214,9 +223,8 @@ func (h *handler) getAuth(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	jsonOK(w, authState{
-		SetupRequired:  hash == "",
-		APIKeyRequired: hash == "" && h.apiKey != "",
-		SignedIn:       h.signedIn(r, hash),
+		SetupRequired: hash == "",
+		SignedIn:      h.signedIn(r, hash),
 	})
 }
 
@@ -289,7 +297,7 @@ func (h *handler) setupPassword(w http.ResponseWriter, r *http.Request) {
 	if !h.loginAllowed(w, r) {
 		return
 	}
-	if h.apiKey != "" && !h.isGlobalKey(req.APIKey) {
+	if !h.isGlobalKey(req.APIKey) {
 		jsonError(w, "wrong API key", http.StatusUnauthorized)
 		return
 	}

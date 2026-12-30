@@ -6,6 +6,8 @@ export type Device = {
   logged_in: boolean
   qr_pending: boolean
   webhook_url?: string
+  /** The number has no URL of its own, so webhook_url is the one from Integrations. */
+  webhook_default: boolean
 }
 
 export type AiSettings = {
@@ -19,6 +21,8 @@ export type AiSettings = {
   max_history: number
   /** Seconds. */
   history_ttl: number
+  /** Seconds before a reply; the actual wait is up to twice that. */
+  reply_delay: number
   disabled_devices: string[]
 }
 
@@ -26,8 +30,6 @@ export type AiState = AiSettings & {
   api_key_set: boolean
   /** Names only; the values stay on the server. */
   headers: string[]
-  source: "dashboard" | "config"
-  has_config: boolean
   status: {
     replies: number
     last_reply_at?: string
@@ -36,7 +38,59 @@ export type AiState = AiSettings & {
   }
 }
 
+export type WebhookEvent = "message" | "presence"
+
+export type Integrations = {
+  webhook: {
+    url: string
+    secret_set: boolean
+    /** Empty means all. */
+    events: WebhookEvent[]
+    template: string
+  }
+  chatwoot: {
+    url: string
+    api_key_set: boolean
+    account_id: number
+    inbox_id: number
+  }
+  n8n: { webhook_url: string; api_key_set: boolean }
+}
+
+/** Fields left out keep their value. Keys and the secret can be written, never read. */
+export type IntegrationsChange = {
+  webhook?: Partial<{
+    url: string
+    secret: string
+    events: WebhookEvent[]
+    template: string
+  }>
+  chatwoot?: Partial<{
+    url: string
+    api_key: string
+    account_id: number
+    inbox_id: number
+  }>
+  n8n?: Partial<{ webhook_url: string; api_key: string }>
+}
+
 export type AiChange = Partial<AiSettings & { api_key: string }>
+
+/** Something the AI should know or do. */
+export type AiSkill = {
+  id: string
+  name: string
+  instructions: string
+  /** Otherwise only in the chats that choose it. */
+  all_chats: boolean
+}
+
+export type ChatAi = {
+  reply: "default" | "always" | "never"
+  instructions: string
+  /** IDs, besides the skills for all chats. */
+  skills: string[]
+}
 
 export type AiMessage = { role: "user" | "assistant"; content: string }
 
@@ -160,9 +214,17 @@ export type ChatMessage = {
   time: string
 }
 
+export type LabelColor =
+  "blue" | "teal" | "green" | "yellow" | "orange" | "pink" | "purple" | "gray"
+
+export type Label = { id: string; name: string; color: LabelColor }
+
 export type Chat = {
   chat: string
+  /** The custom name, or else the one from WhatsApp. */
   name?: string
+  custom_name: string
+  labels: Label[]
   unread: number
   last_message: ChatMessage
 }
@@ -189,9 +251,10 @@ export type LiveEvent =
   | { event: "chat"; device_id: string; message: ChatMessage }
   /**
    * Chats changed as a whole. Without a number, that goes for all of them.
-   * `read` names a chat of which only the unread count was reset.
+   * `read` names a chat of which only the unread count was reset, and
+   * `changed` one that got another name or labels.
    */
-  | { event: "chats"; device_id?: string; read?: string }
+  | { event: "chats"; device_id?: string; read?: string; changed?: string }
   /** The phone answered a request for older messages. */
   | {
       event: "history"

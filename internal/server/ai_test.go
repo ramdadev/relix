@@ -56,10 +56,13 @@ func TestAISettings(t *testing.T) {
 	if body := c.do("PUT", "/api/ai", `{"base_url":"`+service.URL+`/other"}`, http.StatusOK); !strings.Contains(body, `"api_key_set":false`) {
 		t.Errorf("saved key survived a new address: %s", body)
 	}
-	if body := c.do("PUT", "/api/ai", `{"enabled":false}`, http.StatusOK); !strings.Contains(body, `"disabled_devices":["628"]`) || !strings.Contains(body, `"source":"dashboard"`) {
+	if body := c.do("PUT", "/api/ai", `{"reply_delay":0}`, http.StatusOK); !strings.Contains(body, `"reply_delay":0`) {
+		t.Errorf("the delay can't be turned off: %s", body)
+	}
+	if body := c.do("PUT", "/api/ai", `{"enabled":false}`, http.StatusOK); !strings.Contains(body, `"disabled_devices":["628"]`) {
 		t.Errorf("a partial change lost something: %s", body)
 	}
-	if body := c.do("DELETE", "/api/ai", "", http.StatusOK); !strings.Contains(body, `"source":"config"`) {
+	if body := c.do("DELETE", "/api/ai", "", http.StatusOK); !strings.Contains(body, `"provider":""`) {
 		t.Errorf("reset = %s", body)
 	}
 }

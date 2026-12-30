@@ -48,6 +48,13 @@ func New(provider, apiKey, model, systemPrompt, baseURL string, headers map[stri
 	}
 }
 
+// WithPrompt returns a copy that uses another system prompt.
+func (r *Replier) WithPrompt(prompt string) *Replier {
+	c := *r
+	c.systemPrompt = prompt
+	return &c
+}
+
 // Turn represents one message exchange in a conversation.
 type Turn struct {
 	Role    string // "user" or "assistant"

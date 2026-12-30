@@ -20,6 +20,7 @@ import {
 import { AddDeviceDialog } from "@/components/add-device-dialog"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DeviceLabelForm } from "@/components/device-label-form"
+import { DeviceWebhookForm } from "@/components/device-webhook-form"
 import { Page } from "@/components/page"
 import { ContactAvatar } from "@/components/contact-avatar"
 import { EmptyState, QueryState } from "@/components/query-state"
@@ -90,6 +91,7 @@ function DeviceCard({ device }: { device: Device }) {
   const name = deviceName(device)
   const [confirming, setConfirming] = useState(false)
   const [renaming, setRenaming] = useState(false)
+  const [editingWebhook, setEditingWebhook] = useState(false)
   const reconnect = useAction(deviceApi(device.id).reconnect, {
     success: "Reconnecting",
     invalidate: [keys.devices],
@@ -193,6 +195,10 @@ function DeviceCard({ device }: { device: Device }) {
                     <TagIcon />
                     Edit label
                   </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setEditingWebhook(true)}>
+                    <WebhookIcon />
+                    Edit webhook
+                  </DropdownMenuItem>
                   <DropdownMenuItem
                     render={<Link to={devicePath(device.id, "settings")} />}
                   >
@@ -225,6 +231,20 @@ function DeviceCard({ device }: { device: Device }) {
             <DeviceLabelForm
               device={device}
               onDone={() => setRenaming(false)}
+            />
+          </DialogContent>
+        </Dialog>
+        <Dialog open={editingWebhook} onOpenChange={setEditingWebhook}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Edit webhook</DialogTitle>
+              <DialogDescription>
+                Relix sends incoming messages of {name} to this address.
+              </DialogDescription>
+            </DialogHeader>
+            <DeviceWebhookForm
+              device={device}
+              onDone={() => setEditingWebhook(false)}
             />
           </DialogContent>
         </Dialog>

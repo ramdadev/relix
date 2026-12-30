@@ -32,7 +32,7 @@ func fakeAI(t *testing.T) (url string, requests *[]aiRequest) {
 
 func newAIManager(t *testing.T, dsn string, cfg config.AIConfig) *Manager {
 	t.Helper()
-	m, err := NewManager(t.Context(), config.DatabaseConfig{DSN: dsn}, "", "", "", nil, cfg, config.ChatwootConfig{}, config.N8nConfig{})
+	m, err := NewManager(t.Context(), config.Config{Database: config.DatabaseConfig{DSN: dsn}, AI: cfg})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,12 +100,51 @@ func TestAIAnswer(t *testing.T) {
 	ask(budi, budi, "")
 }
 
+func TestAIReplyDelay(t *testing.T) {
+	requests := make(chan aiRequest, 10)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req aiRequest
+		json.NewDecoder(r.Body).Decode(&req)
+		requests <- req
+		http.Error(w, "no", http.StatusBadRequest) // so nothing is sent; the test isn't connected
+	}))
+	defer srv.Close()
+	m := newAIManager(t, filepath.Join(t.TempDir(), "relix.db"), config.AIConfig{})
+	d := linkedDevice(m)
+	if err := m.UpdateAISettings(t.Context(), func(s *AISettings) {
+		s.Enabled, s.Provider, s.Model, s.BaseURL, s.ReplyDelay = true, "openai", "test", srv.URL, 1
+	}); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	for i, text := range []string{"hi", "are you open", "today?"} {
+		id := fmt.Sprint("M", i)
+		d.record(t.Context(), incoming(id, budi, budi, start, textMessage(text)))
+		m.replyWithAI(d, budi, budi, id, text)
+	}
+	select {
+	case req := <-requests:
+		if waited := time.Since(start); waited < time.Second {
+			t.Errorf("replied after %v", waited)
+		}
+		if len(req.Messages) != 1 || req.Messages[0].Content != "hi\nare you open\ntoday?" {
+			t.Errorf("request = %+v; want all three messages", req)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("no reply")
+	}
+	time.Sleep(time.Second) // the waits of the earlier messages are over by now
+	if len(requests) > 0 {
+		t.Errorf("another reply: %+v", <-requests)
+	}
+}
+
 func TestAISettingsStorage(t *testing.T) {
 	dsn := filepath.Join(t.TempDir(), "relix.db")
 	yaml := config.AIConfig{Provider: "anthropic", APIKey: "yaml-key", Model: "yaml-model"}
 	m := newAIManager(t, dsn, yaml)
-	if s, saved := m.AISettings(); saved || !s.Enabled || s.Model != "yaml-model" || s.SkipGroups {
-		t.Errorf("settings from relix.yaml = %+v, saved %v", s, saved)
+	if s := m.AISettings(); !s.Enabled || s.Model != "yaml-model" || s.SkipGroups {
+		t.Errorf("settings from relix.yaml = %+v", s)
 	}
 	if err := m.UpdateAISettings(t.Context(), func(s *AISettings) { s.Model = "" }); err == nil {
 		t.Error("enabled settings without a model should be refused")
@@ -115,13 +154,14 @@ func TestAISettingsStorage(t *testing.T) {
 	}
 
 	m = newAIManager(t, dsn, yaml)
-	if s, saved := m.AISettings(); !saved || s.Model != "new" || s.APIKey != "yaml-key" {
-		t.Errorf("after a restart = %+v, saved %v", s, saved)
+	if s := m.AISettings(); s.Model != "new" || s.APIKey != "yaml-key" {
+		t.Errorf("after a restart = %+v", s)
 	}
 	if err := m.ResetAISettings(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if s, saved := m.AISettings(); saved || s.Model != "yaml-model" {
-		t.Errorf("after a reset = %+v, saved %v", s, saved)
+	m = newAIManager(t, dsn, yaml) // relix.yaml doesn't come back
+	if s := m.AISettings(); s.Enabled || s.APIKey != "" || s.Model != "" {
+		t.Errorf("after a reset = %+v", s)
 	}
 }

@@ -147,7 +147,7 @@ function LinkForm({ onStart }: { onStart: (link: Link) => void }) {
           placeholder="https://example.com/webhook"
         />
         <FieldDescription>
-          Leave empty to use the server&apos;s default.
+          Leave empty to use the one from Integrations.
         </FieldDescription>
       </Field>
     </>

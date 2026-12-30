@@ -32,9 +32,9 @@ func (s *Server) routes() {
 	rl := newRateLimiter(s.cfg.RateLimit)
 
 	s.mux.HandleFunc("GET /health", h.health)
-	s.mux.Handle("GET /metrics", promhttp.Handler())
+	s.mux.HandleFunc("GET /metrics", h.auth(promhttp.Handler().ServeHTTP)) // names the linked numbers
 	s.mux.HandleFunc("GET /ws", h.authWS(h.wsEvents))
-	s.mux.HandleFunc("POST /mcp", h.auth(h.mcpServe))
+	s.mux.HandleFunc("POST /mcp", h.mcpServe(s.mux))
 	s.mux.HandleFunc("GET /openapi.json", h.auth(h.serveOpenAPI))
 	s.mux.HandleFunc("GET /docs",         h.auth(h.serveDocs))
 	s.mux.Handle("GET /", uiHandler(web.Dist()))
@@ -47,15 +47,28 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("PUT /api/auth/password", rl(authForm(h.changePassword)))
 
 	// AI replies (global-key only)
+	s.mux.HandleFunc("GET /api/integrations", rl(h.auth(h.getIntegrations)))
+	s.mux.HandleFunc("PUT /api/integrations", rl(h.auth(h.setIntegrations)))
 	s.mux.HandleFunc("GET /api/ai", rl(h.auth(h.getAI)))
 	s.mux.HandleFunc("PUT /api/ai", rl(h.auth(h.setAI)))
 	s.mux.HandleFunc("DELETE /api/ai", rl(h.auth(h.resetAI)))
 	s.mux.HandleFunc("POST /api/ai/test", rl(h.auth(h.testAI)))
+	s.mux.HandleFunc("GET /api/ai/skills", rl(h.auth(h.listSkills)))
+	s.mux.HandleFunc("POST /api/ai/skills", rl(h.auth(h.saveSkill)))
+	s.mux.HandleFunc("PUT /api/ai/skills/{skill}", rl(h.auth(h.saveSkill)))
+	s.mux.HandleFunc("DELETE /api/ai/skills/{skill}", rl(h.auth(h.deleteSkill)))
+	s.mux.HandleFunc("GET /api/devices/{id}/chats/{jid}/ai", rl(h.auth(h.getChatAI)))
+	s.mux.HandleFunc("PUT /api/devices/{id}/chats/{jid}/ai", rl(h.auth(h.setChatAI)))
 
 	// message history
 	s.mux.HandleFunc("GET /api/history", rl(h.auth(h.getHistory)))
 	s.mux.HandleFunc("PUT /api/history", rl(h.auth(h.setHistory)))
+	s.mux.HandleFunc("GET /api/labels", rl(h.auth(h.listLabels)))
+	s.mux.HandleFunc("POST /api/labels", rl(h.auth(h.saveLabel)))
+	s.mux.HandleFunc("PUT /api/labels/{label}", rl(h.auth(h.saveLabel)))
+	s.mux.HandleFunc("DELETE /api/labels/{label}", rl(h.auth(h.deleteLabel)))
 	s.mux.HandleFunc("GET /api/devices/{id}/chats", rl(h.authDevice(h.listChats)))
+	s.mux.HandleFunc("PUT /api/devices/{id}/chats/{jid}", rl(h.authDevice(h.updateChat)))
 	s.mux.HandleFunc("GET /api/devices/{id}/chats/{jid}/messages", rl(h.authDevice(h.listMessages)))
 	s.mux.HandleFunc("POST /api/devices/{id}/chats/{jid}/read", rl(h.authDevice(h.markChatRead)))
 	s.mux.HandleFunc("POST /api/devices/{id}/chats/{jid}/history", rl(h.authDevice(h.requestHistory)))
@@ -65,6 +78,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/devices/pair", rl(h.auth(h.addDeviceWithPairing)))
 	s.mux.HandleFunc("POST /api/devices", rl(h.auth(h.addDevice)))
 	s.mux.HandleFunc("DELETE /api/devices/{id}", rl(h.auth(h.removeDevice)))
+	s.mux.HandleFunc("PUT /api/devices/{id}/webhook", rl(h.auth(h.setDeviceWebhook))) // decides who gets the messages
 	s.mux.HandleFunc("PUT /api/devices/{id}/label", rl(h.authDevice(h.setDeviceLabel)))
 	s.mux.HandleFunc("GET /api/devices/{id}/qr", rl(h.authDevice(h.deviceQR)))
 	s.mux.HandleFunc("GET /api/devices/{id}/status", rl(h.authDevice(h.deviceStatus)))
@@ -157,7 +171,7 @@ func (s *Server) Start(ctx context.Context) error {
 	var root http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-API-Key")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-API-Key, Authorization, MCP-Protocol-Version, Mcp-Method, Mcp-Name")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return

@@ -223,7 +223,8 @@ export function SettingsCard({
                 }
               />
               <FieldDescription>
-                Who the AI speaks for, what it should know and how it sounds.
+                Who the AI speaks for and how it sounds, in every chat. Put
+                longer knowledge in skills.
               </FieldDescription>
             </Field>
 
@@ -242,6 +243,19 @@ export function SettingsCard({
                 onCheckedChange={(on) => edit({ skip_groups: !on })}
               />
             </Field>
+
+            <NumberField
+              label="Wait before replying (seconds)"
+              description={
+                values.reply_delay > 0
+                  ? `Waits ${values.reply_delay} to ${values.reply_delay * 2} seconds, at random. Messages sent in the meantime get one reply together.`
+                  : "Replies to every message at once."
+              }
+              min={0}
+              max={300}
+              value={values.reply_delay}
+              onChange={(reply_delay) => edit({ reply_delay })}
+            />
 
             <Collapsible>
               <CollapsibleTrigger
@@ -355,16 +369,20 @@ function Suggestions({
   )
 }
 
-/** Reports whole numbers from 1 up, and undefined for anything else. */
+/** Reports whole numbers from min to max, and undefined for anything else. */
 function NumberField({
   label,
   description,
   value,
+  min = 1,
+  max,
   onChange,
 }: {
   label: string
   description: string
   value: number
+  min?: number
+  max?: number
   onChange: (value: number | undefined) => void
 }) {
   const id = useId()
@@ -376,14 +394,20 @@ function NumberField({
         id={id}
         type="number"
         inputMode="numeric"
-        min={1}
+        min={min}
+        max={max}
         step={1}
         required
         value={text}
         onChange={(event) => {
           setText(event.target.value)
           const next = Number(event.target.value)
-          onChange(Number.isInteger(next) && next > 0 ? next : undefined)
+          const valid =
+            event.target.value !== "" &&
+            Number.isInteger(next) &&
+            next >= min &&
+            next <= (max ?? Infinity)
+          onChange(valid ? next : undefined)
         }}
       />
       <FieldDescription>{description}</FieldDescription>

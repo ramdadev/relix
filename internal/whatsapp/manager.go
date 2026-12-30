@@ -15,7 +15,7 @@ import (
 	"path"
 	"strings"
 	"sync"
-	"text/template"
+	"sync/atomic"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -24,8 +24,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/matramdans/relix/config"
 	"github.com/matramdans/relix/internal/ai"
-	"github.com/matramdans/relix/internal/chatwoot"
-	"github.com/matramdans/relix/internal/n8n"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/appstate"
 	"go.mau.fi/whatsmeow/proto/waCommon"
@@ -46,6 +44,8 @@ type DeviceInfo struct {
 	LoggedIn   bool   `json:"logged_in"`
 	QRPending  bool   `json:"qr_pending"`
 	WebhookURL string `json:"webhook_url,omitempty"`
+	// The device has no URL of its own, so WebhookURL is the global default.
+	WebhookDefault bool `json:"webhook_default"`
 }
 
 func (d *device) info() DeviceInfo {
@@ -64,7 +64,9 @@ func (d *device) info() DeviceInfo {
 		Connected:  d.wac.IsConnected(),
 		LoggedIn:   d.wac.IsLoggedIn(),
 		QRPending:  qr != "",
-		WebhookURL: d.webhookURL,
+		WebhookURL: d.webhookURL(),
+
+		WebhookDefault: d.ownWebhookURL() == "",
 	}
 }
 
@@ -75,24 +77,19 @@ type Manager struct {
 	linked          map[string]*device // phone -> device
 	pending         map[string]*device // uuid -> device
 	container       *sqlstore.Container
-	webhookURL      string             // global default
-	webhookSecret   string             // HMAC-SHA256 signing secret (optional)
-	webhookTemplate *template.Template // nil = use default JSON
-	webhookEvents   map[string]bool    // nil = all event types forwarded
+	integrations    atomic.Pointer[integrations]
+	integrationsMu  sync.Mutex // one change at a time
 	db              *sql.DB            // Relix's own tables
 	history         history
 	vault           *vault // encrypts stored messages
+	labelMu         sync.Mutex // labels and chat names are read before they are written
 	Hub             *Hub
 	aiMu            sync.RWMutex // guards the fields below, up to aiStatus
 	ai              AISettings
-	aiSaved         bool // saved through the API, not from relix.yaml
 	aiReplier       *ai.Replier
 	aiStatus        AIStatus
 	aiSaveMu        sync.Mutex // one settings change at a time
-	aiConfig        AISettings // from relix.yaml
 	dbDriver        string // "sqlite" or "pgx"
-	chatwootClient  *chatwoot.Client
-	n8nClient       *n8n.Client
 }
 
 // rewrite replaces ? placeholders with $1, $2, … for PostgreSQL.
@@ -138,7 +135,8 @@ func databaseSource(cfg config.DatabaseConfig) (driver, dsn string) {
 	return driver, dsn
 }
 
-func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, webhookSecret, webhookTemplateStr string, webhookEvents []string, aiCfg config.AIConfig, chatwootCfg config.ChatwootConfig, n8nCfg config.N8nConfig) (*Manager, error) {
+func NewManager(ctx context.Context, cfg config.Config) (*Manager, error) {
+	dbCfg := cfg.Database
 	driver, dsn := databaseSource(dbCfg)
 
 	// whatsmeow needs foreign keys on.
@@ -267,51 +265,20 @@ func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, we
 		return nil, err
 	}
 
-	var webhookTmpl *template.Template
-	if webhookTemplateStr != "" {
-		t, err := template.New("webhook").Parse(webhookTemplateStr)
-		if err != nil {
-			slog.Warn("webhook_template parse failed, using default JSON", "err", err)
-		} else {
-			webhookTmpl = t
-		}
-	}
-
-	var evtMap map[string]bool
-	if len(webhookEvents) > 0 {
-		evtMap = make(map[string]bool, len(webhookEvents))
-		for _, e := range webhookEvents {
-			evtMap[e] = true
-		}
-	}
-
-	var chatwootClient *chatwoot.Client
-	if chatwootCfg.URL != "" {
-		chatwootClient = chatwoot.New(chatwootCfg.URL, chatwootCfg.APIKey, chatwootCfg.AccountID, chatwootCfg.InboxID)
-		slog.Info("chatwoot integration enabled", "url", chatwootCfg.URL)
-	}
-
-	var n8nClient *n8n.Client
-	if n8nCfg.WebhookURL != "" {
-		n8nClient = n8n.New(n8nCfg.WebhookURL, n8nCfg.APIKey)
-		slog.Info("n8n integration enabled", "webhook_url", n8nCfg.WebhookURL)
-	}
-
 	m := &Manager{
 		linked:          make(map[string]*device),
 		pending:         make(map[string]*device),
 		container:       container,
-		webhookURL:      webhookURL,
-		webhookSecret:   webhookSecret,
-		webhookTemplate: webhookTmpl,
-		webhookEvents:   evtMap,
 		db:              db,
 		Hub:             newHub(),
 		dbDriver:        driver,
-		chatwootClient:  chatwootClient,
-		n8nClient:       n8nClient,
 	}
-	if err := m.initAI(ctx, aiCfg); err != nil {
+	if err := m.initIntegrations(ctx, cfg); err != nil {
+		db.Close()
+		container.Close()
+		return nil, err
+	}
+	if err := m.initAI(ctx, cfg.AI); err != nil {
 		db.Close()
 		container.Close()
 		return nil, err
@@ -324,30 +291,6 @@ func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, we
 	m.startScheduler(ctx)
 	m.startQueueProcessor(ctx)
 	return m, nil
-}
-
-func (m *Manager) makeChatwootPostFunc() func(ctx context.Context, phone, pushName, message string) {
-	if m.chatwootClient == nil {
-		return nil
-	}
-	cl := m.chatwootClient
-	return func(ctx context.Context, phone, pushName, message string) {
-		if err := cl.SendMessage(ctx, phone, pushName, message); err != nil {
-			slog.Warn("chatwoot delivery failed", "phone", phone, "err", err)
-		}
-	}
-}
-
-func (m *Manager) makeN8nPostFunc() func(ctx context.Context, from, pushName, messageID, message string, ts time.Time) {
-	if m.n8nClient == nil {
-		return nil
-	}
-	cl := m.n8nClient
-	return func(ctx context.Context, from, pushName, messageID, message string, ts time.Time) {
-		if err := cl.Send(ctx, from, pushName, messageID, message, ts); err != nil {
-			slog.Warn("n8n delivery failed", "from", from, "err", err)
-		}
-	}
 }
 
 func (m *Manager) loadWebhookURLs(ctx context.Context) map[string]string {
@@ -367,20 +310,40 @@ func (m *Manager) loadWebhookURLs(ctx context.Context) map[string]string {
 	return out
 }
 
-func (m *Manager) saveWebhookURL(phone, url string) {
-	var q string
-	if m.dbDriver == "pgx" {
-		q = `INSERT INTO relix_device_webhooks (phone, webhook_url) VALUES ($1, $2) ON CONFLICT (phone) DO UPDATE SET webhook_url = EXCLUDED.webhook_url`
-	} else {
-		q = `INSERT OR REPLACE INTO relix_device_webhooks (phone, webhook_url) VALUES (?, ?)`
+func (m *Manager) saveWebhookURL(ctx context.Context, phone, url string) error {
+	if url == "" {
+		_, err := m.db.ExecContext(ctx, m.rewrite(`DELETE FROM relix_device_webhooks WHERE phone = ?`), phone)
+		return err
 	}
-	if _, err := m.db.Exec(q, phone, url); err != nil {
+	_, err := m.db.ExecContext(ctx, m.rewrite(`INSERT INTO relix_device_webhooks (phone, webhook_url) VALUES (?, ?)
+		ON CONFLICT (phone) DO UPDATE SET webhook_url = excluded.webhook_url`), phone, url)
+	return err
+}
+
+// linkWebhook stores the webhook URL chosen while linking. The caller must hold m.mu.
+func (m *Manager) linkWebhook(d *device, phone string) {
+	if err := m.saveWebhookURL(context.Background(), phone, d.ownWebhookURL()); err != nil {
 		slog.Error("failed to save webhook url", "phone", phone, "err", err)
 	}
 }
 
-func (m *Manager) deleteWebhookURL(phone string) {
-	m.db.Exec(m.rewrite(`DELETE FROM relix_device_webhooks WHERE phone = ?`), phone)
+// SetDeviceWebhook changes where the events of a device go, from the next event on. An empty
+// URL means the one for all numbers.
+func (m *Manager) SetDeviceWebhook(ctx context.Context, deviceID, url string) (DeviceInfo, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d, ok := m.find(deviceID)
+	if !ok {
+		return DeviceInfo{}, fmt.Errorf("device %q not found", deviceID)
+	}
+	// A pending device has no number yet; linkWebhook saves its URL later.
+	if _, linked := m.linked[deviceID]; linked {
+		if err := m.saveWebhookURL(ctx, deviceID, url); err != nil {
+			return DeviceInfo{}, err
+		}
+	}
+	d.ownWebhook.Store(&url)
+	return d.info(), nil
 }
 
 func (m *Manager) loadLabel(ctx context.Context, phone string) string {
@@ -431,26 +394,18 @@ func (m *Manager) SetDeviceLabel(ctx context.Context, deviceID, label string) er
 	return nil
 }
 
-// newDevice wraps a WhatsApp session. An empty webhookURL means the global default.
+// newDevice wraps a WhatsApp session. An empty webhookURL means the one for all numbers.
 func (m *Manager) newDevice(ds *store.Device, id, label, webhookURL string) *device {
-	if webhookURL == "" {
-		webhookURL = m.webhookURL
-	}
 	d := &device{
 		mgr:             m,
 		id:              id,
 		label:           label,
 		wac:             whatsmeow.NewClient(ds, waLog.Noop),
-		webhookURL:      webhookURL,
-		webhookSecret:   m.webhookSecret,
-		webhookTemplate: m.webhookTemplate,
-		webhookEvents:   m.webhookEvents,
 		broadcast:       m.Hub.Broadcast,
 		msgCache:        make(map[string]*events.Message),
 		aiReply:         m.replyWithAI,
-		chatwootPost:    m.makeChatwootPostFunc(),
-		n8nPost:         m.makeN8nPostFunc(),
 	}
+	d.ownWebhook.Store(&webhookURL)
 	d.askPhone = func(ctx context.Context, oldest *types.MessageInfo) (string, error) {
 		resp, err := d.wac.SendPeerMessage(ctx, d.wac.BuildHistorySyncRequest(oldest, phoneHistoryPage))
 		return resp.ID, err
@@ -547,10 +502,10 @@ func (m *Manager) AddDevice(ctx context.Context, webhookURL, label string) (stri
 				phone := wac.Store.ID.User
 				d.id = phone
 				m.linkLabel(d, phone)
+				m.linkWebhook(d, phone)
 				m.linked[phone] = d
 				m.mu.Unlock()
 
-				m.saveWebhookURL(phone, d.webhookURL)
 				metricDevicesConnected.Inc()
 				slog.Info("device linked", "phone", phone)
 			}
@@ -1225,7 +1180,9 @@ func (m *Manager) RemoveDevice(ctx context.Context, id string) error {
 	delete(m.pending, id)
 	m.mu.Unlock()
 
-	m.deleteWebhookURL(id)
+	if err := m.saveWebhookURL(ctx, id, ""); err != nil {
+		slog.Warn("failed to delete webhook url", "id", id, "err", err)
+	}
 	if err := m.saveLabel(ctx, id, ""); err != nil {
 		slog.Warn("failed to delete device label", "id", id, "err", err)
 	}
@@ -1236,6 +1193,11 @@ func (m *Manager) RemoveDevice(ctx context.Context, id string) error {
 	}
 	d.wac.Disconnect()
 	m.deleteMessages(context.WithoutCancel(ctx), id, "")
+	for _, table := range []string{"relix_chat_info", "relix_ai_chats"} {
+		if _, err := m.db.ExecContext(context.WithoutCancel(ctx), m.rewrite(`DELETE FROM `+table+` WHERE device_id = ?`), id); err != nil {
+			slog.Warn("failed to delete what was set for the chats", "id", id, "table", table, "err", err)
+		}
+	}
 	return nil
 }
 
@@ -1289,9 +1251,9 @@ func (m *Manager) AddDeviceWithPairing(ctx context.Context, phone, webhookURL, l
 					m.mu.Lock()
 					delete(m.pending, id)
 					m.linkLabel(d, linkedPhone)
+					m.linkWebhook(d, linkedPhone)
 					m.linked[linkedPhone] = d
 					m.mu.Unlock()
-					m.saveWebhookURL(linkedPhone, d.webhookURL)
 					slog.Info("device linked via pairing code", "phone", linkedPhone)
 					return
 				}
@@ -1980,22 +1942,25 @@ func (m *Manager) PinMessage(ctx context.Context, deviceID, phone, messageID str
 
 	chatJID, sender, _ := d.messageAddress(messageID, phone, "")
 
+	_, err := d.send(ctx, chatJID, pinContent(d.wac.BuildMessageKey(chatJID, sender, messageID), pinned, durationSecs))
+	return err
+}
+
+func pinContent(key *waCommon.MessageKey, pinned bool, durationSecs int) *waE2E.Message {
 	pinType := waE2E.PinInChatMessage_PIN_FOR_ALL
 	if !pinned {
-		pinType = waE2E.PinInChatMessage_UNPIN_FOR_ALL
+		pinType, durationSecs = waE2E.PinInChatMessage_UNPIN_FOR_ALL, 0 // phones ignore an unpin with a duration
 	}
-
-	_, err := d.send(ctx, chatJID, &waE2E.Message{
+	return &waE2E.Message{
 		PinInChatMessage: &waE2E.PinInChatMessage{
-			Key:               d.wac.BuildMessageKey(chatJID, sender, messageID),
+			Key:               key,
 			Type:              pinType.Enum(),
 			SenderTimestampMS: proto.Int64(time.Now().UnixMilli()),
 		},
 		MessageContextInfo: &waE2E.MessageContextInfo{
 			MessageAddOnDurationInSecs: proto.Uint32(uint32(durationSecs)),
 		},
-	})
-	return err
+	}
 }
 
 // ButtonItem represents a single button in a buttons message.

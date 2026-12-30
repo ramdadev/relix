@@ -26,9 +26,12 @@ export const queryClient = new QueryClient({
 export const keys = {
   devices: ["devices"] as const,
   metrics: ["metrics"] as const,
+  integrations: ["integrations"] as const,
   openApi: ["openapi"] as const,
   ai: ["ai"] as const,
+  aiSkills: ["ai-skills"] as const,
   history: ["history"] as const,
+  labels: ["labels"] as const,
   device: (id: string, ...rest: string[]) => ["device", id, ...rest] as const,
 }
 
@@ -60,8 +63,14 @@ export const useMetrics = () =>
 export const useAi = () =>
   useQuery({ queryKey: keys.ai, queryFn: api.ai, refetchInterval: 15_000 })
 
+export const useAiSkills = () =>
+  useQuery({ queryKey: keys.aiSkills, queryFn: api.aiSkills })
+
 export const useHistorySettings = () =>
   useQuery({ queryKey: keys.history, queryFn: api.history })
+
+export const useLabels = () =>
+  useQuery({ queryKey: keys.labels, queryFn: api.labels })
 
 /** Only changes when the server is updated, which reloads the page anyway. */
 export const useOpenApi = () =>

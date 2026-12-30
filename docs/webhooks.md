@@ -1,10 +1,14 @@
 # Incoming Webhook
 
-If `webhook_url` is configured, every incoming text or media message (not sent by yourself) is delivered as an HTTP POST to that URL.
+Open **Automation → Integrations** in the dashboard and enter a webhook URL. Every incoming text or media message (not sent by yourself) is then delivered as an HTTP POST to that URL. You can also set it [through the API](api.md#integrations).
+
+Under **Incoming messages** and **Online status** you choose which events are sent (`message` and `presence`).
+
+Each number can have its own URL instead; the signing secret, events and format still apply to it. Set it when you link the number, or change it later in the dashboard (**Devices > Edit webhook**, or **Device settings**) or through the [API](api.md#change-the-webhook-url).
 
 ## HMAC Signature Verification
 
-If `webhook_secret` is configured in `relix.yaml`, every webhook request includes an `X-Relix-Signature` header:
+With a **signing secret**, every webhook request includes an `X-Relix-Signature` header:
 
 ```
 X-Relix-Signature: sha256=<hex-encoded HMAC-SHA256 of the request body>

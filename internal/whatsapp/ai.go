@@ -2,11 +2,10 @@ package whatsapp
 
 import (
 	"context"
-	"database/sql"
-	"encoding/json"
-	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
+	"math/rand/v2"
 	"net/url"
 	"slices"
 	"strings"
@@ -19,10 +18,13 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-const aiSettingsKey = "ai_reply"
+const (
+	aiSettingsKey     = "ai_reply"
+	defaultReplyDelay = 3
+	maxReplyDelay     = 300
+)
 
-// AISettings controls the automatic replies. It is stored as JSON in relix_settings once
-// changed through the API; until then it comes from ai_reply in relix.yaml.
+// AISettings controls the automatic replies. It is stored as JSON in relix_settings.
 type AISettings struct {
 	Enabled      bool              `json:"enabled"`
 	Provider     string            `json:"provider"` // "anthropic" or "openai" (any compatible API)
@@ -35,6 +37,7 @@ type AISettings struct {
 	SkipGroups   bool              `json:"skip_groups"`
 	MaxHistory   int               `json:"max_history"` // messages remembered per chat
 	HistoryTTL   int               `json:"history_ttl"` // seconds of silence before a chat is forgotten
+	ReplyDelay   int               `json:"reply_delay"` // seconds before a reply; the actual wait is up to twice that
 	// Numbers that never answer. New numbers are not listed, so they follow Enabled.
 	DisabledDevices []string `json:"disabled_devices"`
 }
@@ -54,7 +57,7 @@ func (e InvalidAISettings) Error() string { return string(e) }
 
 func aiSettingsFromConfig(cfg config.AIConfig) AISettings {
 	if cfg.Provider == "" {
-		return AISettings{SkipGroups: true}.normalized()
+		return AISettings{SkipGroups: true, ReplyDelay: cfg.ReplyDelay}.normalized()
 	}
 	return AISettings{
 		Enabled:      true,
@@ -68,6 +71,7 @@ func aiSettingsFromConfig(cfg config.AIConfig) AISettings {
 		SkipGroups:   cfg.SkipGroups,
 		MaxHistory:   cfg.MaxHistory,
 		HistoryTTL:   cfg.HistoryTTL,
+		ReplyDelay:   cfg.ReplyDelay,
 	}.normalized()
 }
 
@@ -92,6 +96,7 @@ func (s AISettings) normalized() AISettings {
 	if s.HistoryTTL <= 0 {
 		s.HistoryTTL = 3600
 	}
+	s.ReplyDelay = min(max(s.ReplyDelay, 0), maxReplyDelay)
 	s.Headers = maps.Clone(s.Headers)
 	s.DisabledDevices = append([]string{}, s.DisabledDevices...)
 	return s
@@ -122,56 +127,50 @@ func (s AISettings) replier() *ai.Replier {
 
 // answers reports whether a message to this number in this chat gets a reply.
 // Status updates and channels never do.
-func (s AISettings) answers(deviceID string, chat types.JID) bool {
-	if !s.Enabled || slices.Contains(s.DisabledDevices, deviceID) {
+func (s AISettings) answers(deviceID string, chat types.JID, reply string) bool {
+	if !s.Enabled || reply == AIReplyNever || slices.Contains(s.DisabledDevices, deviceID) {
 		return false
 	}
 	switch chat.Server {
 	case types.DefaultUserServer, types.HiddenUserServer:
 		return true
 	case types.GroupServer:
-		return !s.SkipGroups
+		return !s.SkipGroups || reply == AIReplyAlways
 	}
 	return false
 }
 
-// initAI loads the settings: the ones saved through the API, or else relix.yaml.
+// initAI loads the saved settings. The first time, it takes them over from relix.yaml.
 func (m *Manager) initAI(ctx context.Context, cfg config.AIConfig) error {
-	m.aiConfig = aiSettingsFromConfig(cfg)
-	m.useAISettings(m.aiConfig, false)
-
-	var data string
-	err := m.db.QueryRowContext(ctx, m.rewrite(`SELECT value FROM relix_settings WHERE name = ?`), aiSettingsKey).Scan(&data)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
+	s := AISettings{ReplyDelay: defaultReplyDelay} // for settings from before there was a delay
+	found, err := m.loadSetting(ctx, aiSettingsKey, &s)
 	if err != nil {
-		return err
+		return fmt.Errorf("saved AI settings: %w", err)
 	}
-	var saved AISettings
-	if err := json.Unmarshal([]byte(data), &saved); err != nil {
-		slog.Warn("saved AI settings are unreadable, using relix.yaml", "err", err)
-		return nil
+	if !found {
+		s = aiSettingsFromConfig(cfg)
+		if cfg.Provider != "" {
+			if err := m.saveSetting(ctx, aiSettingsKey, s); err != nil {
+				return err
+			}
+			slog.Info("moved the AI settings from relix.yaml to the dashboard")
+		}
 	}
-	if cfg.Provider != "" {
-		slog.Info("AI settings from the dashboard replace ai_reply in relix.yaml")
-	}
-	m.useAISettings(saved.normalized(), true)
+	m.useAISettings(s.normalized())
 	return nil
 }
 
-func (m *Manager) useAISettings(s AISettings, saved bool) {
+func (m *Manager) useAISettings(s AISettings) {
 	m.aiMu.Lock()
 	defer m.aiMu.Unlock()
-	m.ai, m.aiSaved, m.aiReplier = s, saved, s.replier()
+	m.ai, m.aiReplier = s, s.replier()
 }
 
-// AISettings returns a copy of the current settings, and whether they were saved
-// through the API rather than read from relix.yaml.
-func (m *Manager) AISettings() (settings AISettings, saved bool) {
+// AISettings returns a copy of the current settings.
+func (m *Manager) AISettings() AISettings {
 	m.aiMu.RLock()
 	defer m.aiMu.RUnlock()
-	return m.ai.normalized(), m.aiSaved
+	return m.ai.normalized()
 }
 
 func (m *Manager) AIStatus() AIStatus {
@@ -180,14 +179,11 @@ func (m *Manager) AIStatus() AIStatus {
 	return m.aiStatus
 }
 
-// HasAIConfig reports whether relix.yaml sets up AI replies.
-func (m *Manager) HasAIConfig() bool { return m.aiConfig.Provider != "" }
-
 // UpdateAISettings changes the settings, saves them and uses them from the next message on.
 func (m *Manager) UpdateAISettings(ctx context.Context, change func(*AISettings)) error {
 	m.aiSaveMu.Lock()
 	defer m.aiSaveMu.Unlock()
-	s, _ := m.AISettings()
+	s := m.AISettings()
 	change(&s)
 	s = s.normalized()
 	if s.Enabled || s.BaseURL != "" {
@@ -195,40 +191,74 @@ func (m *Manager) UpdateAISettings(ctx context.Context, change func(*AISettings)
 			return err
 		}
 	}
-	data, err := json.Marshal(s)
-	if err != nil {
+	if err := m.saveSetting(ctx, aiSettingsKey, s); err != nil {
 		return err
 	}
-	if _, err := m.db.ExecContext(ctx, m.rewrite(`INSERT INTO relix_settings (name, value) VALUES (?, ?)
-		ON CONFLICT (name) DO UPDATE SET value = excluded.value`), aiSettingsKey, string(data)); err != nil {
-		return err
-	}
-	m.useAISettings(s, true)
+	m.useAISettings(s)
 	return nil
 }
 
-// ResetAISettings forgets the saved settings and goes back to relix.yaml.
+// ResetAISettings turns the replies off and forgets the settings, including the key.
 func (m *Manager) ResetAISettings(ctx context.Context) error {
-	m.aiSaveMu.Lock()
-	defer m.aiSaveMu.Unlock()
-	if _, err := m.db.ExecContext(ctx, m.rewrite(`DELETE FROM relix_settings WHERE name = ?`), aiSettingsKey); err != nil {
-		return err
-	}
-	m.useAISettings(m.aiConfig, false)
-	return nil
+	return m.UpdateAISettings(ctx, func(s *AISettings) {
+		*s = AISettings{SkipGroups: true, ReplyDelay: defaultReplyDelay}
+	})
 }
 
-// TryAI answers a conversation with the given settings, without WhatsApp being involved.
+// TryAI answers a conversation with the given settings and the skills for all chats, without WhatsApp being involved.
 func (m *Manager) TryAI(ctx context.Context, s AISettings, turns []ai.Turn) (string, error) {
 	s = s.normalized()
 	if err := s.Validate(); err != nil {
 		return "", err
 	}
-	return s.replier().Reply(ctx, turns)
+	prompt, err := m.aiPrompt(ctx, s.SystemPrompt, ChatAI{})
+	if err != nil {
+		return "", err
+	}
+	return s.replier().WithPrompt(prompt).Reply(ctx, turns)
 }
 
-// replyWithAI answers an incoming text message when the settings say so.
+// waitingReply is what one person wrote while the AI waits to answer.
+type waitingReply struct{ lastID, text string }
+
+// replyWithAI answers an incoming text message when the settings say so. It waits a little first,
+// and messages that arrive in the meantime get one reply together.
 func (m *Manager) replyWithAI(d *device, chat, sender types.JID, id, text string) {
+	s := m.AISettings()
+	if !s.Enabled {
+		return
+	}
+	// If this can't be read, aiAnswer runs into it as well and reports it.
+	own, err := m.chatAI(context.Background(), d.number(), chat.String())
+	if err == nil && !s.answers(d.id, chat, own.Reply) {
+		return
+	}
+	delay := time.Duration(s.ReplyDelay) * time.Second
+	if delay > 0 {
+		delay += rand.N(delay)
+	}
+	key := chat.String() + "|" + sender.User
+	d.histMu.Lock()
+	if d.waiting == nil {
+		d.waiting = make(map[string]waitingReply)
+	}
+	d.waiting[key] = waitingReply{id, joinLines(d.waiting[key].text, text)}
+	d.histMu.Unlock()
+
+	time.AfterFunc(delay, func() {
+		d.histMu.Lock()
+		waiting := d.waiting[key]
+		if waiting.lastID != id { // a newer message answers this one too
+			d.histMu.Unlock()
+			return
+		}
+		delete(d.waiting, key)
+		d.histMu.Unlock()
+		m.sendAIReply(d, chat, sender, id, waiting.text)
+	})
+}
+
+func (m *Manager) sendAIReply(d *device, chat, sender types.JID, id, text string) {
 	ctx := context.Background()
 	reply, err := m.aiAnswer(ctx, d, chat, sender, id, text)
 	if err == nil && reply == "" {
@@ -257,9 +287,21 @@ func (m *Manager) aiAnswer(ctx context.Context, d *device, chat, sender types.JI
 	m.aiMu.RLock()
 	s, replier := m.ai, m.aiReplier
 	m.aiMu.RUnlock()
-	if !s.answers(d.id, chat) {
+	if !s.Enabled {
 		return "", nil
 	}
+	own, err := m.chatAI(ctx, d.number(), chat.String())
+	if err != nil {
+		return "", err
+	}
+	if !s.answers(d.id, chat, own.Reply) {
+		return "", nil
+	}
+	prompt, err := m.aiPrompt(ctx, s.SystemPrompt, own)
+	if err != nil {
+		return "", err
+	}
+	replier = replier.WithPrompt(prompt)
 
 	if chat.Server != types.GroupServer {
 		turns, err := m.recentTurns(ctx, d.number(), chat.String(), id, s.MaxHistory, time.Duration(s.HistoryTTL)*time.Second)

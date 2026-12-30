@@ -9,8 +9,9 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
-	"text/template"
+	"sync/atomic"
 	"time"
 
 	"github.com/matramdans/relix/internal/ai"
@@ -25,27 +26,23 @@ type chatHistory struct {
 }
 
 type device struct {
-	mgr             *Manager
-	id              string
-	label           string // guarded by Manager.mu
-	wac             *whatsmeow.Client
-	webhookURL      string
-	webhookSecret   string
-	webhookTemplate *template.Template // nil = use default JSON
-	webhookEvents   map[string]bool    // nil = all events allowed
-	broadcast       func([]byte)
-	qrMu            sync.RWMutex
-	latestQR        string
-	msgMu           sync.RWMutex
-	msgCache        map[string]*events.Message
-	histMu          sync.Mutex
-	history         map[string]*chatHistory // chat key -> history
-	askMu           sync.Mutex
-	asked           map[string]historyRequest // what the phone was asked for, by request ID
-	askPhone        func(ctx context.Context, oldest *types.MessageInfo) (requestID string, err error)
-	aiReply         func(d *device, chat, sender types.JID, id, text string)
-	chatwootPost    func(ctx context.Context, phone, pushName, message string)
-	n8nPost         func(ctx context.Context, from, pushName, messageID, message string, ts time.Time)
+	mgr        *Manager
+	id         string
+	label      string // guarded by Manager.mu
+	wac        *whatsmeow.Client
+	ownWebhook atomic.Pointer[string] // nil or "" = defaultWebhook
+	broadcast  func([]byte)
+	qrMu       sync.RWMutex
+	latestQR   string
+	msgMu      sync.RWMutex
+	msgCache   map[string]*events.Message
+	histMu     sync.Mutex
+	history    map[string]*chatHistory // chat key -> history
+	waiting    map[string]waitingReply // chat key -> messages the AI has yet to answer; guarded by histMu
+	askMu      sync.Mutex
+	asked      map[string]historyRequest // what the phone was asked for, by request ID
+	askPhone   func(ctx context.Context, oldest *types.MessageInfo) (requestID string, err error)
+	aiReply    func(d *device, chat, sender types.JID, id, text string)
 }
 
 type webhookPayload struct {
@@ -63,6 +60,21 @@ type webhookPayload struct {
 	IsGroup   bool      `json:"is_group,omitempty"`
 	Available *bool     `json:"available,omitempty"` // presence events only
 	Time      time.Time `json:"time"`
+}
+
+// webhookURL is where events of this device go, or "" for nowhere.
+func (d *device) webhookURL() string {
+	if own := d.ownWebhookURL(); own != "" {
+		return own
+	}
+	return d.integrations().Webhook.URL
+}
+
+func (d *device) ownWebhookURL() string {
+	if own := d.ownWebhook.Load(); own != nil {
+		return *own
+	}
+	return ""
 }
 
 func (d *device) handleEvent(evt interface{}) {
@@ -145,16 +157,12 @@ func (d *device) handleEvent(evt interface{}) {
 			d.broadcast(data)
 		}
 		metricMessagesReceived.WithLabelValues(d.id).Inc()
-		if d.webhookURL != "" {
+		if d.webhookURL() != "" {
 			go d.postWebhook(payload, data)
 		}
 
-		if d.chatwootPost != nil && payload.Message != "" {
-			go d.chatwootPost(context.Background(), payload.From, payload.PushName, payload.Message)
-		}
-
-		if d.n8nPost != nil && payload.Message != "" {
-			go d.n8nPost(context.Background(), payload.From, payload.PushName, payload.MessageID, payload.Message, payload.Time)
+		if payload.Message != "" {
+			d.integrations().forward(payload)
 		}
 
 		if d.aiReply != nil && payload.Message != "" {
@@ -162,7 +170,7 @@ func (d *device) handleEvent(evt interface{}) {
 			if v.Info.IsGroup {
 				chat = v.Info.Chat.ToNonAD()
 			}
-			go d.aiReply(d, chat, sender, v.Info.ID, payload.Message)
+			d.aiReply(d, chat, sender, v.Info.ID, payload.Message)
 		}
 
 	case *events.Presence:
@@ -178,7 +186,7 @@ func (d *device) handleEvent(evt interface{}) {
 		if d.broadcast != nil {
 			d.broadcast(data)
 		}
-		if d.webhookURL != "" {
+		if d.webhookURL() != "" {
 			go d.postWebhook(presencePayload, data)
 		}
 
@@ -206,27 +214,29 @@ func (d *device) phoneJID(jid, alt types.JID) types.JID {
 var webhookRetryDelays = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}
 
 func (d *device) postWebhook(payload webhookPayload, defaultBody []byte) {
-	if len(d.webhookEvents) > 0 && !d.webhookEvents[payload.Event] {
-		return // event type filtered out by config
+	in := d.integrations()
+	if len(in.Webhook.Events) > 0 && !slices.Contains(in.Webhook.Events, payload.Event) {
+		return // event type filtered out
 	}
 	body := defaultBody
-	if d.webhookTemplate != nil {
+	if in.template != nil {
 		var buf bytes.Buffer
-		if err := d.webhookTemplate.Execute(&buf, payload); err == nil {
+		if err := in.template.Execute(&buf, payload); err == nil {
 			body = buf.Bytes()
 		} else {
 			slog.Warn("webhook template render failed, using default JSON", "err", err)
 		}
 	}
+	url := d.webhookURL() // the retries go to the same place, even if it changes meanwhile
 	for attempt := 0; ; attempt++ {
-		req, err := http.NewRequest(http.MethodPost, d.webhookURL, bytes.NewReader(body))
+		req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
 		if err != nil {
 			slog.Error("webhook request build failed", "err", err)
 			return
 		}
 		req.Header.Set("Content-Type", "application/json")
-		if d.webhookSecret != "" {
-			mac := hmac.New(sha256.New, []byte(d.webhookSecret))
+		if in.Webhook.Secret != "" {
+			mac := hmac.New(sha256.New, []byte(in.Webhook.Secret))
 			mac.Write(body)
 			req.Header.Set("X-Relix-Signature", "sha256="+hex.EncodeToString(mac.Sum(nil)))
 		}
@@ -244,7 +254,7 @@ func (d *device) postWebhook(payload webhookPayload, defaultBody []byte) {
 		}
 
 		if attempt >= len(webhookRetryDelays) {
-			slog.Error("webhook gave up after retries", "url", d.webhookURL)
+			slog.Error("webhook gave up after retries", "url", url)
 			metricWebhookDeliveries.WithLabelValues(d.id, "failed").Inc()
 			return
 		}

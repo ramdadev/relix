@@ -54,8 +54,9 @@ export function TryCard({ current }: { current: CurrentAi }) {
       <CardHeader>
         <CardTitle>Try it</CardTitle>
         <CardDescription>
-          Uses the settings on this page, saved or not. Nothing is sent to
-          WhatsApp, but your provider counts it as usage.
+          Uses the settings on this page, saved or not, and the skills for all
+          chats. Nothing is sent to WhatsApp, but your provider counts it as
+          usage.
         </CardDescription>
         {messages.length > 0 && (
           <CardAction>
@@ -79,13 +80,14 @@ export function TryCard({ current }: { current: CurrentAi }) {
             <BubbleGroup
               role="log"
               aria-label="Test conversation"
-              className="pr-3"
+              className="px-3"
             >
               {messages.map((message, index) => (
                 <Bubble
                   key={index}
                   align={message.role === "user" ? "start" : "end"}
                   variant={message.role === "user" ? "muted" : "default"}
+                  tail
                 >
                   <BubbleContent className="whitespace-pre-wrap">
                     {message.content}
@@ -93,7 +95,7 @@ export function TryCard({ current }: { current: CurrentAi }) {
                 </Bubble>
               ))}
               {ask.isPending && (
-                <Bubble align="end" variant="muted">
+                <Bubble align="end" variant="muted" tail>
                   <BubbleContent>
                     <Spinner aria-label="Waiting for the reply" />
                   </BubbleContent>

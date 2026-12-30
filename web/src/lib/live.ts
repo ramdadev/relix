@@ -75,8 +75,9 @@ function receive(event: LiveEvent) {
       applyMessage(event.device_id, event.message)
       break
     case "chats":
-      if (event.device_id && event.read) refreshChats(event.device_id)
-      else refreshMessages(event.device_id)
+      if (event.device_id && (event.read || event.changed)) {
+        refreshChats(event.device_id)
+      } else refreshMessages(event.device_id)
       break
     case "history":
       historyListeners.forEach((listener) => listener(event))

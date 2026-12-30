@@ -3,14 +3,17 @@ import type { Method, OpenApiSpec } from "@/lib/openapi"
 import type {
   AiChange,
   AiMessage,
+  AiSkill,
   AiState,
   BlastResult,
   Chat,
+  ChatAi,
   ContactInfo,
   Device,
   DeviceKey,
   Group,
   HistorySettings,
+  Label,
   MessagePage,
   Newsletter,
   PhoneCheck,
@@ -18,6 +21,8 @@ import type {
   QueuedMessage,
   ScheduledMessage,
   SendResult,
+  Integrations,
+  IntegrationsChange,
 } from "@/lib/types"
 
 export class ApiError extends Error {
@@ -208,11 +213,10 @@ export const auth = {
       const response = await send("GET", "/api/auth")
       const state: {
         setup_required: boolean
-        api_key_required: boolean
         signed_in: boolean
       } = await response.json()
       if (state.setup_required) {
-        setAuth({ status: "setup", needsApiKey: state.api_key_required })
+        setAuth({ status: "setup" })
       } else {
         setAuth({ status: state.signed_in ? "signed-in" : "signed-out" })
       }
@@ -258,16 +262,40 @@ export const api = {
   removeDevice: (id: string) =>
     request<void>("DELETE", `/api/devices/${encodeURIComponent(id)}`),
   openApi: () => request<OpenApiSpec>("GET", "/openapi.json"),
+  integrations: () => request<Integrations>("GET", "/api/integrations"),
+  setIntegrations: (change: IntegrationsChange) =>
+    request<Integrations>("PUT", "/api/integrations", change),
+
   ai: () => request<AiState>("GET", "/api/ai"),
   setAi: (change: AiChange) => request<AiState>("PUT", "/api/ai", change),
-  resetAi: () => request<AiState>("DELETE", "/api/ai"),
   /** Asks the AI provider for real; `settings` don't have to be saved. */
   testAi: (settings: AiChange, messages: AiMessage[]) =>
     request<{ reply: string; ms: number }>("POST", "/api/ai/test", {
       settings,
       messages,
     }),
+  aiSkills: () =>
+    request<{ skills: AiSkill[] }>("GET", "/api/ai/skills").then(
+      ({ skills }) => skills
+    ),
+  /** Without an ID, this creates a skill. */
+  saveAiSkill: ({ id, ...skill }: Omit<AiSkill, "id"> & { id?: string }) =>
+    id
+      ? request<AiSkill>("PUT", `/api/ai/skills/${id}`, skill)
+      : request<AiSkill>("POST", "/api/ai/skills", skill),
+  deleteAiSkill: (id: string) =>
+    request<unknown>("DELETE", `/api/ai/skills/${id}`),
   history: () => request<HistorySettings>("GET", "/api/history"),
+  labels: () =>
+    request<{ labels: Label[] }>("GET", "/api/labels").then(
+      ({ labels }) => labels
+    ),
+  /** Without an ID, this creates a label. */
+  saveLabel: ({ id, ...label }: Omit<Label, "id"> & { id?: string }) =>
+    id
+      ? request<Label>("PUT", `/api/labels/${id}`, label)
+      : request<Label>("POST", "/api/labels", label),
+  deleteLabel: (id: string) => request<unknown>("DELETE", `/api/labels/${id}`),
   setHistory: (settings: HistorySettings) =>
     request<HistorySettings>("PUT", "/api/history", settings),
   metrics: async () => (await send("GET", "/metrics")).text(),
@@ -294,8 +322,19 @@ export function deviceApi(deviceId: string) {
     qr: () => requestBlob(`${base}/qr`),
     reconnect: () => post("/reconnect"),
     setLabel: (label: string) => put("/label", { label }),
+    setWebhook: (url: string) => put("/webhook", { webhook_url: url }),
 
     chats: () => get<{ chats: Chat[] }>("/chats").then(({ chats }) => chats),
+    updateChat: (chat: string, change: { name: string; labels: string[] }) =>
+      request<unknown>(
+        "PUT",
+        `${base}/chats/${encodeURIComponent(chat)}`,
+        change
+      ),
+    chatAi: (chat: string) =>
+      get<ChatAi>(`/chats/${encodeURIComponent(chat)}/ai`),
+    setChatAi: (chat: string, change: ChatAi) =>
+      put<ChatAi>(`/chats/${encodeURIComponent(chat)}/ai`, change),
     messages: (chat: string, before?: string) =>
       get<MessagePage>(
         `/chats/${encodeURIComponent(chat)}/messages${before ? query({ before }) : ""}`

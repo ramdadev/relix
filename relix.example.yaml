@@ -1,99 +1,24 @@
+# What Relix needs to start. Everything else is set in the dashboard: webhooks, Chatwoot and
+# n8n under Integrations, and automatic replies under AI auto-reply.
+# You can also run Relix without this file; the values below are the defaults.
+
 host: 0.0.0.0
 port: 8080
-db: relix.db        # legacy; overridden by database.dsn when database block is present
-api_key: your-secret-key  # for apps that call the API; the dashboard has its own password
+rate_limit: 10      # requests per second, 0 = disabled
 
-# ── Database ───────────────────────────────────────────────────────────────────
-# Default: SQLite at relix.db (backward-compatible with the db key above).
-# Switch to PostgreSQL for production / multi-instance deployments.
-#
-# database:
-#   driver: sqlite    # "sqlite" (default) or "postgres"
-#   dsn: relix.db     # sqlite: file path
-#                     # postgres: "host=localhost user=relix dbname=relix password=secret sslmode=disable"
+# Every API request needs this key, and so does setting the dashboard password.
+# Leave it out to let Relix make one in relix-api.key.
+# api_key: ""       # at least 16 random characters: openssl rand -hex 24
 
 # Key that encrypts stored messages. Leave it out to let Relix keep one in relix.key.
 # encryption_key: ""  # 32 random bytes in base64: openssl rand -base64 32
 
-webhook_url: https://your-app.com/webhook/whatsapp
-# webhook_secret: your-signing-secret  # optional — if set, every webhook POST includes
-#                                       # X-Relix-Signature: sha256=<hmac> for verification
-rate_limit: 10  # requests per second, 0 = disabled
+# SQLite in relix.db is the default. For PostgreSQL:
+# database:
+#   driver: postgres
+#   dsn: "host=localhost user=relix dbname=relix password=secret sslmode=disable"
 
-# ── Security ────────────────────────────────────────────────────────────────────
-# ip_allowlist:           # optional — empty means allow all IPs
+# Only these addresses may use the server. Leave it out to allow all.
+# ip_allowlist:
 #   - 127.0.0.1
 #   - 192.168.1.0/24
-#   - 10.0.0.1
-
-# ── Webhook event filtering ──────────────────────────────────────────────────────
-# webhook_events:         # optional — empty means forward all event types
-#   - message             # forward incoming text/media message events
-#   # - presence          # uncomment to also forward presence (online/offline) events
-
-# ── AI auto-reply (optional) ──────────────────────────────────────────────────
-# Relix can automatically reply to incoming text messages using any AI backend.
-# Pick ONE of the two provider modes below.
-
-# --- Option A: Anthropic Claude ---
-# ai_reply:
-#   provider: anthropic
-#   api_key: sk-ant-...
-#   model: claude-haiku-5-5
-#   system_prompt: "Balas dengan singkat dan ramah."
-#   max_tokens: 4096    # termasuk proses berpikir Claude (default: 4096)
-#   skip_groups: true   # jangan balas pesan grup
-
-# --- Option B: OpenAI-compatible ---
-# Covers OpenAI, Groq, Mistral, Together, Fireworks, Ollama, LM Studio,
-# and any other service that speaks /v1/chat/completions.
-# Just set base_url to point at your endpoint.
-# ai_reply:
-#   provider: openai
-#   api_key: sk-...
-#   model: gpt-4o-mini
-#   base_url: https://api.groq.com/openai/v1   # hilangkan untuk OpenAI default
-#   system_prompt: "Balas dengan singkat dan ramah."
-#   max_tokens: 1024
-#   skip_groups: true
-#   max_history: 20              # messages to remember per person in each chat (default: 20)
-#   history_ttl: 3600            # seconds of inactivity before history resets (default: 3600 = 1h)
-#   headers:                     # opsional — tambah header apapun
-#     X-Custom-Header: "value"
-
-# ── Webhook template (optional) ───────────────────────────────────────────────
-# Override the default JSON webhook payload with a custom Go template.
-# The template data is the incoming message payload struct (same fields as the
-# default JSON: .Event, .MessageID, .DeviceID, .From, .Chat, .Sender, .PushName,
-# .Message, .MediaType, .MediaMime, .Caption, .IsGroup, .Time).
-# Leave this key absent or empty to use the default JSON format.
-#
-# webhook_template: |
-#   {
-#     "type": "whatsapp_message",
-#     "from": "{{.From}}",
-#     "text": "{{.Message}}",
-#     "timestamp": "{{.Time.Unix}}"
-#   }
-
-# ── Chatwoot integration (optional) ───────────────────────────────────────────
-# When enabled, every incoming WhatsApp text message is forwarded to Chatwoot:
-# a contact is found (or created) for the sender, a conversation is opened (or
-# reused), and the message is posted as an incoming message.
-# Leave url empty (or remove the block) to disable.
-#
-# chatwoot:
-#   url: https://chatwoot.example.com
-#   api_key: your-agent-bot-token
-#   account_id: 1
-#   inbox_id: 1
-
-# ── n8n integration (optional) ────────────────────────────────────────────────
-# When enabled, every incoming WhatsApp text message is posted to the n8n
-# webhook URL in WhatsApp Business API format, compatible with n8n's WhatsApp
-# trigger node.
-# Leave webhook_url empty (or remove the block) to disable.
-#
-# n8n:
-#   webhook_url: https://your-n8n.com/webhook/abc123
-#   api_key: ""   # optional — sent as X-N8N-API-KEY header when non-empty

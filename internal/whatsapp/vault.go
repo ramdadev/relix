@@ -85,12 +85,18 @@ func createKeyFile(path string) (string, error) {
 	raw := make([]byte, 32)
 	rand.Read(raw)
 	key := base64.StdEncoding.EncodeToString(raw)
+	return key, writeKeyFile(path, key)
+}
+
+// writeKeyFile stores a key that only the owner can read. It never replaces a file, and the
+// key is on disk when it returns.
+func writeKeyFile(path, key string) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return "", err
+		return err
 	}
 	_, err = f.WriteString(key + "\n")
-	return key, errors.Join(err, f.Sync(), f.Close()) // on disk before anything is encrypted with it
+	return errors.Join(err, f.Sync(), f.Close())
 }
 
 // initVault loads the key, creating it the first time, and encrypts what older versions stored.
@@ -232,6 +238,9 @@ func ResetEncryption(ctx context.Context, dbCfg config.DatabaseConfig) error {
 		`DELETE FROM relix_messages`,
 		`DELETE FROM relix_scheduled_messages`,
 		`DELETE FROM relix_message_queue`,
+		`UPDATE relix_chat_info SET name = ''`,
+		`DELETE FROM relix_ai_skills`,
+		`DELETE FROM relix_ai_chats`,
 		`DELETE FROM relix_settings WHERE name = '` + vaultCheckKey + `'`,
 	} {
 		if _, err := tx.ExecContext(ctx, query); err != nil {

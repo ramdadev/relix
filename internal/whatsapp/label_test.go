@@ -13,7 +13,7 @@ import (
 func TestDeviceLabel(t *testing.T) {
 	ctx := t.Context()
 	db := config.DatabaseConfig{DSN: filepath.Join(t.TempDir(), "relix.db")}
-	m, err := NewManager(ctx, db, "", "", "", nil, config.AIConfig{}, config.ChatwootConfig{}, config.N8nConfig{})
+	m, err := NewManager(ctx, config.Config{Database: db})
 	if err != nil {
 		t.Fatal(err)
 	}

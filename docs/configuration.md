@@ -1,6 +1,15 @@
 # Configuration
 
-Relix can be configured via **CLI flags**, **environment variables**, or a **`relix.yaml`** file in the working directory.
+What Relix needs to start comes from **CLI flags**, **environment variables**, or a **`relix.yaml`** file in the working directory. All of it is optional. Everything else is set in the [dashboard](dashboard.md) and applies without a restart:
+
+| Setting | Where |
+|---------|-------|
+| Webhook, signing secret, events, custom format | [Integrations](webhooks.md) |
+| Chatwoot, n8n | [Integrations](integrations.md) |
+| Automatic replies | [AI auto-reply](integrations.md#ai-auto-reply) |
+| How long messages are kept | The clock button in the inbox |
+
+Older versions read the first three from `relix.yaml` too. Relix [moves them to the dashboard](#moving-from-an-older-relixyaml) by itself.
 
 ## CLI Flags
 
@@ -9,8 +18,7 @@ Relix can be configured via **CLI flags**, **environment variables**, or a **`re
 | `--host` | `0.0.0.0` | Server listen address |
 | `--port` | `8080` | Server port |
 | `--db` | `relix.db` | SQLite file path for WhatsApp sessions |
-| `--api-key` | _(empty)_ | Global API key; without one, the API is open until a [dashboard password](dashboard.md#master-password) is set |
-| `--webhook-url` | _(empty)_ | URL to POST incoming messages to |
+| `--api-key` | _(empty)_ | Global API key; without one, Relix [makes one](#authentication) and keeps it in a file |
 | `--rate-limit` | `10` | Max requests per second (0 = disabled) |
 
 ## `relix.yaml`
@@ -25,8 +33,7 @@ cp relix.example.yaml relix.yaml
 host: 0.0.0.0
 port: 8080
 db: relix.db
-api_key: replace-with-your-secret
-webhook_url: https://your-app.com/webhook/whatsapp
+# api_key: ""  # leave it out to let Relix make one
 rate_limit: 10  # requests per second, 0 = disabled
 ```
 
@@ -41,14 +48,9 @@ ip_allowlist:
   - 10.0.0.1
 ```
 
-## Webhook Event Filtering
+## Moving from an older `relix.yaml`
 
-Control which event types are forwarded to your webhook URL. Supported values: `message` and `presence`. Leave empty to forward all events.
-
-```yaml
-webhook_events:
-  - message    # only forward message events; drop presence events
-```
+`webhook_url`, `webhook_secret`, `webhook_events`, `webhook_template`, `chatwoot`, `n8n` and `ai_reply` are now set in the dashboard. On the first start, Relix copies the values it finds there, or in the environment and `--webhook-url`, into its database. From then on it ignores them, and the log names the ones you can remove from the file.
 
 ## Database
 
@@ -88,35 +90,44 @@ curl -X PUT http://localhost:8080/api/history \
 
 ### Encryption
 
-What people write is encrypted in the database with AES-256: the text of messages, captions, quotes, reactions, sender names, what is needed to download files, and scheduled and queued messages. Someone who only has a copy of the database can't read the chats.
+What people write is encrypted in the database with AES-256: the text of messages, captions, quotes, reactions, sender names, names you give to chats, AI skills and AI instructions per chat, what is needed to download files, and scheduled and queued messages. Someone who only has a copy of the database can't read the chats.
 
 **The key** is made the first time Relix starts and is kept in `relix.key`, next to the SQLite database (with PostgreSQL, in the working directory). With `--db data/shop.db` it is `data/shop.key`.
 
 - **Back it up, but not together with the database.** Whoever has both can read the chats.
-- **Without the key the messages are lost**, and Relix refuses to start, so nothing gets overwritten. Put the key back. If it is really gone, stop Relix and run `relix reset-encryption`, which deletes all saved, scheduled and queued messages. Numbers stay linked.
+- **Without the key the messages are lost**, and Relix refuses to start, so nothing gets overwritten. Put the key back. If it is really gone, stop Relix and run `relix reset-encryption`, which deletes all saved, scheduled and queued messages, the names you gave to chats, AI skills and AI instructions per chat. Numbers stay linked.
 - **To keep the key somewhere else**, such as a secret manager, set `encryption_key` in `relix.yaml` or the `ENCRYPTION_KEY` environment variable to the contents of `relix.key`, then delete the file. Several instances on one PostgreSQL database need the same key. `openssl rand -base64 32` makes a new one for a new installation.
 
 **What it doesn't protect:**
 
 - Someone who controls the server, or has both files, can read everything.
-- Phone numbers, group IDs, times and message types are readable in the database, and so are your contacts, the AI key, and the keys of your WhatsApp sessions. **Anyone with the database can use your linked WhatsApp accounts**, so keep protecting it.
+- Phone numbers, group IDs, times, message types and labels are readable in the database, and so are your contacts, the AI key, the keys and signing secret under Integrations, and the keys of your WhatsApp sessions. **Anyone with the database can use your linked WhatsApp accounts**, so keep protecting it.
 - Webhooks, Chatwoot, n8n and the AI provider receive messages as readable text.
 
 ---
 
 ## Authentication
 
-Once `--api-key` or a [dashboard password](dashboard.md#master-password) is set, all `/api/*` endpoints require the following header:
+Every request needs an API key, from the first start on. Only `/health` and the dashboard's own sign-in page work without one. Send the key in one of these headers:
 
 ```
 X-API-Key: <your-api-key>
+Authorization: Bearer <your-api-key>
 ```
 
-A browser that is signed in to the dashboard can use the API and `/docs` without the header. The `/health` and `/metrics` endpoints never require authentication.
+A browser that is signed in to the [dashboard](dashboard.md#master-password) can use the API and `/docs` without the header.
+
+### Global API key
+
+If you don't set `api_key`, Relix makes a random key on the first start and keeps it in `relix-api.key`, next to the SQLite database (with PostgreSQL, in the working directory). With `--db data/shop.db` it is `data/shop-api.key`. The key is shown once if you start Relix in a terminal; logs only name the file.
+
+- **To choose your own**, set `api_key` in `relix.yaml`, the `API_KEY` environment variable or `--api-key`. Relix then ignores the file. Use at least 16 random characters, for example from `openssl rand -hex 24`. Relix doesn't start with the example keys from this documentation.
+- **To replace the key that Relix made**, delete `relix-api.key` and restart. Keys for one number keep working.
+- **Several instances** on one PostgreSQL database each make their own key, so set the same `api_key` for all of them.
 
 ### Per-device API Keys
 
-In addition to the global key, you can create API keys scoped to a specific device. A device-scoped key can only access endpoints for that one WhatsApp number.
+In addition to the global key, you can create API keys scoped to a specific device. A device-scoped key can only access endpoints for that one WhatsApp number, and the [MCP server](mcp.md) for that number.
 
 | Key type | Access |
 |----------|--------|

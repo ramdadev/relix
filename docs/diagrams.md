@@ -47,10 +47,10 @@ flowchart TD
     B -- Yes --> C([Ignore])
     B -- No --> D{Recognized text\nor media?}
     D -- No --> C
-    D -- Yes --> E{webhook_url configured?}
+    D -- Yes --> E{Webhook URL set?}
     E -- No --> C
     E -- Yes --> F[Build payload:\nmessage_id, from, media_type, etc.]
-    F --> G[HTTP POST\nto webhook_url]
+    F --> G[HTTP POST\nto the webhook URL]
     G --> H{Response?}
     H -- 2xx / 3xx / 4xx --> I([Done])
     H -- 5xx or error --> J{Retried 3 times?}

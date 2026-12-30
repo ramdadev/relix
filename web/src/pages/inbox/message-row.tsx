@@ -46,12 +46,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
-import {
-  Message,
-  MessageContent,
-  MessageFooter,
-  MessageHeader,
-} from "@/components/ui/message"
+import { Message, MessageContent } from "@/components/ui/message"
 import { Textarea } from "@/components/ui/textarea"
 import { copyText } from "@/lib/clipboard"
 import {
@@ -89,7 +84,7 @@ const PIN_DURATIONS = [
 /** Longer texts start folded, so one message can't fill the screen. */
 const PREVIEW_LENGTH = 600
 
-/** Consecutive messages from one sender, with the name and time shown once. */
+/** Consecutive messages from one sender, with the name and tail on the first. */
 export function MessageRow({
   deviceId,
   messages,
@@ -105,24 +100,17 @@ export function MessageRow({
   return (
     <Message align={align}>
       <MessageContent>
-        {!first.from_me && isGroupJid(first.chat) && (
-          <MessageHeader>
-            {first.sender_name || formatPhone(first.sender)}
-          </MessageHeader>
-        )}
-        <BubbleGroup className="w-full">
+        <BubbleGroup className="w-full gap-1">
           {messages.map((message) => (
             <MessageBubble
               key={message.id}
               deviceId={deviceId}
               message={message}
+              first={message === first}
               onReply={() => onReply(message)}
             />
           ))}
         </BubbleGroup>
-        <MessageFooter className="tabular-nums">
-          {formatTime(messages[messages.length - 1].time)}
-        </MessageFooter>
       </MessageContent>
     </Message>
   )
@@ -134,35 +122,46 @@ type BubbleProps = {
   onReply: () => void
 }
 
-function MessageBubble({ deviceId, message, onReply }: BubbleProps) {
+function MessageBubble({
+  deviceId,
+  message,
+  first,
+  onReply,
+}: BubbleProps & { first: boolean }) {
   const { from_me: fromMe, type, reactions = [] } = message
   const emoji = [...new Set(reactions.map((reaction) => reaction.emoji))]
   const align = fromMe ? "end" : "start"
 
+  const variant = fromMe ? "default" : "muted"
+  const sender = first && !fromMe && isGroupJid(message.chat) && (
+    <span className="text-xs font-medium text-primary">
+      {message.sender_name || formatPhone(message.sender)}
+    </span>
+  )
+
   if (message.revoked) {
     return (
-      <Bubble align={align} variant="outline">
-        <BubbleContent className="text-muted-foreground italic">
-          This message was deleted
+      <Bubble align={align} variant={variant} tail={first}>
+        <BubbleContent className="flex flex-col gap-1 px-2.5 py-1.5">
+          {sender}
+          <WithDetails message={message}>
+            <span className="italic">This message was deleted</span>
+          </WithDetails>
         </BubbleContent>
       </Bubble>
     )
   }
 
-  const notes = [
-    message.starred && "Starred",
-    message.pinned && "Pinned",
-    message.edited && "Edited",
-  ].filter(Boolean)
-
   return (
     <Bubble
       align={align}
-      variant={fromMe ? "default" : "muted"}
+      variant={variant}
+      tail={first}
       // Reactions hang below the bubble.
-      className={cn(emoji.length > 0 && "mb-4")}
+      className={cn(emoji.length > 0 && "mb-6")}
     >
-      <BubbleContent className="flex flex-col gap-2">
+      <BubbleContent className="flex flex-col gap-1 px-2.5 py-1.5">
+        {sender}
         {message.quoted && (
           <span className="line-clamp-2 border-l-2 border-current pl-2 text-xs">
             {message.quoted}
@@ -175,10 +174,9 @@ function MessageBubble({ deviceId, message, onReply }: BubbleProps) {
             <span className="text-xs font-medium">{TYPE_LABEL[type]}</span>
           )
         )}
-        {message.text && <MessageText text={message.text} />}
-        {notes.length > 0 && (
-          <span className="text-xs">{notes.join(" · ")}</span>
-        )}
+        <WithDetails message={message}>
+          {message.text && <MessageText text={message.text} />}
+        </WithDetails>
       </BubbleContent>
       {emoji.length > 0 && (
         <BubbleReactions
@@ -195,7 +193,7 @@ function MessageBubble({ deviceId, message, onReply }: BubbleProps) {
       {canSendTo(message.chat) && (
         <div
           className={cn(
-            "absolute top-2 px-1 transition-opacity group-hover/bubble:opacity-100 focus-within:opacity-100 has-aria-expanded:opacity-100 pointer-fine:opacity-0",
+            "absolute top-1 px-1 transition-opacity group-hover/bubble:opacity-100 focus-within:opacity-100 has-aria-expanded:opacity-100 pointer-fine:opacity-0",
             fromMe ? "right-full" : "left-full"
           )}
         >
@@ -207,6 +205,36 @@ function MessageBubble({ deviceId, message, onReply }: BubbleProps) {
         </div>
       )}
     </Bubble>
+  )
+}
+
+/** The time goes behind a short text and below a long one. */
+function WithDetails({
+  message,
+  children,
+}: {
+  message: ChatMessage
+  children?: React.ReactNode
+}) {
+  const details = [
+    message.starred && "Starred",
+    message.pinned && "Pinned",
+    message.edited && "Edited",
+    formatTime(message.time),
+  ].filter(Boolean)
+
+  return (
+    <div className="flex flex-wrap items-end justify-end gap-x-3">
+      {children && <div className="mr-auto min-w-0">{children}</div>}
+      <span
+        className={cn(
+          "text-xs tabular-nums",
+          !message.from_me && "text-muted-foreground"
+        )}
+      >
+        {details.join(" · ")}
+      </span>
+    </div>
   )
 }
 

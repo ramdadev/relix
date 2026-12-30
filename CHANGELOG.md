@@ -11,24 +11,50 @@ The notes under a version become its GitHub release.
 - **You decide how long messages are kept:** 30 days by default, any number of days, forever, or not at all.
 - **Stored messages are encrypted**, and so are scheduled and queued ones. See [Encryption](https://github.com/ramdadev/relix/blob/main/docs/configuration.md#encryption).
 - **The AI continues conversations after a restart**, and sees what you answered yourself.
+- **The API always needs a key**, also before you choose a master password. If you don't set one, Relix makes one. See [Authentication](https://github.com/ramdadev/relix/blob/main/docs/configuration.md#authentication).
+- **`relix.yaml` only holds what Relix needs to start.** Webhooks, Chatwoot, n8n and AI replies are set in the dashboard and apply without a restart. Relix moves your old values by itself. See [Configuration](https://github.com/ramdadev/relix/blob/main/docs/configuration.md).
 
 ### Also new
 
+- **AI skills and instructions per chat:** teach the AI something for all chats, or only for certain contacts and groups, and choose where it answers. See [Skills](https://github.com/ramdadev/relix/blob/main/docs/integrations.md#skills-and-instructions-per-chat).
+- **A complete MCP server:** 65 tools instead of 7, so AI apps can read chats, open photos, send, schedule and manage groups. It works with keys for one number, can be read-only, and supports the newest protocol version. See [MCP](https://github.com/ramdadev/relix/blob/main/docs/mcp.md).
+- **Name and label chats** in the inbox, and filter by label. Only Relix shows them. See [Chat names and labels](https://github.com/ramdadev/relix/blob/main/docs/dashboard.md#chat-names-and-labels).
+- **Change the webhook URL of a number** at any time, in the dashboard or through the [API](https://github.com/ramdadev/relix/blob/main/docs/api.md#change-the-webhook-url). Before, you had to link the number again.
 - API endpoints to list chats, read messages and fetch older ones, and WebSocket events for them. See [Message History](https://github.com/ramdadev/relix/blob/main/docs/api.md#message-history).
+- The AI waits a few seconds before it replies, and answers several messages in a row with one reply. See [AI Auto-Reply](https://github.com/ramdadev/relix/blob/main/docs/integrations.md#ai-auto-reply).
 - Stickers, locations, contacts and polls show up in the inbox.
+- The inbox looks more like a chat app: bubbles have a tail, and each shows its own time.
 - Forwarding and downloading also work for messages you sent, and no longer only for the last 200.
+
+### Fixed
+
+- Unpinning a message now sends the request the way WhatsApp expects it. Before, it stayed pinned on the phone.
+- The MCP setup for Claude Desktop in the docs could not work. The new one uses `mcp-remote`.
 
 ### Changed
 
+- Numbers without a webhook URL of their own follow the one under **Integrations** when you change it. Before, they kept the one from when they were linked.
+- `webhook_url`, `webhook_secret`, `webhook_events`, `webhook_template`, `chatwoot`, `n8n` and `ai_reply` in `relix.yaml` are only read until they have been moved to the dashboard. The same goes for `--webhook-url`, which will be removed.
+- `GET /api/ai` no longer has `source` and `has_config`, and `DELETE /api/ai` deletes the settings instead of going back to `relix.yaml`.
+- A webhook URL has to start with `http://` or `https://`.
+- Setting the master password always asks for the API key, so nobody else can claim a new server.
+- `/metrics` needs the global API key, because it names your numbers.
+- API keys are also accepted as `Authorization: Bearer <key>`.
+- Relix no longer starts if `relix.yaml` can't be read. Before, it ignored the file without saying so.
+- The MCP tool `create_group` now calls the name of the group `name`, and `get_group_info` takes `group_jid`. The old arguments still work.
 - The inbox no longer lists status updates and channel posts. Webhooks and WebSocket events still deliver them.
 
 ### Before you upgrade
 
+- **If you ran Relix without an `api_key`,** the first start makes one and keeps it in `relix-api.key`, next to the database. Give it to the apps that call the API without a key. Your master password and the keys per number keep working.
+- **Check Integrations and AI auto-reply in the dashboard** after the first start, then remove the settings that the log names from `relix.yaml`. Changing them there no longer does anything.
+- **If your `api_key` is still `your-secret-key`** from the example file, Relix won't start until you change or remove it.
+- **If Prometheus reads `/metrics`,** give it the key. See [Prometheus Metrics](https://github.com/ramdadev/relix/blob/main/docs/api.md#prometheus-metrics).
 - **Messages are now stored in the Relix database.** If you don't want that, turn it off with the clock button in the inbox.
 - **Back up the new `relix.key`**, but not together with the database. It is made on the first start, and stored messages can't be read without it.
 - Back up the database first if you may want to go back. An older version would send messages that are still scheduled or queued in encrypted form.
 - API keys for a single number can read the chats of that number.
-- To get the existing chats of a number you linked before, and for **Load older messages** to work, remove it and link it again. Removing it also deletes its label and webhook URL.
+- To get the existing chats of a number you linked before, and for **Load older messages** to work, remove it and link it again. Removing it also deletes its label, its webhook URL and the names, labels and AI instructions of its chats.
 
 ### Install
 
@@ -39,7 +65,7 @@ tar -xzf relix_linux_amd64.tar.gz
 ./relix serve
 ```
 
-Then open `http://localhost:8080`. `amd64` is for Intel and AMD, `arm64` for ARM and Apple silicon. `checksums.txt` holds the SHA-256 checksums.
+Then open `http://localhost:8080` and enter the API key that the first start shows and keeps in `relix-api.key`. `amd64` is for Intel and AMD, `arm64` for ARM and Apple silicon. `checksums.txt` holds the SHA-256 checksums.
 
 ## v1.1.0
 

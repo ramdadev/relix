@@ -24,7 +24,7 @@ type client struct {
 func newClient(t *testing.T, apiKey string) (*client, config.DatabaseConfig) {
 	t.Helper()
 	db := config.DatabaseConfig{DSN: filepath.Join(t.TempDir(), "relix.db")}
-	mgr, err := whatsapp.NewManager(t.Context(), db, "", "", "", nil, config.AIConfig{}, config.ChatwootConfig{}, config.N8nConfig{})
+	mgr, err := whatsapp.NewManager(t.Context(), config.Config{Database: db})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,24 +56,28 @@ func (c *client) do(method, path, body string, want int) string {
 }
 
 func TestDashboardPassword(t *testing.T) {
-	c, db := newClient(t, "")
+	c, db := newClient(t, "server-key")
 
-	// Open until a password is set, as before.
-	c.do("GET", "/api/devices", "", http.StatusOK)
+	// Nothing is open before a password is set.
+	closed := []string{"/api/devices", "/api/devices/1/status", "/ws", "/docs", "/openapi.json", "/metrics"}
+	for _, path := range closed {
+		c.do("GET", path, "", http.StatusUnauthorized)
+	}
+	c.do("GET", "/health", "", http.StatusOK)
 	if got := c.do("GET", "/api/auth", "", http.StatusOK); !strings.Contains(got, `"setup_required":true`) {
 		t.Errorf("fresh server state = %s", got)
 	}
 	c.do("POST", "/api/auth/login", `{"password":""}`, http.StatusConflict)
-	c.do("POST", "/api/auth/setup", `{"password":"short"}`, http.StatusBadRequest)
-	c.do("POST", "/api/auth/setup", `{"password":"`+strings.Repeat("x", 73)+`"}`, http.StatusBadRequest)
-	c.do("POST", "/api/auth/setup", `{"password":"first password"}`, http.StatusOK)
+	c.do("POST", "/api/auth/setup", `{"password":"short","api_key":"server-key"}`, http.StatusBadRequest)
+	c.do("POST", "/api/auth/setup", `{"password":"`+strings.Repeat("x", 73)+`","api_key":"server-key"}`, http.StatusBadRequest)
+	c.do("POST", "/api/auth/setup", `{"password":"first password","api_key":"server-key"}`, http.StatusOK)
 	first := c.cookie
 	c.do("GET", "/api/devices", "", http.StatusOK)
-	c.do("POST", "/api/auth/setup", `{"password":"taken over"}`, http.StatusConflict)
+	c.do("POST", "/api/auth/setup", `{"password":"taken over","api_key":"server-key"}`, http.StatusConflict)
 
-	// Setting it locks the API for everyone without a session or key.
+	// It only opens the API for its own session.
 	c.cookie = nil
-	for _, path := range []string{"/api/devices", "/api/devices/1/status", "/ws", "/docs", "/openapi.json"} {
+	for _, path := range closed {
 		c.do("GET", path, "", http.StatusUnauthorized)
 	}
 	c.do("POST", "/mcp", `{}`, http.StatusUnauthorized)
@@ -117,9 +121,7 @@ func TestDashboardPassword(t *testing.T) {
 
 func TestDashboardPasswordWithAPIKey(t *testing.T) {
 	c, _ := newClient(t, "server-key")
-	if got := c.do("GET", "/api/auth", "", http.StatusOK); !strings.Contains(got, `"api_key_required":true`) {
-		t.Errorf("state = %s", got)
-	}
+	c.do("POST", "/api/auth/setup", `{"password":"long enough","api_key":""}`, http.StatusUnauthorized)
 	c.do("POST", "/api/auth/setup", `{"password":"long enough"}`, http.StatusUnauthorized)
 	c.do("POST", "/api/auth/setup", `{"password":"long enough","api_key":"server-key"}`, http.StatusOK)
 	c.do("GET", "/api/devices", "", http.StatusOK)
@@ -128,11 +130,20 @@ func TestDashboardPasswordWithAPIKey(t *testing.T) {
 	c.do("GET", "/api/devices", "", http.StatusUnauthorized)
 	c.header.Set("X-API-Key", "server-key")
 	c.do("GET", "/api/devices", "", http.StatusOK)
+	c.header = http.Header{"Authorization": {"Bearer server-key"}}
+	c.do("GET", "/metrics", "", http.StatusOK)
 }
 
-func TestDeviceKeyWithoutGlobalKey(t *testing.T) {
+// A server that somehow has no key lets nobody in, rather than everybody.
+func TestNoAPIKeyIsClosed(t *testing.T) {
 	c, _ := newClient(t, "")
-	c.do("POST", "/api/auth/setup", `{"password":"long enough"}`, http.StatusOK)
+	c.do("GET", "/api/devices", "", http.StatusUnauthorized)
+	c.do("POST", "/api/auth/setup", `{"password":"long enough","api_key":""}`, http.StatusUnauthorized)
+}
+
+func TestDeviceKey(t *testing.T) {
+	c, _ := newClient(t, "server-key")
+	c.do("POST", "/api/auth/setup", `{"password":"long enough","api_key":"server-key"}`, http.StatusOK)
 	key, err := c.server.mgr.CreateDeviceKey(t.Context(), "628111", "test")
 	if err != nil {
 		t.Fatal(err)
@@ -145,8 +156,8 @@ func TestDeviceKeyWithoutGlobalKey(t *testing.T) {
 }
 
 func TestLoginAttemptsAreLimited(t *testing.T) {
-	c, _ := newClient(t, "")
-	c.do("POST", "/api/auth/setup", `{"password":"long enough"}`, http.StatusOK)
+	c, _ := newClient(t, "server-key")
+	c.do("POST", "/api/auth/setup", `{"password":"long enough","api_key":"server-key"}`, http.StatusOK)
 	for i := range loginBurst {
 		c.header.Set("X-Forwarded-For", "10.0.0."+string(rune('1'+i)))
 		c.do("POST", "/api/auth/login", `{"password":"guess"}`, http.StatusUnauthorized)

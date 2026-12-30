@@ -14,7 +14,7 @@ import (
 
 func openManager(t *testing.T, db config.DatabaseConfig) (*Manager, error) {
 	t.Helper()
-	m, err := NewManager(t.Context(), db, "", "", "", nil, config.AIConfig{}, config.ChatwootConfig{}, config.N8nConfig{})
+	m, err := NewManager(t.Context(), config.Config{Database: db})
 	if err == nil {
 		t.Cleanup(func() { m.db.Close(); m.container.Close() })
 	}
@@ -144,6 +144,9 @@ func TestEncryptionKey(t *testing.T) {
 	if list, _, err := m.ChatMessages(ctx, ownNumber, budi.String(), "", 10); err != nil || len(list) != 2 || list[1].Text != "readable answer" {
 		t.Errorf("messages = %+v, %v", list, err)
 	}
+	if _, err := m.SaveAISkill(ctx, AISkill{Name: "Prices", Instructions: "Cheap"}); err != nil {
+		t.Fatal(err)
+	}
 	m.db.Close()
 
 	if err := ResetEncryption(ctx, db); err != nil {
@@ -152,5 +155,8 @@ func TestEncryptionKey(t *testing.T) {
 	m = mustOpen(t, db)
 	if list, _, err := m.ChatMessages(ctx, ownNumber, budi.String(), "", 10); err != nil || len(list) != 0 {
 		t.Errorf("after a reset = %+v, %v", list, err)
+	}
+	if skills, err := m.AISkills(ctx); err != nil || len(skills) != 0 {
+		t.Errorf("skills after a reset = %+v, %v", skills, err)
 	}
 }
