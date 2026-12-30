@@ -25,7 +25,10 @@ const phoneHistoryPage = 50
 
 // Phones send older messages later on only to devices that asked for the full history when they
 // were linked, and only from before a message that came with it.
-func init() { store.DeviceProps.RequireFullSync = proto.Bool(true) }
+func init() {
+	store.DeviceProps.RequireFullSync = proto.Bool(true)
+	store.DeviceProps.Os = proto.String("Relix") // the name under Linked devices on the phone
+}
 
 // number is the phone number messages are stored under. Unlike id it is right from the moment
 // the phone is linked, which is when its history arrives.

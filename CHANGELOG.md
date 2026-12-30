@@ -2,6 +2,12 @@
 
 The notes under a version become its GitHub release.
 
+## Unreleased
+
+### Changed
+
+- The phone lists newly linked numbers as **Relix** under Linked devices, instead of "whatsmeow". Numbers you already linked keep the old name until you link them again; nothing else depends on it.
+
 ## v1.5.1
 
 ### Highlights
