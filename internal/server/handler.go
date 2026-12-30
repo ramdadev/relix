@@ -71,6 +71,7 @@ type handler struct {
 	apiKey    string
 	allowlist []string
 	sessions  sessions
+	restart   func()
 }
 
 // ipAllowlist middleware restricts access to whitelisted IPs/CIDRs.
@@ -126,6 +127,52 @@ func (h *handler) health(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) serverHealth(w http.ResponseWriter, r *http.Request) {
 	jsonOK(w, h.mgr.Health(r.Context()))
+}
+
+func (h *handler) getUpdates(w http.ResponseWriter, r *http.Request) {
+	jsonOK(w, h.mgr.Updates())
+}
+
+func (h *handler) setUpdates(w http.ResponseWriter, r *http.Request) {
+	var change struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&change); err != nil {
+		jsonError(w, "invalid JSON body", http.StatusBadRequest)
+		return
+	}
+	if change.Enabled == nil {
+		jsonError(w, "enabled must be true or false", http.StatusBadRequest)
+		return
+	}
+	updates, err := h.mgr.SetUpdates(r.Context(), *change.Enabled)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, updates)
+}
+
+// installUpdate answers before Relix restarts with the new version.
+func (h *handler) installUpdate(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Version string `json:"version"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Version == "" {
+		jsonError(w, "version required", http.StatusBadRequest)
+		return
+	}
+	// Closing the page doesn't stop it halfway.
+	if err := h.mgr.InstallUpdate(context.WithoutCancel(r.Context()), body.Version); err != nil {
+		code := http.StatusInternalServerError
+		if errors.Is(err, whatsapp.ErrNoUpdate) {
+			code = http.StatusConflict
+		}
+		jsonError(w, err.Error(), code)
+		return
+	}
+	jsonOK(w, map[string]any{"installed": body.Version, "restarting": true})
+	time.AfterFunc(500*time.Millisecond, h.restart) // the answer has to arrive first
 }
 
 func (h *handler) listDevices(w http.ResponseWriter, r *http.Request) {

@@ -19,6 +19,7 @@ type ConfirmDialogProps = {
   action: string
   /** The dialog stays open if this rejects. */
   onConfirm: () => Promise<unknown>
+  variant?: "destructive" | "default"
   trigger?: React.ReactElement
   open?: boolean
   onOpenChange?: (open: boolean) => void
@@ -29,6 +30,7 @@ export function ConfirmDialog({
   description,
   action,
   onConfirm,
+  variant = "destructive",
   trigger,
   open,
   onOpenChange,
@@ -63,7 +65,7 @@ export function ConfirmDialog({
           </AlertDialogCancel>
           <SubmitButton
             type="button"
-            variant="destructive"
+            variant={variant}
             pending={pending}
             onClick={confirm}
           >

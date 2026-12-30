@@ -43,6 +43,7 @@ import {
 } from "@/lib/format"
 import { keys, useAction, useDeviceApi } from "@/lib/queries"
 import type { OutboxStatus } from "@/lib/types"
+import { NewRepeating, RepeatingList } from "@/pages/repeating"
 
 type OutboxRow = {
   id: string
@@ -53,13 +54,15 @@ type OutboxRow = {
   note?: string
 }
 
+const TABS = ["scheduled", "repeating", "queue"] as const
+
 const REFRESH_INTERVAL = 10_000
 
 export default function OutboxPage() {
   const deviceId = useDeviceId()
   const device = useDeviceApi(deviceId)
   const [params, setParams] = useSearchParams()
-  const tab = params.get("tab") === "queue" ? "queue" : "scheduled"
+  const tab = TABS.find((name) => name === params.get("tab")) ?? "scheduled"
 
   const scheduledKey = keys.device(deviceId, "scheduled")
   const scheduled = useQuery({
@@ -73,7 +76,11 @@ export default function OutboxPage() {
         .toSorted(
           (a, b) => Date.parse(b.scheduled_at) - Date.parse(a.scheduled_at)
         )
-        .map((item) => ({ ...item, when: item.scheduled_at })),
+        .map((item) => ({
+          ...item,
+          when: item.scheduled_at,
+          note: item.error && translateError(item.error),
+        })),
   })
 
   const queueKey = keys.device(deviceId, "queue")
@@ -111,11 +118,13 @@ export default function OutboxPage() {
     <Page
       title={t("Scheduled & queue")}
       description={t(
-        "Schedule a text for later, or queue one that keeps retrying until this number is online."
+        "Schedule a text for later, repeat one, or queue one that keeps retrying until this number is online."
       )}
       actions={
         tab === "scheduled" ? (
           <ComposeDialog key="scheduled" mode="schedule" />
+        ) : tab === "repeating" ? (
+          <NewRepeating />
         ) : (
           <ComposeDialog key="queue" mode="queue" />
         )
@@ -128,6 +137,7 @@ export default function OutboxPage() {
       >
         <TabsList>
           <TabsTrigger value="scheduled">{t("Scheduled")}</TabsTrigger>
+          <TabsTrigger value="repeating">{t("Repeating")}</TabsTrigger>
           <TabsTrigger value="queue">{t("Queue")}</TabsTrigger>
         </TabsList>
         <TabsContent value="scheduled">
@@ -150,6 +160,9 @@ export default function OutboxPage() {
               )
             }
           </QueryState>
+        </TabsContent>
+        <TabsContent value="repeating">
+          <RepeatingList />
         </TabsContent>
         <TabsContent value="queue">
           <QueryState query={queued}>
@@ -261,7 +274,9 @@ function OutboxMessage({ row }: { row: OutboxRow }) {
 const COMPOSE = {
   schedule: {
     button: t("Schedule message"),
-    description: t("The server sends it at the time you pick."),
+    description: t(
+      "The server sends it at the time you pick. If this number is offline then, it goes out once it is back, up to 24 hours late."
+    ),
     success: t("Message scheduled"),
     list: "scheduled",
   },

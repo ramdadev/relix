@@ -3,7 +3,6 @@ package whatsapp
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/appstate"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
 	"go.mau.fi/whatsmeow/store"
@@ -389,6 +389,14 @@ func (d *device) handleHistoryEvent(evt any) {
 		err = d.mgr.updateMessage(ctx, id, v.MessageID, `starred = ?`, []any{flag(v.Action.GetStarred())}, `revoked = 0`)
 	case *events.DeleteForMe:
 		d.mgr.deleteMessages(ctx, id, `id = ?`, v.MessageID)
+	case *events.Pin:
+		err = d.placeChanged(ctx, v.JID, proto.Bool(v.Action.GetPinned()), nil)
+	case *events.Archive:
+		err = d.placeChanged(ctx, v.JID, nil, proto.Bool(v.Action.GetArchived()))
+	case *events.AppStateSyncComplete:
+		if v.Name == appstate.WAPatchRegularLow { // pinned and archived chats, after linking
+			d.mgr.announce("chats", id, nil)
+		}
 	case *events.ClearChat:
 		d.deleteChat(ctx, v.JID, v.Timestamp)
 	case *events.DeleteChat:
@@ -512,7 +520,7 @@ func (m *Manager) RequestHistory(ctx context.Context, deviceID, chat string) err
 		return ErrNoOldestMessage
 	}
 	if !d.wac.IsLoggedIn() {
-		return errors.New("this number is not connected")
+		return ErrOffline
 	}
 	return d.askHistory(ctx, parseJID(chat).String(), d.historyAddresses(ctx, oldest.Info))
 }

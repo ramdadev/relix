@@ -16,6 +16,7 @@ var (
 	mcpMessage   = mcpParam{name: "message_id", kind: "string", required: true, description: "The id of the message, from read_chat"}
 	mcpChannel   = mcpParam{name: "channel_jid", kind: "string", required: true, field: "jid", description: "The channel, such as 120363000000000001@newsletter, from list_channels"}
 	mcpBroadcast = mcpParam{name: "broadcast_id", kind: "string", required: true, field: "broadcast", description: "The id of the broadcast, from list_broadcasts"}
+	mcpRepeating = mcpParam{name: "repeating_id", kind: "string", required: true, field: "repeating", description: "The id of the repeating message, from list_repeating"}
 	mcpSender    = mcpParam{name: "sender", kind: "string", description: "Who wrote that message. Needed in groups"}
 )
 
@@ -99,11 +100,13 @@ var mcpTools = slices.Concat(
 		tool(sets, "reconnect_device", "Reconnect a number", "Connect a number again that is linked but offline", "POST /api/devices/{id}/reconnect", mcpDeviceID),
 	),
 	toolGroup("chats",
-		tool(reads, "list_chats", "List chats", "List saved chats, the most recent first, with the last message, unread count and labels. Groups have no name here; list_groups has them", "GET /api/devices/{id}/chats",
+		tool(reads, "list_chats", "List chats", "List saved chats, the most recent first, with the last message, unread count, labels and whether they are pinned or archived. Groups have no name here; list_groups has them", "GET /api/devices/{id}/chats",
 			mcpDeviceID,
 			may("search", "string", "Only chats whose name, number or last message contains this").onlyHere(),
 			may("label", "string", "Only chats with this label, by name").onlyHere(),
 			may("unread_only", "boolean", "Only chats with unread messages").onlyHere(),
+			may("pinned", "boolean", "true for only pinned chats, false for only the others").onlyHere(),
+			may("archived", "boolean", "true for only archived chats, false for only the others").onlyHere(),
 			may("limit", "integer", "How many, 20 unless given").onlyHere(),
 		).with(func(t *mcpTool) { t.shape = filterChats }),
 		tool(reads, "read_chat", "Read a chat", "Read the saved messages of a chat, oldest first. has_more tells whether there are earlier ones", "GET /api/devices/{id}/chats/{jid}/messages",
@@ -114,10 +117,12 @@ var mcpTools = slices.Concat(
 		tool(reads, "get_media", "Open a file", "Open the photo, audio or document of a message that has media_mime. Files over 5 MB are not shown", "GET /api/devices/{id}/message/{message_id}/download", mcpDeviceID, mcpMessage),
 		tool(adds, "load_older_messages", "Load older messages", "Ask the phone for messages from before the oldest saved one. They arrive after some seconds; then use read_chat again", "POST /api/devices/{id}/chats/{jid}/history", mcpDeviceID, mcpChat),
 		tool(sets, "mark_read", "Mark as read", "Mark a message as read. The other person can see that", "POST /api/devices/{id}/message/read", mcpDeviceID, mcpPhone, mcpMessage, mcpSender),
-		tool(sets, "update_chat", "Name or label a chat", "Give a chat a name or labels. Only Relix shows them, not WhatsApp", "PUT /api/devices/{id}/chats/{jid}",
+		tool(sets, "update_chat", "Change a chat", "Give a chat a name or labels, which only Relix shows, or pin or archive it, also on the phone. Archiving unpins a chat. WhatsApp allows 3 pinned chats", "PUT /api/devices/{id}/chats/{jid}",
 			mcpDeviceID, mcpChat,
 			may("name", "string", "Empty goes back to the name from WhatsApp"),
 			may("labels", "strings", "The ids of all labels the chat should have, from list_labels. Replaces the current ones"),
+			may("pinned", "boolean", "Pin or unpin the chat"),
+			may("archived", "boolean", "Archive the chat or take it out of the archive"),
 		),
 		tool(reads, "list_labels", "List labels", "List the labels for chats", "GET /api/labels").with(needsGlobalKey),
 		tool(adds, "create_label", "Create a label", "Create a label for chats", "POST /api/labels",
@@ -232,6 +237,23 @@ var mcpTools = slices.Concat(
 		tool(destroys, "cancel_scheduled", "Cancel a scheduled message", "Cancel a scheduled message that is still pending", "DELETE /api/scheduled/{scheduled_id}",
 			need("scheduled_id", "string", "From list_scheduled"),
 		).with(needsGlobalKey),
+		tool(adds, "repeat_message", "Repeat a message", "Send a text message again and again: every day, on some weekdays or once a month", "POST /api/devices/{id}/repeating",
+			mcpDeviceID, mcpPhone, need("message", "string", "The text"),
+			need("repeat", "string", "How often").oneOf("daily", "weekly", "monthly"),
+			may("weekdays", "strings", "For weekly: the days, such as monday"),
+			may("day", "integer", "For monthly: 1 to 31. Shorter months use their last day"),
+			need("time", "string", "24-hour time such as 09:00"),
+			need("time_zone", "string", "The user's time zone, such as Asia/Jakarta"),
+			may("end_date", "string", "The last day, such as 2026-12-31"),
+			may("max_sent", "integer", "Stop after this many messages"),
+		),
+		tool(reads, "list_repeating", "List repeating messages", "List repeating messages, when they go out next and how the last time went", "GET /api/devices/{id}/repeating", mcpDeviceID),
+		tool(sets, "change_repeating", "Pause, resume or skip a repeating message", "Pause or resume a repeating message, or skip its next time", "POST /api/devices/{id}/repeating/{repeating}/{action}",
+			mcpDeviceID, mcpRepeating, need("action", "string", "What to do").oneOf("pause", "resume", "skip"),
+		).with(func(t *mcpTool) { t.Annotations["idempotentHint"] = false }), // skipping twice skips two
+		tool(destroys, "delete_repeating", "Delete a repeating message", "Stop a repeating message for good and delete its history", "DELETE /api/devices/{id}/repeating/{repeating}",
+			mcpDeviceID, mcpRepeating,
+		),
 		tool(adds, "queue_message", "Queue a message", "Send a text message that is retried when the number is offline", "POST /api/devices/{id}/queue", mcpDeviceID, mcpPhone, need("message", "string", "The text")),
 		tool(reads, "list_queue", "List queued messages", "List queued messages and whether they were sent", "GET /api/devices/{id}/queue", mcpDeviceID),
 		tool(destroys, "cancel_queued", "Cancel a queued message", "Cancel a queued message that is still pending", "DELETE /api/queue/{queue_id}",
@@ -376,6 +398,9 @@ func filterChats(args map[string]any, data any) any {
 		if args["unread_only"] == true && chat["unread"] == json.Number("0") {
 			continue
 		}
+		if !matchesFlag(args, chat, "pinned") || !matchesFlag(args, chat, "archived") {
+			continue
+		}
 		if label != "" && !hasLabel(chat, label) {
 			continue
 		}
@@ -384,6 +409,13 @@ func filterChats(args map[string]any, data any) any {
 		}
 	}
 	return map[string]any{"chats": chats, "total": matches}
+}
+
+// matchesFlag tells whether a chat has the value asked for, if one was.
+func matchesFlag(args, chat map[string]any, name string) bool {
+	want, asked := args[name].(bool)
+	has, _ := chat[name].(bool)
+	return !asked || has == want
 }
 
 func filterContacts(args map[string]any, data any) any {

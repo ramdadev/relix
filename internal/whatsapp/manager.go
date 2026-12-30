@@ -87,6 +87,7 @@ func linkedAt(session *store.Device) *time.Time {
 // Manager holds all WhatsApp device connections.
 // Linked devices are keyed by phone number; pending (pre-scan) by UUID.
 type Manager struct {
+	updates         updateLog
 	mu              sync.RWMutex
 	linked          map[string]*device // phone -> device
 	pending         map[string]*device // uuid -> device
@@ -311,12 +312,22 @@ func NewManager(ctx context.Context, cfg config.Config) (*Manager, error) {
 		container.Close()
 		return nil, err
 	}
+	if err := m.initSchedules(ctx); err != nil {
+		db.Close()
+		container.Close()
+		return nil, err
+	}
 	if err := m.initHistory(ctx, dbCfg); err != nil {
 		db.Close()
 		container.Close()
 		return nil, err
 	}
 	if err := m.resumeBroadcasts(ctx); err != nil {
+		db.Close()
+		container.Close()
+		return nil, err
+	}
+	if err := m.startUpdateChecks(ctx); err != nil {
 		db.Close()
 		container.Close()
 		return nil, err
@@ -448,6 +459,7 @@ func (m *Manager) newDevice(ds *store.Device, id, label, webhookURL string) *dev
 	}
 	d.upload, d.download = d.wac.Upload, d.wac.DownloadAny
 	d.findOnWhatsApp = d.wac.IsOnWhatsApp
+	d.changeState = d.wac.SendAppState
 	d.online = func() bool { return d.wac.IsConnected() && d.wac.IsLoggedIn() }
 	d.limitStatuses()
 	d.wac.AddEventHandler(d.handleEvent)
@@ -1204,10 +1216,13 @@ func (m *Manager) RemoveDevice(ctx context.Context, id string) error {
 	}
 	d.wac.Disconnect()
 	m.deleteMessages(context.WithoutCancel(ctx), id, "")
-	for _, table := range []string{"relix_chat_info", "relix_ai_chats", "relix_chatwoot_agents", "relix_broadcast_recipients", "relix_broadcasts"} {
+	for _, table := range []string{"relix_chat_info", "relix_ai_chats", "relix_chatwoot_agents", "relix_broadcast_recipients", "relix_broadcasts", "relix_repeating_runs", "relix_repeating"} {
 		if _, err := m.db.ExecContext(context.WithoutCancel(ctx), m.rewrite(`DELETE FROM `+table+` WHERE device_id = ?`), id); err != nil {
 			slog.Warn("failed to delete what was set for the chats", "id", id, "table", table, "err", err)
 		}
+	}
+	if _, err := m.db.ExecContext(context.WithoutCancel(ctx), m.rewrite(`UPDATE relix_scheduled_messages SET status = 'cancelled' WHERE device_id = ? AND status = 'pending'`), id); err != nil {
+		slog.Warn("failed to cancel scheduled messages", "id", id, "err", err)
 	}
 	return nil
 }
@@ -1402,128 +1417,6 @@ func (m *Manager) SubscribePresence(ctx context.Context, deviceID, phone string)
 		return fmt.Errorf("device %q not found", deviceID)
 	}
 	return d.wac.SubscribePresence(ctx, parseJID(phone))
-}
-
-// --- Scheduled messages ---
-
-type ScheduledMessage struct {
-	ID          string     `json:"id"`
-	DeviceID    string     `json:"device_id"`
-	Phone       string     `json:"phone"`
-	Message     string     `json:"message"`
-	ScheduledAt time.Time  `json:"scheduled_at"`
-	CreatedAt   time.Time  `json:"created_at"`
-	SentAt      *time.Time `json:"sent_at,omitempty"`
-	Status      string     `json:"status"` // pending, sent, failed, cancelled
-}
-
-func (m *Manager) ScheduleMessage(ctx context.Context, deviceID, phone, message string, scheduledAt time.Time) (*ScheduledMessage, error) {
-	id := uuid.New().String()
-	now := time.Now().UTC()
-	_, err := m.db.ExecContext(ctx,
-		m.rewrite(`INSERT INTO relix_scheduled_messages (id, device_id, phone, message, scheduled_at, created_at, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')`),
-		id, deviceID, phone, m.vault.seal(message, id, "message"), scheduledAt.UTC(), now,
-	)
-	if err != nil {
-		return nil, err
-	}
-	return &ScheduledMessage{
-		ID: id, DeviceID: deviceID, Phone: phone, Message: message,
-		ScheduledAt: scheduledAt, CreatedAt: now, Status: "pending",
-	}, nil
-}
-
-func (m *Manager) ListScheduledMessages(ctx context.Context, deviceID string) ([]ScheduledMessage, error) {
-	rows, err := m.db.QueryContext(ctx,
-		m.rewrite(`SELECT id, device_id, phone, message, scheduled_at, created_at, sent_at, status
-		 FROM relix_scheduled_messages WHERE device_id = ? ORDER BY scheduled_at ASC`), deviceID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []ScheduledMessage
-	for rows.Next() {
-		var s ScheduledMessage
-		var sentAt sql.NullTime
-		if err := rows.Scan(&s.ID, &s.DeviceID, &s.Phone, &s.Message, &s.ScheduledAt, &s.CreatedAt, &sentAt, &s.Status); err != nil {
-			continue
-		}
-		if s.Message, err = m.vault.open(s.Message, s.ID, "message"); err != nil {
-			return nil, err
-		}
-		if sentAt.Valid {
-			t := sentAt.Time
-			s.SentAt = &t
-		}
-		out = append(out, s)
-	}
-	return out, nil
-}
-
-func (m *Manager) CancelScheduledMessage(ctx context.Context, id string) error {
-	res, err := m.db.ExecContext(ctx,
-		m.rewrite(`UPDATE relix_scheduled_messages SET status='cancelled' WHERE id=? AND status='pending'`), id)
-	if err != nil {
-		return err
-	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return fmt.Errorf("scheduled message not found or already sent: %s", id)
-	}
-	return nil
-}
-
-func (m *Manager) startScheduler(ctx context.Context) {
-	go func() {
-		ticker := time.NewTicker(30 * time.Second)
-		defer ticker.Stop()
-		m.processScheduled(ctx)
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				m.processScheduled(ctx)
-			}
-		}
-	}()
-}
-
-func (m *Manager) processScheduled(ctx context.Context) {
-	rows, err := m.db.QueryContext(ctx,
-		m.rewrite(`SELECT id, device_id, phone, message FROM relix_scheduled_messages
-		 WHERE status='pending' AND scheduled_at <= ? LIMIT 50`),
-		time.Now().UTC())
-	if err != nil {
-		slog.Warn("scheduler query error", "err", err)
-		return
-	}
-	type job struct{ id, deviceID, phone, message string }
-	var jobs []job
-	for rows.Next() {
-		var j job
-		if err := rows.Scan(&j.id, &j.deviceID, &j.phone, &j.message); err == nil {
-			if j.message, err = m.vault.open(j.message, j.id, "message"); err != nil {
-				slog.Warn("a scheduled message is unreadable", "id", j.id, "err", err)
-				continue
-			}
-			jobs = append(jobs, j)
-		}
-	}
-	rows.Close()
-
-	for _, j := range jobs {
-		_, sendErr := m.SendText(ctx, j.deviceID, j.phone, j.message, "", "")
-		status := "sent"
-		if sendErr != nil {
-			status = "failed"
-			slog.Warn("scheduled send failed", "id", j.id, "err", sendErr)
-		}
-		now := time.Now().UTC()
-		m.db.ExecContext(ctx,
-			m.rewrite(`UPDATE relix_scheduled_messages SET status=?, sent_at=? WHERE id=?`),
-			status, now, j.id)
-	}
 }
 
 // --- Blast ---

@@ -51,6 +51,7 @@ import { useAction, useDeviceApi, useHistorySettings } from "@/lib/queries"
 import type { ChatMessage } from "@/lib/types"
 import { ChatAiDialog } from "@/pages/inbox/chat-ai-dialog"
 import { ChatDialog } from "@/components/chat-dialog"
+import { ChatMenu } from "@/pages/inbox/chat-menu"
 import { MessageRow } from "@/pages/inbox/message-row"
 import { useChatName } from "@/lib/use-chat-name"
 
@@ -377,6 +378,7 @@ function ThreadHeader({
         <ChatAiDialog key={chat} deviceId={deviceId} chat={chat} />
       )}
       {known && <ChatDialog deviceId={deviceId} chat={known} />}
+      {known && <ChatMenu deviceId={deviceId} chat={known} />}
       {isGroupJid(chat) && (
         <Button
           variant="ghost"

@@ -263,7 +263,7 @@ function PrivacyField({
         disabled={disabled}
         onValueChange={(next) => next && next !== value && onChange(next)}
       >
-        <SelectTrigger id={id} className="w-48">
+        <SelectTrigger id={id} className="w-60 max-w-3/5 shrink-0">
           <SelectValue placeholder={t("Not set")} />
         </SelectTrigger>
         <SelectContent>

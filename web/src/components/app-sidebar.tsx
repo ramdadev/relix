@@ -18,6 +18,7 @@ import {
 import { t } from "@/i18n"
 import { devicePath } from "@/lib/current-device"
 import { useChats } from "@/lib/chats"
+import { useUpdates } from "@/lib/queries"
 import {
   NUMBER_GROUPS,
   SERVER_PAGES,
@@ -29,7 +30,11 @@ export function AppSidebar() {
   const { pathname, deviceId, page } = useCurrentPlace()
   const { setOpenMobile } = useSidebar()
   const { data: chats = [] } = useChats(deviceId)
-  const unread = chats.reduce((total, chat) => total + chat.unread, 0)
+  const { data: updates } = useUpdates()
+  const unread = chats.reduce(
+    (total, chat) => total + (chat.archived ? 0 : chat.unread),
+    0
+  )
 
   return (
     <Sidebar collapsible="icon">
@@ -55,6 +60,11 @@ export function AppSidebar() {
               label={label}
               icon={icon}
               active={pathname === path}
+              note={
+                path === "/system" && updates?.available
+                  ? t("New version")
+                  : undefined
+              }
             />
           ))}
         </NavGroup>
@@ -117,18 +127,20 @@ function NavItem({
   icon: Icon,
   active,
   badge = 0,
+  note,
 }: {
   to: string
   label: string
   icon: React.ComponentType
   active: boolean
   badge?: number
+  note?: string
 }) {
   const { setOpenMobile } = useSidebar()
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
-        tooltip={label}
+        tooltip={note ? `${label} · ${note}` : label}
         isActive={active}
         className="data-active:bg-sidebar-primary data-active:text-sidebar-primary-foreground data-active:hover:bg-sidebar-primary data-active:hover:text-sidebar-primary-foreground"
         render={
@@ -142,6 +154,11 @@ function NavItem({
         <Icon />
         <span>{label}</span>
       </SidebarMenuButton>
+      {note && (
+        <SidebarMenuBadge className="bg-info text-info-foreground peer-hover/menu-button:text-info-foreground peer-data-active/menu-button:text-info-foreground">
+          {note}
+        </SidebarMenuBadge>
+      )}
       {badge > 0 && (
         <SidebarMenuBadge
           className="bg-primary text-primary-foreground peer-hover/menu-button:text-primary-foreground peer-data-active/menu-button:text-primary-foreground"

@@ -130,7 +130,7 @@ func TestMCPAccess(t *testing.T) {
 		t.Errorf("a write in read-only mode = %q", failed)
 	}
 
-	if got := c.toolNames("/mcp?only=numbers,later&readonly=1"); !slices.Equal(got, []string{"list_devices", "list_scheduled", "list_queue"}) {
+	if got := c.toolNames("/mcp?only=numbers,later&readonly=1"); !slices.Equal(got, []string{"list_devices", "list_scheduled", "list_repeating", "list_queue"}) {
 		t.Errorf("some groups = %v", got)
 	}
 	c.do("POST", "/mcp?only=nope", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, http.StatusBadRequest)
@@ -319,7 +319,7 @@ func TestMCPShapes(t *testing.T) {
 		out, _ := json.Marshal(content)
 		return string(out)
 	}
-	chats := `{"chats":[{"chat":"1@s.whatsapp.net","name":"Budi","unread":2,"labels":[{"name":"Paid"}],"last_message":{"text":"Harga?"}},{"chat":"2@s.whatsapp.net","name":"Sari","unread":0,"labels":[],"last_message":{"text":"<ok>"}}]}`
+	chats := `{"chats":[{"chat":"1@s.whatsapp.net","name":"Budi","pinned":true,"archived":false,"unread":2,"labels":[{"name":"Paid"}],"last_message":{"text":"Harga?"}},{"chat":"2@s.whatsapp.net","name":"Sari","pinned":false,"archived":true,"unread":0,"labels":[],"last_message":{"text":"<ok>"}}]}`
 	for _, tt := range []struct {
 		args map[string]any
 		want []string
@@ -329,6 +329,8 @@ func TestMCPShapes(t *testing.T) {
 		{map[string]any{"limit": 1.0}, []string{"Budi", `total\":2`}, "Sari"},
 		{map[string]any{"unread_only": true}, []string{"Budi"}, "Sari"},
 		{map[string]any{"label": "paid"}, []string{"Budi"}, "Sari"},
+		{map[string]any{"pinned": true}, []string{"Budi"}, "Sari"},
+		{map[string]any{"archived": false}, []string{"Budi"}, "Sari"},
 		{map[string]any{"search": "HARGA"}, []string{"Budi"}, "Sari"},
 	} {
 		got := answer("list_chats", "application/json", chats, tt.args)

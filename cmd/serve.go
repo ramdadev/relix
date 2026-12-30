@@ -7,10 +7,12 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/matramdans/relix/config"
 	"github.com/matramdans/relix/internal/server"
+	"github.com/matramdans/relix/internal/update"
 	"github.com/matramdans/relix/internal/whatsapp"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -21,44 +23,61 @@ var serveCmd = &cobra.Command{
 	Short: "Start the Relix HTTP server",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cmd.SilenceUsage = true // from here on, errors are not about the flags
-		cfg, err := config.Load()
-		if err != nil {
-			return fmt.Errorf("loading config: %w", err)
+		goBack := update.Watch()
+		restart, err := serve()
+		goBack(err)
+		if err == nil && restart {
+			slog.Info("restarting with the new version")
+			err = fmt.Errorf("restarting: %w", update.Restart())
 		}
-
-		key, keyFile, created, err := whatsapp.APIKey(cfg.APIKey, cfg.Database)
-		if err != nil {
-			return fmt.Errorf("API key: %w", err)
-		}
-		cfg.APIKey = key
-		if created {
-			slog.Info("created an API key; you need it to set the dashboard password and for apps that use the API", "file", keyFile)
-			// Only for the person at the terminal, because logs are kept and shared.
-			if out, err := os.Stdout.Stat(); err == nil && out.Mode()&os.ModeCharDevice != 0 {
-				fmt.Printf("\n  Your API key: %s\n\n", key)
-			}
-		} else if keyFile != "" {
-			slog.Info("using the API key that Relix made", "file", keyFile)
-		}
-
-		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		defer cancel()
-
-		mgr, err := whatsapp.NewManager(ctx, *cfg)
-		if err != nil {
-			return fmt.Errorf("whatsapp init: %w", err)
-		}
-		defer mgr.DisconnectAll()
-		if len(cfg.MovedKeys) > 0 {
-			slog.Warn("these settings are now in the dashboard and no longer used from relix.yaml; you can remove them there", "keys", strings.Join(cfg.MovedKeys, ", "))
-		}
-
-		if err := mgr.ConnectAll(ctx); err != nil {
-			return fmt.Errorf("whatsapp connect: %w", err)
-		}
-
-		return server.New(cfg, mgr).Start(ctx)
+		return err
 	},
+}
+
+// serve runs until it is told to stop, and reports whether that was to start a new version.
+func serve() (restart bool, err error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return false, fmt.Errorf("loading config: %w", err)
+	}
+
+	key, keyFile, created, err := whatsapp.APIKey(cfg.APIKey, cfg.Database)
+	if err != nil {
+		return false, fmt.Errorf("API key: %w", err)
+	}
+	cfg.APIKey = key
+	if created {
+		slog.Info("created an API key; you need it to set the dashboard password and for apps that use the API", "file", keyFile)
+		// Only for the person at the terminal, because logs are kept and shared.
+		if out, err := os.Stdout.Stat(); err == nil && out.Mode()&os.ModeCharDevice != 0 {
+			fmt.Printf("\n  Your API key: %s\n\n", key)
+		}
+	} else if keyFile != "" {
+		slog.Info("using the API key that Relix made", "file", keyFile)
+	}
+
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+
+	mgr, err := whatsapp.NewManager(ctx, *cfg)
+	if err != nil {
+		return false, fmt.Errorf("whatsapp init: %w", err)
+	}
+	defer mgr.DisconnectAll()
+	if len(cfg.MovedKeys) > 0 {
+		slog.Warn("these settings are now in the dashboard and no longer used from relix.yaml; you can remove them there", "keys", strings.Join(cfg.MovedKeys, ", "))
+	}
+
+	if err := mgr.ConnectAll(ctx); err != nil {
+		return false, fmt.Errorf("whatsapp connect: %w", err)
+	}
+
+	var updated atomic.Bool
+	err = server.New(cfg, mgr, func() {
+		updated.Store(true)
+		cancel()
+	}).Start(ctx)
+	return updated.Load(), err
 }
 
 func init() {

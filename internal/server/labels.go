@@ -13,6 +13,10 @@ func labelError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.As(err, &invalid):
 		jsonError(w, err.Error(), http.StatusBadRequest)
+	case errors.Is(err, whatsapp.ErrPinArchived), errors.Is(err, whatsapp.ErrNotPinnable):
+		jsonError(w, err.Error(), http.StatusBadRequest)
+	case errors.Is(err, whatsapp.ErrTooManyPinned), errors.Is(err, whatsapp.ErrOffline):
+		jsonError(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, whatsapp.ErrLabelNotFound):
 		jsonError(w, err.Error(), http.StatusNotFound)
 	default:
@@ -57,11 +61,18 @@ func (h *handler) updateChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var change struct {
-		Name   *string  `json:"name"`
-		Labels []string `json:"labels"`
+		Name     *string  `json:"name"`
+		Labels   []string `json:"labels"`
+		Pinned   *bool    `json:"pinned"`
+		Archived *bool    `json:"archived"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&change); err != nil {
 		jsonError(w, "invalid JSON body", http.StatusBadRequest)
+		return
+	}
+	place, err := h.mgr.PlaceChat(r.Context(), r.PathValue("id"), r.PathValue("jid"), change.Pinned, change.Archived)
+	if err != nil {
+		labelError(w, err)
 		return
 	}
 	info, err := h.mgr.UpdateChat(r.Context(), r.PathValue("id"), r.PathValue("jid"), change.Name, change.Labels)
@@ -69,5 +80,8 @@ func (h *handler) updateChat(w http.ResponseWriter, r *http.Request) {
 		labelError(w, err)
 		return
 	}
-	jsonOK(w, info)
+	jsonOK(w, struct {
+		whatsapp.ChatInfo
+		whatsapp.ChatPlace
+	}{info, place})
 }

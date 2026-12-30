@@ -34,11 +34,11 @@ The top bar shows the page you are on and the number you are working with, which
 |------|----------|
 | Overview | Connection state, messages sent and received today, webhooks delivered since the server started, shortcuts to common tasks, recent messages |
 | Devices | Link a number by QR code or pairing code, label it, change its webhook URL, see when it was added, reconnect, remove |
-| Server health | Whether the database, numbers, webhook, Chatwoot, n8n and AI work, and what waits to be sent |
-| Inbox | Saved chats, updated live: reply, react, edit, delete, star, pin, forward, mark as read, download media, load older messages, name and label chats, set the AI per chat |
+| Server health | Whether the database, numbers, webhook, Chatwoot, n8n and AI work, what waits to be sent, and whether there is a new version |
+| Inbox | Saved chats, updated live: reply, react, edit, delete, star, pin, forward, mark as read, download media, load older messages, name and label chats, pin and archive chats, set the AI per chat |
 | Send message | Text, image, video, audio, document, sticker, location, contact, poll, mention, buttons (experimental) |
 | Broadcast | Send a personal message to many people from a list or CSV file, pause or cancel it, see who got and read it |
-| Scheduled & queue | Create, follow and cancel scheduled or queued messages |
+| Scheduled & queue | Schedule a message for later, [repeat one](#repeating-messages), or queue one until the number is online |
 | Status | Post a text, photo, video or voice status, choose who sees it, see the ones you posted, delete them |
 | Groups | Create, join, leave, edit details, permissions, members, invite link |
 | Channels | Follow, unfollow, mute |
@@ -56,6 +56,17 @@ The dashboard is available in English and Indonesian. It starts in the language 
 Some texts stay in English: the endpoint descriptions in the API playground, which come from the API itself, and less common error messages from the server.
 
 Want to add another? See [Adding a language](#adding-a-language).
+
+## Pinned and archived chats
+
+Pinned chats stay at the top of the inbox, and archived ones move to **Archived** above the list. Both are the same as on WhatsApp: a chat you pin or archive on the phone changes in Relix too, and the other way round.
+
+- **The ⋮ menu** of a chat pins or archives it, in the list and in the open chat. The number has to be connected.
+- **Archiving a chat** unpins it. It stays archived when a new message comes, and its unread messages don't count in the menu.
+- **Searching** also finds archived chats.
+- **WhatsApp allows 3 pinned chats**, or 20 with WhatsApp Plus. With Plus, pin the fourth on the phone; after that Relix lets you pin more.
+
+A pinned or archived chat shows up once Relix has a message of it. If you turned off **Keep chats archived** on the phone, a chat that comes back there after a new message can still be in the archive in Relix.
 
 ## Chat names and labels
 
@@ -78,16 +89,42 @@ The Status page posts a text, photo, video or voice recording, from your compute
 - Statuses posted before version 1.3.0 don't show up, and neither do those of other people.
 - They are stored [encrypted](configuration.md#encryption) and disappear after 24 hours.
 
+## Repeating messages
+
+**Scheduled & queue → Repeating** sends the same text to one person or group every day, on the weekdays you pick, or on a day of the month. Shorter months use their last day. It ends never, on a date, or after a number of sent messages, and the form shows the next 3 times before you save.
+
+- **Time zone:** times are in the time zone of the browser you created it with, wherever the server is.
+- **Offline:** if the number or the server is offline at that time, the message goes out once it is back, up to an hour late. After that this time is skipped. Relix never catches up on several at once.
+- **The menu of a row** edits, pauses or resumes it, skips the next time, and shows what happened the last 100 times.
+- The text is stored [encrypted](configuration.md#encryption). Removing the number deletes its repeating messages.
+
+A message scheduled for one time also waits for the number to come back, up to 24 hours. If Relix stops at the very moment it sends something, it reports that as failed instead of risking to send it twice.
+
 ## Server health
 
 The page checks every 10 seconds how Relix is doing.
 
 - **Numbers:** connected or not, since when, and how often the connection was lost since the server started.
 - **Database:** how fast it answers and how big it is. With SQLite it also warns when less than 1 GB of disk space is left.
-- **Outgoing messages:** what waits in the queue, scheduled messages that are late, and broadcasts that Relix paused because of a problem.
+- **Outgoing messages:** what waits in the queue, scheduled and repeating messages that are late, failed or were missed, and broadcasts that Relix paused because of a problem.
 - **Webhook, Chatwoot, n8n and AI:** the last error, until a request works again. A webhook that answers with an error such as 404 shows here too.
 
 To be warned when the server is down, point an uptime monitor at [`/health`](api.md#health-check).
+
+## New versions
+
+Once a day, Relix asks GitHub for the number of the latest release. When there is a newer one, the menu marks **Server health** and that page links to the release notes.
+
+**Update now** on that page installs it. Relix downloads the release from GitHub, compares its checksum, tries whether it runs on your server, and restarts with the same options. That takes a few seconds, your numbers stay linked, and you sign in again afterwards.
+
+- Relix never updates without you clicking the button.
+- The version before stays next to the program, with `.old` added to its name. If the new one can't start, Relix goes back to it by itself and shows why. To go back later, stop Relix and rename that file to `relix`.
+- The database isn't copied. Make a backup first if you want to be sure.
+- The button is missing, with the reason, when Relix runs in a container, may not write to its own folder, or has `setcap` permissions. [Update by hand](../README.md#updating) then.
+- The request says only that it comes from Relix: no version, numbers, messages or settings. As with any request, GitHub sees the IP address of your server.
+- If GitHub can't be reached, Relix tries again an hour later and shows no error.
+- Turn it off at the bottom of the Server health page, or in the [API](api.md#new-versions).
+- Builds you make yourself don't check, because they have no version number.
 
 ## Contacts
 

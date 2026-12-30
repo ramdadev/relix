@@ -887,6 +887,22 @@ export default {
     "Skill yang tidak dipakai di semua chat muncul di sini.",
   "Manage skills": "Kelola skill",
 
+  // pages/inbox/chat-menu.tsx, and the archive in conversation-list.tsx
+  "Pin or archive": "Sematkan atau arsipkan",
+  "Pin chat": "Sematkan chat",
+  "Unpin chat": "Lepas sematan chat",
+  "Archive chat": "Arsipkan chat",
+  "Take out of the archive": "Keluarkan dari arsip",
+  "Chat pinned": "Chat disematkan",
+  "Chat unpinned": "Sematan chat dilepas",
+  "Chat archived": "Chat diarsipkan",
+  "Chat taken out of the archive": "Chat dikeluarkan dari arsip",
+  Archived: "Diarsipkan",
+  "Back to the inbox": "Kembali ke kotak masuk",
+  "No archived chats": "Tidak ada chat yang diarsipkan",
+  "Chats you archive here or on the phone show up here.":
+    "Chat yang Anda arsipkan di sini atau di HP muncul di sini.",
+
   // components/chat-dialog.tsx
   "Name and labels": "Nama dan label",
   "Only you see these, in Relix. Nothing changes on WhatsApp.":
@@ -1194,10 +1210,72 @@ export default {
   // pages/outbox.tsx
   "Tried {count} of {total} times. Next try {time}.":
     "Sudah dicoba {count} dari {total} kali. Percobaan berikutnya {time}.",
+  Repeating: "Berulang",
+  Sending: "Mengirim",
+  Skipped: "Dilewati",
+  "Every day at {time}": "Setiap hari pukul {time}",
+  "Every {days} at {time}": "Setiap {days} pukul {time}",
+  "Every month on day {day} at {time}": "Setiap tanggal {day} pukul {time}",
+  "{sent} of {total} sent": "{sent} dari {total} terkirim",
+  "until {date}": "sampai {date}",
+  "Every day": "Setiap hari",
+  "On weekdays you pick": "Hari tertentu",
+  "Every month": "Setiap bulan",
+  "On a date": "Pada tanggal",
+  "After a number of messages": "Setelah sejumlah pesan",
+  "Already sent {count} times, so use a higher number.":
+    "Sudah terkirim {count} kali, jadi pakai angka yang lebih besar.",
+  "Pick at least one day.": "Pilih minimal satu hari.",
+  "Changes saved": "Perubahan disimpan",
+  "Repeating message created": "Pesan berulang dibuat",
+  Repeat: "Ulangi",
+  Days: "Hari",
+  "Day of the month": "Tanggal",
+  "In shorter months it goes out on the last day.":
+    "Pada bulan yang lebih pendek, pesan dikirim di hari terakhir.",
+  "Time zone: {zone}": "Zona waktu: {zone}",
+  Ends: "Berakhir",
+  "Last day": "Hari terakhir",
+  "Number of messages": "Jumlah pesan",
+  "Next times": "Jadwal berikutnya",
+  "Never, because it ends before the first time.":
+    "Tidak ada, karena sudah berakhir sebelum jadwal pertama.",
+  "Repeat message": "Ulangi pesan",
+  "Edit repeating message": "Edit pesan berulang",
+  "The server sends the same text each time.":
+    "Server mengirim teks yang sama setiap kali.",
+  "Nothing repeats yet": "Belum ada pesan berulang",
+  "Send the same text every day, on some weekdays or every month, such as a reminder to a group.":
+    "Kirim teks yang sama setiap hari, di hari tertentu, atau setiap bulan, misalnya pengingat untuk grup.",
+  "Next time": "Berikutnya",
+  "Next time: {time}": "Berikutnya: {time}",
+  "Repeating message deleted": "Pesan berulang dihapus",
+  "Skip the next time": "Lewati yang berikutnya",
+  "What happened": "Riwayat",
+  "The last 100 times, newest first.": "100 kali terakhir, terbaru di atas.",
+  "Delete this repeating message?": "Hapus pesan berulang ini?",
+  "It stops, and its history is deleted too.":
+    "Pesan ini berhenti, dan riwayatnya ikut dihapus.",
+  "The first time is still to come.": "Jadwal pertamanya belum tiba.",
+  "The number or the server was offline for more than 24 hours after the planned time.":
+    "Nomor atau server offline lebih dari 24 jam setelah waktu yang dijadwalkan.",
+  "The number or the server was offline for more than an hour after the planned time.":
+    "Nomor atau server offline lebih dari satu jam setelah waktu yang dijadwalkan.",
+  "Skipped by you.": "Anda melewatinya.",
+  "Relix can't find its own file on this server.":
+    "Relix tidak bisa menemukan filenya sendiri di server ini.",
+  "There are no ready-made files for this system.":
+    "Tidak ada file siap pakai untuk sistem ini.",
+  "Relix runs in a container, so update its image instead.":
+    "Relix berjalan di dalam container, jadi perbarui image-nya.",
+  "Relix isn't allowed to change files in its own folder.":
+    "Relix tidak punya izin mengubah file di foldernya sendiri.",
+  "The Relix file has special permissions (setcap) that an update would lose.":
+    "File Relix punya izin khusus (setcap) yang akan hilang kalau diperbarui.",
   "Scheduled message cancelled": "Pesan terjadwal dibatalkan",
   "Queued message cancelled": "Pesan dalam antrean dibatalkan",
-  "Schedule a text for later, or queue one that keeps retrying until this number is online.":
-    "Jadwalkan teks untuk nanti, atau masukkan ke antrean yang terus mencoba sampai nomor ini online.",
+  "Schedule a text for later, repeat one, or queue one that keeps retrying until this number is online.":
+    "Jadwalkan teks untuk nanti, ulangi secara rutin, atau masukkan ke antrean yang terus mencoba sampai nomor ini online.",
   Scheduled: "Terjadwal",
   Queue: "Antrean",
   "Nothing scheduled": "Belum ada yang dijadwalkan",
@@ -1214,8 +1292,8 @@ export default {
   "It won't be sent.": "Pesan ini tidak akan dikirim.",
   "Cancel message": "Batalkan pesan",
   "Schedule message": "Jadwalkan pesan",
-  "The server sends it at the time you pick.":
-    "Server mengirimnya pada waktu yang Anda pilih.",
+  "The server sends it at the time you pick. If this number is offline then, it goes out once it is back, up to 24 hours late.":
+    "Server mengirimnya pada waktu yang Anda pilih. Jika nomor ini sedang offline, pesan dikirim begitu online lagi, paling lambat 24 jam.",
   "Message scheduled": "Pesan dijadwalkan",
   "Queue message": "Masukkan ke antrean",
   "Sent within about 10 seconds, or as soon as this number is back online.":
@@ -1419,6 +1497,29 @@ export default {
   "Something doesn't work": "Ada yang tidak berjalan",
   "The details are below.": "Rinciannya ada di bawah.",
   "Running for": "Berjalan selama",
+  "New version": "Versi baru",
+  "Relix {version} is available": "Relix {version} tersedia",
+  "You are using {version}.": "Anda memakai {version}.",
+  "Installing. This page reloads when it is done.":
+    "Sedang dipasang. Halaman ini dimuat ulang setelah selesai.",
+  "The last update didn't start, so Relix went back: {reason}":
+    "Pembaruan terakhir gagal berjalan, jadi Relix kembali ke versi ini: {reason}",
+  "Update now": "Perbarui sekarang",
+  "Update to Relix {version}?": "Perbarui ke Relix {version}?",
+  "Relix downloads it from GitHub, checks it and restarts, which takes a few seconds. Your numbers stay linked. You then have to sign in again.":
+    "Relix mengunduhnya dari GitHub, memeriksanya, lalu mulai ulang dalam beberapa detik. Nomor Anda tetap tertaut. Setelah itu Anda perlu masuk lagi.",
+  "Update and restart": "Perbarui dan mulai ulang",
+  "Relix isn't back after a minute. Look at the server.":
+    "Relix belum kembali setelah satu menit. Periksa servernya.",
+  "{count} scheduled ones failed or were missed in the last 24 hours":
+    "{count} pesan terjadwal gagal atau terlewat dalam 24 jam terakhir",
+  "What's new": "Apa yang baru",
+  "Tell me about new versions": "Beri tahu saya jika ada versi baru",
+  "Relix asks GitHub once a day. It sends nothing about your numbers or messages.":
+    "Relix bertanya ke GitHub sekali sehari. Tidak ada data tentang nomor atau pesan Anda yang dikirim.",
+  "This build has no version number, so Relix can't compare it with the releases on GitHub.":
+    "Build ini tidak punya nomor versi, jadi Relix tidak bisa membandingkannya dengan rilis di GitHub.",
+  "Last checked {time}.": "Terakhir dicek {time}.",
   Version: "Versi",
   Memory: "Memori",
   "Memory for data": "Memori untuk data",
@@ -1465,6 +1566,12 @@ export default {
     "batalkan broadcast sebelum menghapusnya",
   "link this number to WhatsApp first": "tautkan nomor ini ke WhatsApp dulu",
   "this number is not connected": "Nomor ini tidak terhubung.",
+  "WhatsApp allows no more pinned chats; unpin one first":
+    "WhatsApp tidak mengizinkan lebih banyak chat yang disematkan. Lepas satu dulu.",
+  "a chat can't be both pinned and archived":
+    "Chat tidak bisa disematkan sekaligus diarsipkan.",
+  "only private chats and groups can be pinned or archived":
+    "Hanya chat pribadi dan grup yang bisa disematkan atau diarsipkan.",
   "device not found": "Perangkat tidak ditemukan.",
   "status not found": "Status tidak ditemukan.",
   "this is not a photo": "Ini bukan foto.",

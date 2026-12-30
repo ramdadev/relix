@@ -51,7 +51,6 @@ export function DateTimeField({
   onChange: (value: Date) => void
 }) {
   const id = useId()
-  const [open, setOpen] = useState(false)
   const iso = value.toISOString()
 
   const update = (change: (next: Date) => void) => {
@@ -64,57 +63,23 @@ export function DateTimeField({
     <Field data-invalid={!!error || undefined}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <div className="flex flex-wrap items-center gap-2">
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger
-            render={
-              <Button
-                id={id}
-                type="button"
-                variant="outline"
-                className="min-w-40 flex-1 justify-start"
-                aria-invalid={!!error || undefined}
-              />
-            }
-          >
-            <CalendarIcon data-icon="inline-start" />
-            {formatDate(iso)}
-          </PopoverTrigger>
-          <PopoverContent className="w-auto p-0" align="start">
-            <Calendar
-              mode="single"
-              locale={CALENDAR_LOCALES[language]}
-              required
-              selected={value}
-              defaultMonth={value}
-              disabled={{ before: new Date() }}
-              onSelect={(day) => {
-                update((next) =>
-                  next.setFullYear(
-                    day.getFullYear(),
-                    day.getMonth(),
-                    day.getDate()
-                  )
-                )
-                setOpen(false)
-              }}
-            />
-          </PopoverContent>
-        </Popover>
-        <div className="flex items-center gap-1">
-          <NumberSelect
-            label={t("Hour")}
-            items={HOURS}
-            value={value.getHours()}
-            onChange={(hour) => update((next) => next.setHours(hour))}
-          />
-          :
-          <NumberSelect
-            label={t("Minute")}
-            items={MINUTES}
-            value={value.getMinutes()}
-            onChange={(minute) => update((next) => next.setMinutes(minute))}
-          />
-        </div>
+        <DatePicker
+          id={id}
+          value={value}
+          invalid={!!error}
+          onChange={(day) =>
+            update((next) =>
+              next.setFullYear(day.getFullYear(), day.getMonth(), day.getDate())
+            )
+          }
+        />
+        <TimeFields
+          value={`${value.getHours()}:${value.getMinutes()}`}
+          onChange={(time) => {
+            const [hour, minute] = time.split(":").map(Number)
+            update((next) => next.setHours(hour, minute))
+          }}
+        />
       </div>
       {error ? (
         <FieldError>{error}</FieldError>
@@ -127,7 +92,84 @@ export function DateTimeField({
   )
 }
 
-function NumberSelect({
+/** A day from today on. */
+export function DatePicker({
+  id,
+  value,
+  invalid,
+  onChange,
+}: {
+  id: string
+  value: Date
+  invalid?: boolean
+  onChange: (value: Date) => void
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <Button
+            id={id}
+            type="button"
+            variant="outline"
+            className="min-w-40 flex-1 justify-start"
+            aria-invalid={invalid || undefined}
+          />
+        }
+      >
+        <CalendarIcon data-icon="inline-start" />
+        {formatDate(value.toISOString())}
+      </PopoverTrigger>
+      <PopoverContent className="w-auto p-0" align="start">
+        <Calendar
+          mode="single"
+          locale={CALENDAR_LOCALES[language]}
+          required
+          selected={value}
+          defaultMonth={value}
+          disabled={{ before: new Date() }}
+          onSelect={(day) => {
+            onChange(day)
+            setOpen(false)
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/** A time such as 09:00. */
+export function TimeFields({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange: (value: string) => void
+}) {
+  const [hour, minute] = value.split(":").map(Number)
+  const change = (...parts: number[]) =>
+    onChange(parts.map((part) => String(part).padStart(2, "0")).join(":"))
+  return (
+    <div className="flex items-center gap-1">
+      <NumberSelect
+        label={t("Hour")}
+        items={HOURS}
+        value={hour}
+        onChange={(next) => change(next, minute)}
+      />
+      :
+      <NumberSelect
+        label={t("Minute")}
+        items={MINUTES}
+        value={minute}
+        onChange={(next) => change(hour, next)}
+      />
+    </div>
+  )
+}
+
+export function NumberSelect({
   label,
   items,
   value,

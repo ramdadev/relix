@@ -20,9 +20,11 @@ type Server struct {
 	h   *handler
 }
 
-func New(cfg *config.Config, mgr *whatsapp.Manager) *Server {
+// New returns a server. restart is called after an update was installed.
+func New(cfg *config.Config, mgr *whatsapp.Manager, restart func()) *Server {
 	s := &Server{cfg: cfg, mgr: mgr, mux: http.NewServeMux()}
 	s.routes()
+	s.h.restart = restart
 	return s
 }
 
@@ -33,6 +35,9 @@ func (s *Server) routes() {
 
 	s.mux.HandleFunc("GET /health", h.health)
 	s.mux.HandleFunc("GET /api/health", rl(h.auth(h.serverHealth)))
+	s.mux.HandleFunc("GET /api/updates", rl(h.auth(h.getUpdates)))
+	s.mux.HandleFunc("PUT /api/updates", rl(h.auth(h.setUpdates)))
+	s.mux.HandleFunc("POST /api/updates/install", rl(h.auth(h.installUpdate)))
 	s.mux.HandleFunc("GET /metrics", h.auth(promhttp.Handler().ServeHTTP)) // names the linked numbers
 	s.mux.HandleFunc("GET /ws", h.authWS(h.wsEvents))
 	s.mux.HandleFunc("POST /mcp", h.mcpServe(s.mux))
@@ -121,6 +126,16 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/devices/{id}/scheduled",   rl(h.authDevice(h.createScheduled)))
 	s.mux.HandleFunc("GET /api/devices/{id}/scheduled",    rl(h.authDevice(h.listScheduled)))
 	s.mux.HandleFunc("DELETE /api/scheduled/{id}",         rl(h.auth(h.cancelScheduled)))
+	// repeating messages
+	s.mux.HandleFunc("GET /api/devices/{id}/repeating", rl(h.authDevice(h.listRepeating)))
+	s.mux.HandleFunc("POST /api/devices/{id}/repeating", rl(h.authDevice(h.createRepeating)))
+	s.mux.HandleFunc("POST /api/devices/{id}/repeating/preview", rl(h.authDevice(h.previewRepeating)))
+	s.mux.HandleFunc("GET /api/devices/{id}/repeating/{repeating}", rl(h.authDevice(h.getRepeating)))
+	s.mux.HandleFunc("PUT /api/devices/{id}/repeating/{repeating}", rl(h.authDevice(h.updateRepeating)))
+	s.mux.HandleFunc("DELETE /api/devices/{id}/repeating/{repeating}", rl(h.authDevice(h.deleteRepeating)))
+	s.mux.HandleFunc("GET /api/devices/{id}/repeating/{repeating}/runs", rl(h.authDevice(h.repeatingRuns)))
+	s.mux.HandleFunc("POST /api/devices/{id}/repeating/{repeating}/{action}", rl(h.authDevice(h.changeRepeating)))
+
 	// broadcasts
 	s.mux.HandleFunc("GET /api/devices/{id}/broadcasts", rl(h.authDevice(h.listBroadcasts)))
 	s.mux.HandleFunc("POST /api/devices/{id}/broadcasts", rl(h.authDevice(h.startBroadcast)))

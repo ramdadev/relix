@@ -178,7 +178,8 @@ export type BroadcastResult = BroadcastPerson & {
   sent_at?: string
 }
 
-export type OutboxStatus = "pending" | "sent" | "failed" | "cancelled"
+export type OutboxStatus =
+  "pending" | "sending" | "sent" | "failed" | "cancelled"
 
 export type ScheduledMessage = {
   id: string
@@ -188,6 +189,38 @@ export type ScheduledMessage = {
   created_at: string
   sent_at?: string
   status: OutboxStatus
+  error?: string
+}
+
+export type RepeatRule = {
+  repeat: "daily" | "weekly" | "monthly"
+  /** For weekly, such as monday. */
+  weekdays?: string[]
+  /** For monthly. */
+  day?: number
+  time: string
+  /** Empty means the server's. */
+  time_zone: string
+  end_date?: string
+  max_sent?: number
+}
+
+export type NewRepeating = RepeatRule & { phone: string; message: string }
+
+export type RepeatingRun = {
+  due_at: string
+  status: "sending" | "sent" | "failed" | "skipped"
+  error?: string
+  done_at?: string
+}
+
+export type Repeating = NewRepeating & {
+  id: string
+  status: "active" | "paused" | "finished"
+  sent: number
+  next: string[]
+  last_run?: RepeatingRun
+  created_at: string
 }
 
 export type QueuedMessage = {
@@ -297,6 +330,8 @@ export type Chat = {
   name?: string
   custom_name: string
   labels: Label[]
+  pinned: boolean
+  archived: boolean
   unread: number
   last_message: ChatMessage
 }
@@ -389,6 +424,21 @@ export type NumberHealth = {
   drops: number
 }
 
+export type Updates = {
+  current: string
+  /** False for a build that isn't a release, which never checks. */
+  supported: boolean
+  enabled: boolean
+  available: boolean
+  latest?: string
+  url?: string
+  checked_at?: string
+  /** Why Relix can't install the new version itself. */
+  install_problem?: string
+  /** Why the last update was undone. */
+  install_failed?: string
+}
+
 export type Health = {
   status: HealthStatus
   version: string
@@ -411,6 +461,7 @@ export type Health = {
     queued: number
     queue_failed: number
     scheduled_overdue: number
+    scheduled_failed: number
     broadcasts: number
     broadcasts_paused: number
   }

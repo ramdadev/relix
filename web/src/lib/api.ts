@@ -24,13 +24,18 @@ import type {
   MessagePage,
   Newsletter,
   PhoneCheck,
+  NewRepeating,
   PrivacySettings,
+  Repeating,
+  RepeatingRun,
+  RepeatRule,
   QueuedMessage,
   RecipientStatus,
   ScheduledMessage,
   SendResult,
   Integrations,
   IntegrationsChange,
+  Updates,
   WebhookEvent,
   StatusUpdate,
 } from "@/lib/types"
@@ -289,6 +294,27 @@ export const api = {
     request<void>("DELETE", `/api/devices/${encodeURIComponent(id)}`),
   openApi: () => request<OpenApiSpec>("GET", "/openapi.json"),
   health: () => request<Health>("GET", "/api/health"),
+  updates: () => request<Updates>("GET", "/api/updates"),
+  setUpdates: (enabled: boolean) =>
+    request<Updates>("PUT", "/api/updates", { enabled }),
+  /** Answers once the new version is in place. Relix then restarts. */
+  installUpdate: (version: string) =>
+    request<unknown>("POST", "/api/updates/install", { version }),
+  /** Waits until Relix is back. A restart ends the session, which tells it apart. */
+  untilRestarted: async () => {
+    const deadline = Date.now() + 60_000
+    while (Date.now() < deadline) {
+      await wait(1000)
+      const state = await fetch("/api/auth")
+        .then((response): Promise<{ signed_in: boolean }> => response.json())
+        .catch(() => undefined)
+      if (state?.signed_in === false) return
+    }
+    throw new ApiError(
+      t("Relix isn't back after a minute. Look at the server."),
+      0
+    )
+  },
   integrations: () => request<Integrations>("GET", "/api/integrations"),
   setIntegrations: (change: IntegrationsChange) =>
     request<Integrations>("PUT", "/api/integrations", change),
@@ -367,7 +393,15 @@ export function deviceApi(deviceId: string) {
       get<{ contacts: Contact[] }>("/contacts").then(
         ({ contacts }) => contacts
       ),
-    updateChat: (chat: string, change: { name?: string; labels?: string[] }) =>
+    updateChat: (
+      chat: string,
+      change: {
+        name?: string
+        labels?: string[]
+        pinned?: boolean
+        archived?: boolean
+      }
+    ) =>
       request<unknown>(
         "PUT",
         `${base}/chats/${encodeURIComponent(chat)}`,
@@ -603,6 +637,20 @@ export function deviceApi(deviceId: string) {
       message: string
       scheduled_at: string
     }) => post<ScheduledMessage>("/scheduled", body),
+    repeating: async () =>
+      (await get<{ repeating: Repeating[] }>("/repeating")).repeating,
+    createRepeating: (body: NewRepeating) =>
+      post<Repeating>("/repeating", body),
+    updateRepeating: (id: string, body: NewRepeating) =>
+      put<Repeating>(`/repeating/${id}`, body),
+    changeRepeating: (id: string, action: "pause" | "resume" | "skip") =>
+      post<Repeating>(`/repeating/${id}/${action}`),
+    deleteRepeating: (id: string) =>
+      request<unknown>("DELETE", `${base}/repeating/${id}`),
+    previewRepeating: async (rule: RepeatRule) =>
+      (await post<{ next: string[] }>("/repeating/preview", rule)).next,
+    repeatingRuns: async (id: string) =>
+      (await get<{ runs: RepeatingRun[] }>(`/repeating/${id}/runs`)).runs,
     queued: async () =>
       (await get<{ queued: QueuedMessage[] }>("/queue")).queued,
     enqueue: (body: { phone: string; message: string }) =>

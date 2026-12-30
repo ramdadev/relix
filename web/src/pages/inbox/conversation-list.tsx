@@ -1,8 +1,15 @@
-import { InboxIcon, SquarePenIcon, UsersIcon } from "lucide-react"
+import {
+  ArchiveIcon,
+  ArrowLeftIcon,
+  InboxIcon,
+  PinIcon,
+  SquarePenIcon,
+  UsersIcon,
+} from "lucide-react"
 import { useState } from "react"
 import { Link, useNavigate } from "react-router"
 
-import { ChatLabels } from "@/components/chat-label"
+import { ChatLabel } from "@/components/chat-label"
 import { SearchField } from "@/components/search-field"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { LabelFilter } from "@/components/label-filter"
@@ -41,8 +48,9 @@ import {
 } from "@/lib/format"
 import { messagePreview } from "@/lib/message-preview"
 import { useLabels } from "@/lib/queries"
-import type { Chat } from "@/lib/types"
+import type { Chat, Label } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { ChatMenu } from "@/pages/inbox/chat-menu"
 import { HistoryDialog } from "@/pages/inbox/history-dialog"
 import { LabelsDialog } from "@/pages/inbox/labels-dialog"
 import { useChatName } from "@/lib/use-chat-name"
@@ -65,12 +73,29 @@ export function ConversationList({
   // The label may have been deleted since.
   const filter = labels.find(({ id }) => id === labelId)
   const term = search.trim().toLowerCase()
+  const [inArchive, setInArchive] = useState(false)
 
   return (
     <div className="flex h-full flex-col">
       <div className="flex flex-col gap-3 p-4">
         <div className="flex items-center justify-between">
-          <h1 className="font-heading text-lg font-semibold">{t("Inbox")}</h1>
+          {inArchive ? (
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("Back to the inbox")}
+                onClick={() => setInArchive(false)}
+              >
+                <ArrowLeftIcon />
+              </Button>
+              <h1 className="font-heading text-lg font-semibold">
+                {t("Archived")}
+              </h1>
+            </div>
+          ) : (
+            <h1 className="font-heading text-lg font-semibold">{t("Inbox")}</h1>
+          )}
           <div className="flex gap-2">
             <LabelsDialog />
             <HistoryDialog />
@@ -92,17 +117,29 @@ export function ConversationList({
       <ScrollArea className="min-h-0 flex-1 px-2 pb-2">
         <QueryState query={chats} rows={6}>
           {(all) => {
-            const visible = all.filter(
-              ({ chat, labels }) =>
-                `${chatName(chat)} ${chat}`.toLowerCase().includes(term) &&
-                (!filter || labels.some(({ id }) => id === filter.id))
+            // Searching goes through the archive too, like on the phone.
+            const visible = all
+              .filter(
+                ({ chat, labels, archived }) =>
+                  (term || archived === inArchive) &&
+                  `${chatName(chat)} ${chat}`.toLowerCase().includes(term) &&
+                  (!filter || labels.some(({ id }) => id === filter.id))
+              )
+              .toSorted((a, b) => Number(b.pinned) - Number(a.pinned))
+            const archived = all.filter((chat) => chat.archived)
+            const archiveLink = !inArchive && !term && archived.length > 0 && (
+              <ArchiveLink chats={archived} onOpen={() => setInArchive(true)} />
             )
-            if (visible.length === 0) {
+            if (visible.length === 0 && !(archiveLink && !filter)) {
               return (
                 <EmptyState
-                  icon={InboxIcon}
+                  icon={inArchive ? ArchiveIcon : InboxIcon}
                   title={
-                    term || filter ? t("No matches") : t("No messages yet")
+                    term || filter
+                      ? t("No matches")
+                      : inArchive
+                        ? t("No archived chats")
+                        : t("No messages yet")
                   }
                   description={
                     term
@@ -111,18 +148,26 @@ export function ConversationList({
                         ? t("No chat has the label “{name}”.", {
                             name: filter.name,
                           })
-                        : t("Messages show up here as they come in and go out.")
+                        : inArchive
+                          ? t(
+                              "Chats you archive here or on the phone show up here."
+                            )
+                          : t(
+                              "Messages show up here as they come in and go out."
+                            )
                   }
                 />
               )
             }
             return (
               <ItemGroup className="has-data-[size=sm]:gap-1">
+                {archiveLink}
                 {visible.map((chat) => (
                   <ConversationItem
                     key={chat.chat}
                     deviceId={deviceId}
                     chat={chat}
+                    showArchived={!inArchive}
                     name={chatName(chat.chat)}
                     active={chat.chat === activeChat}
                   />
@@ -138,57 +183,117 @@ export function ConversationList({
 
 function ConversationItem({
   deviceId,
-  chat: { chat, unread, labels, last_message: message },
+  chat: item,
   name,
   active,
+  showArchived,
 }: {
   deviceId: string
   chat: Chat
   name: string
   active: boolean
+  showArchived: boolean
 }) {
+  const { chat, unread, labels, pinned, archived, last_message: message } = item
   const isGroup = isGroupJid(chat)
   return (
-    <Item
-      size="sm"
-      className={cn(active && "bg-accent")}
-      render={<Link to={chatPath(deviceId, chat)} />}
+    <div className="group/chat relative">
+      <Item
+        size="sm"
+        className={cn(active && "bg-accent")}
+        render={<Link to={chatPath(deviceId, chat)} />}
+      >
+        <ItemMedia>
+          <ContactAvatar
+            jid={chat}
+            name={name}
+            icon={isGroup ? UsersIcon : undefined}
+          />
+        </ItemMedia>
+        <ItemContent className="min-w-0">
+          <ItemTitle className="max-w-full">
+            <span className="min-w-0 truncate">{name}</span>
+            <RowLabels labels={labels} />
+          </ItemTitle>
+          <ItemDescription className="truncate">
+            {message.from_me
+              ? t("You: ")
+              : isGroup && message.sender_name
+                ? `${message.sender_name}: `
+                : ""}
+            {messagePreview(message)}
+          </ItemDescription>
+        </ItemContent>
+        <ItemActions className="flex-col items-end gap-1 self-start">
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {formatWhen(message.time)}
+          </span>
+          <span className="flex h-5 items-center gap-1.5 transition-[padding] md:group-focus-within/chat:pr-6 md:group-hover/chat:pr-6 md:group-has-aria-expanded/chat:pr-6">
+            {archived && showArchived && (
+              <Badge variant="outline">{t("Archived")}</Badge>
+            )}
+            {pinned && (
+              <PinIcon
+                role="img"
+                aria-label={t("Pinned")}
+                className="size-3.5 text-muted-foreground"
+              />
+            )}
+            {unread > 0 && (
+              <Badge
+                className="tabular-nums"
+                aria-label={t("{count} unread", { count: unread })}
+              >
+                {unread}
+              </Badge>
+            )}
+          </span>
+        </ItemActions>
+      </Item>
+      {/* Next to the link, not in it. On phones the open chat has this menu. */}
+      <div className="absolute top-7.75 right-2 hidden opacity-0 transition-opacity group-focus-within/chat:opacity-100 group-hover/chat:opacity-100 has-aria-expanded:opacity-100 md:block">
+        <ChatMenu deviceId={deviceId} chat={item} size="icon-xs" />
+      </div>
+    </div>
+  )
+}
+
+/** The first label and how many more there are, so every row has the same height. */
+function RowLabels({ labels: [first, ...more] }: { labels: Label[] }) {
+  if (!first) return null
+  const names = more.map((label) => label.name).join(", ")
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      <ChatLabel label={first} className="h-4.5 max-w-20 px-1.5" />
+      {more.length > 0 && (
+        <Badge
+          variant="secondary"
+          className="h-4.5 px-1.5"
+          title={names}
+          aria-label={names}
+        >
+          +{more.length}
+        </Badge>
+      )}
+    </span>
+  )
+}
+
+/** Opens the archive, with the number of unread messages in it. */
+function ArchiveLink({ chats, onOpen }: { chats: Chat[]; onOpen: () => void }) {
+  const unread = chats.reduce((total, chat) => total + chat.unread, 0)
+  return (
+    <Button
+      variant="ghost"
+      className="h-10 w-full justify-start gap-3 px-3"
+      onClick={onOpen}
     >
-      <ItemMedia>
-        <ContactAvatar
-          jid={chat}
-          name={name}
-          icon={isGroup ? UsersIcon : undefined}
-        />
-      </ItemMedia>
-      <ItemContent className="min-w-0">
-        <ItemTitle className="max-w-full">
-          <span className="truncate">{name}</span>
-        </ItemTitle>
-        <ItemDescription className="truncate">
-          {message.from_me
-            ? t("You: ")
-            : isGroup && message.sender_name
-              ? `${message.sender_name}: `
-              : ""}
-          {messagePreview(message)}
-        </ItemDescription>
-        <ChatLabels labels={labels} />
-      </ItemContent>
-      <ItemActions className="flex-col items-end gap-1 self-start">
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {formatWhen(message.time)}
-        </span>
-        {unread > 0 && (
-          <Badge
-            className="tabular-nums"
-            aria-label={t("{count} unread", { count: unread })}
-          >
-            {unread}
-          </Badge>
-        )}
-      </ItemActions>
-    </Item>
+      <ArchiveIcon className="text-muted-foreground" />
+      {t("Archived")}
+      <span className="ml-auto text-xs font-normal text-muted-foreground tabular-nums">
+        {unread > 0 ? t("{count} unread", { count: unread }) : chats.length}
+      </span>
+    </Button>
   )
 }
 

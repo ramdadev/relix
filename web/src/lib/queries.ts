@@ -29,6 +29,7 @@ export const keys = {
   metrics: ["metrics"] as const,
   messagesToday: ["messages-today"] as const,
   health: ["health"] as const,
+  updates: ["updates"] as const,
   integrations: ["integrations"] as const,
   openApi: ["openapi"] as const,
   ai: ["ai"] as const,
@@ -71,6 +72,14 @@ export const useMessagesToday = () =>
     staleTime: 5_000,
     refetchInterval: 15_000,
     refetchOnWindowFocus: true,
+  })
+
+/** Whether a newer version exists. The server looks once a day. */
+export const useUpdates = () =>
+  useQuery({
+    queryKey: keys.updates,
+    queryFn: api.updates,
+    refetchInterval: 60 * 60_000,
   })
 
 export const useAi = () =>

@@ -16,6 +16,7 @@ import (
 
 	"github.com/matramdans/relix/internal/ai"
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/appstate"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -52,6 +53,8 @@ type device struct {
 	transmit       func(ctx context.Context, to types.JID, msg *waE2E.Message) (whatsmeow.SendResponse, error)
 	upload         func(ctx context.Context, data []byte, kind whatsmeow.MediaType) (whatsmeow.UploadResponse, error)
 	download       func(ctx context.Context, msg *waE2E.Message) ([]byte, error)
+	changeState    func(ctx context.Context, patch appstate.PatchInfo) error
+	placeMu        sync.Mutex // one pin or archive at a time, so the limit holds
 }
 
 // webhookPayload is what the webhook, its template and the WebSocket get. docs/webhooks.md says

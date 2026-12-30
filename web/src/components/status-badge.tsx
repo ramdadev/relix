@@ -8,6 +8,9 @@ import {
   PhoneOffIcon,
   PlayIcon,
   QrCodeIcon,
+  RepeatIcon,
+  SendIcon,
+  SkipForwardIcon,
   TimerOffIcon,
   TriangleAlertIcon,
   WifiIcon,
@@ -21,6 +24,8 @@ import type {
   Device,
   OutboxStatus,
   RecipientStatus,
+  Repeating,
+  RepeatingRun,
 } from "@/lib/types"
 
 function deviceStatus(device: Device) {
@@ -64,6 +69,7 @@ export function DeviceStatusBadge({ device }: { device: Device }) {
 
 const OUTBOX_STATUS = {
   pending: { variant: "warning", icon: ClockIcon, label: t("Pending") },
+  sending: { variant: "info", icon: SendIcon, label: t("Sending") },
   sent: { variant: "success", icon: CheckIcon, label: t("Sent") },
   failed: {
     variant: "destructive",
@@ -123,6 +129,51 @@ export const RECIPIENT_STATUS = {
 
 export function RecipientStatusBadge({ status }: { status: RecipientStatus }) {
   const { variant, icon: Icon, label } = RECIPIENT_STATUS[status]
+  return (
+    <Badge variant={variant}>
+      <Icon data-icon="inline-start" />
+      {label}
+    </Badge>
+  )
+}
+
+const REPEATING_STATUS = {
+  active: { variant: "info", icon: RepeatIcon, label: t("Repeating") },
+  paused: BROADCAST_STATUS.paused,
+  finished: BROADCAST_STATUS.finished,
+} as const
+
+export function RepeatingStatusBadge({
+  status,
+}: {
+  status: Repeating["status"]
+}) {
+  const { variant, icon: Icon, label } = REPEATING_STATUS[status]
+  return (
+    <Badge variant={variant}>
+      <Icon data-icon="inline-start" />
+      {label}
+    </Badge>
+  )
+}
+
+const RUN_STATUS = {
+  sending: OUTBOX_STATUS.sending,
+  sent: OUTBOX_STATUS.sent,
+  failed: OUTBOX_STATUS.failed,
+  skipped: {
+    variant: "outline",
+    icon: SkipForwardIcon,
+    label: t("Skipped"),
+  },
+} as const
+
+export function RepeatingRunBadge({
+  status,
+}: {
+  status: RepeatingRun["status"]
+}) {
+  const { variant, icon: Icon, label } = RUN_STATUS[status]
   return (
     <Badge variant={variant}>
       <Icon data-icon="inline-start" />

@@ -66,7 +66,7 @@ Linking and removing numbers, API keys, proxies, webhooks, the AI provider and i
 | `numbers` | `list_devices`, `reconnect_device` |
 | `chats` | `list_chats`, `read_chat`, `get_media`, `load_older_messages`, `mark_read`, `update_chat`, `list_labels`*, `create_label`*, `update_label`*, `delete_label`* |
 | `sending` | `send_message`, `send_media`, `send_location`, `send_contact`, `send_poll`, `send_mention`, `forward_message`, `send_to_many`, `list_broadcasts`, `get_broadcast`, `change_broadcast`, `set_typing`, `post_status`, `list_statuses`, `delete_status` |
-| `later` | `schedule_message`, `list_scheduled`, `cancel_scheduled`*, `queue_message`, `list_queue`, `cancel_queued`* |
+| `later` | `schedule_message`, `list_scheduled`, `cancel_scheduled`*, `repeat_message`, `list_repeating`, `change_repeating`, `delete_repeating`, `queue_message`, `list_queue`, `cancel_queued`* |
 | `messages` | `react_to_message`, `edit_message`, `delete_message`, `star_message`, `pin_message` |
 | `people` | `list_contacts`, `check_phones`, `get_contact`, `block_contact`, `list_blocked` |
 | `groups` | `list_groups`, `get_group_info`, `create_group`, `update_group_members`, `rename_group`, `set_group_description`, `set_group_photo`, `set_group_settings`, `get_group_invite_link`, `reset_group_invite_link`, `join_group`, `leave_group` |
@@ -74,7 +74,7 @@ Linking and removing numbers, API keys, proxies, webhooks, the AI provider and i
 | `profile` | `set_about`, `set_profile_photo`, `get_privacy`, `set_privacy` |
 | `ai` | `get_ai_settings`*, `update_ai_settings`*, `list_ai_skills`*, `create_ai_skill`*, `update_ai_skill`*, `delete_ai_skill`*, `get_chat_ai`*, `set_chat_ai`* |
 
-- `list_chats` can search, and filter by label or unread. `list_contacts` can search and filter by label; `update_chat` adds a contact.
+- `list_chats` can search, and filter by label, unread, pinned or archived. `update_chat` also pins and archives, which changes the phone too. `list_contacts` can search and filter by label; `update_chat` adds a contact.
 - `get_media` hands photos, voice notes and documents up to 5 MB to the AI. What it can do with them depends on the app.
 - `send_media` takes a public URL that the Relix server downloads.
 - What a tool returns goes to the AI provider of your app, including the chats it reads.

@@ -51,9 +51,11 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 - **Per-device webhook** — each number can have its own webhook URL, changeable at any time
 - **Message history** — chats are saved encrypted for 30 days (configurable), including what you send from the phone, and older ones can be fetched from the phone
 - **Chat names and labels** — give chats your own name and coloured labels, and filter the inbox by them
+- **Pinned and archived chats** — the same in the inbox and on the phone, whichever you change
 - **Contacts** — search the contacts of the linked phone, add your own in Relix, and pick them as recipients
 - **WebSocket events** — all webhook events and saved messages in real time
 - **Server health** — a page and API that show whether the database, numbers, webhook and other services work, and `/health` for uptime monitors
+- **Updates from the dashboard** — it tells you when a newer release exists and installs it with one click; never without asking
 - **Prometheus metrics** — `messages_sent`, `messages_received`, `webhook_deliveries`, `devices_connected`
 - **Group management** — create, update, join, leave, rename, describe, icon, settings, invite link
 - **User operations** — profile picture, About text, blocklist, block/unblock, privacy settings, presence subscribe
@@ -61,7 +63,7 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 - **Pairing code login** — link a device without scanning a QR code
 - **Broadcasts** — send a personal message to a list or CSV file in the background, with random pauses, a daily limit, sending hours and a report of who got and read it
 - **Status / Story** — post text, photo, video or voice WhatsApp Status, choose who can see it, see the ones you posted, and delete them
-- **Scheduled messages** — schedule a message to be sent at a future time
+- **Scheduled messages** — schedule a message for later, or repeat one daily, on chosen weekdays or monthly
 - **Message queue** — persistent retry with exponential backoff; keeps messages safe if a device goes offline
 - **Webhook HMAC signing** — payloads signed with HMAC-SHA256 (`X-Relix-Signature`)
 - **Newsletter management** — list, follow/unfollow, mute WhatsApp newsletters
@@ -73,7 +75,7 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 - **Chatwoot integration** — your team answers WhatsApp from a Chatwoot inbox, with files, groups and read receipts; the AI steps aside when an agent answers
 - **n8n integration** — post messages to n8n in WhatsApp Business API format
 - **Custom webhook template** — Go template to format the webhook body for any consumer
-- **MCP server** — let Claude, Cursor and other AI apps read chats, send messages and manage groups, with 71 tools and optional read-only access
+- **MCP server** — let Claude, Cursor and other AI apps read chats, send messages and manage groups, with 75 tools and optional read-only access
 - **IP allowlist** — restrict API access to specific IPs or CIDR ranges
 - **Webhook events** — choose from 11: incoming and sent messages, read receipts, reactions, edits, poll votes, group changes, calls, connection and more
 - **API key auth** — always required, with a global key or keys for one number
@@ -134,6 +136,16 @@ cd web && npm ci && npm run build && cd ..
 
 go build -o relix .
 ```
+
+### Updating
+
+The dashboard tells you when there is a [new version](docs/dashboard.md#new-versions). Click **Update now** there, and Relix downloads it, checks it and restarts.
+
+To do it by hand:
+
+1. Read the notes of the [release](https://github.com/ramdadev/relix/releases).
+2. Stop Relix, and copy your database and the `.key` files to a safe place.
+3. Replace the `relix` binary with the new one and start it again. Your numbers stay linked.
 
 ---
 

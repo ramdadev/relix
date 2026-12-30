@@ -39,7 +39,7 @@ Needs the global API key, and shows the details behind the [Server health](dashb
 ```json
 {
   "status": "warning",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "started_at": "2026-01-12T08:00:00Z",
   "memory": 48234496,
   "memory_of": "process",
@@ -47,7 +47,7 @@ Needs the global API key, and shows the details behind the [Server health](dashb
   "numbers": [
     {"id": "6281234567890", "label": "Shop", "status": "ok", "connection": "connected", "since": "2026-01-15T07:12:00Z", "drops": 1}
   ],
-  "outbox": {"status": "ok", "queued": 0, "queue_failed": 0, "scheduled_overdue": 0, "broadcasts": 1, "broadcasts_paused": 0},
+  "outbox": {"status": "ok", "queued": 0, "queue_failed": 0, "scheduled_overdue": 0, "scheduled_failed": 0, "broadcasts": 1, "broadcasts_paused": 0},
   "webhook": {"status": "warning", "done": 120, "last_error": "the server answered 404 Not Found", "last_error_at": "2026-01-15T09:00:00Z"},
   "chatwoot": {"status": "off", "done": 0},
   "n8n": {"status": "off", "done": 0},
@@ -59,6 +59,46 @@ Needs the global API key, and shows the details behind the [Server health](dashb
 - `connection` is `connected`, `disconnected`, `logged_out` or `banned`.
 - `memory_of` is `process` on Linux: the memory of all of Relix, as `htop` shows it. Elsewhere it is `data`, which leaves out the program itself.
 - Sizes are in bytes. `disk_free` is only there with SQLite. Counts start with the server.
+
+---
+
+## New versions
+
+```
+GET /api/updates
+```
+
+Needs the global API key. Tells whether a newer release of Relix exists, from what GitHub answered last:
+
+```json
+{
+  "current": "1.4.0",
+  "supported": true,
+  "enabled": true,
+  "available": true,
+  "latest": "1.5.0",
+  "url": "https://github.com/ramdadev/relix/releases/tag/v1.5.0",
+  "checked_at": "2026-01-15T08:00:00Z"
+}
+```
+
+- `supported` is `false` for a build that isn't a release, such as one you made yourself. It never asks GitHub.
+- `latest`, `url` and `checked_at` are left out until GitHub has answered, and while this is off.
+
+```
+PUT /api/updates
+```
+
+Turns it on or off with `{"enabled": false}`. See [New versions](dashboard.md#new-versions) for what is sent.
+
+```
+POST /api/updates/install
+```
+
+Installs the available version, named in the body as `{"version": "1.5.0"}`, and restarts Relix. The answer comes after the download was checked: `{"installed": "1.5.0", "restarting": true}`. `409` means that this isn't the available version.
+
+- `install_problem` in `GET /api/updates` says why Relix can't do that on this server, such as in a container.
+- `install_failed` says why the last update was undone.
 
 ---
 
@@ -106,7 +146,7 @@ new WebSocket("wss://relix.example.com/ws", ["relix", `key.${key}`])
 **Event types:**
 - all [webhook events](webhooks.md#events), such as `message`, `receipt` and `connection`, with the same fields and whatever is chosen for the webhook
 - `chat` — a [saved message](#message-history) is new or changed (sent, received, edited, reacted to, revoked, starred, pinned); `message` holds it as in [Read a Chat](#read-a-chat). Its `chat` is `status@broadcast` for [your own status](#list-your-statuses)
-- `chats` — the chats of a number changed as a whole, so load them again. `read` names the chat when only its unread count was reset; `changed` names the chat whose [name or labels](#name-and-label-a-chat) changed. Without `device_id` it concerns all numbers
+- `chats` — the chats of a number changed as a whole, so load them again. `read` names the chat when only its unread count was reset; `changed` names the chat whose [name or labels](#change-a-chat) changed. Without `device_id` it concerns all numbers
 - `history` — the phone answered a [request for older messages](#get-older-messages-from-the-phone); `added` is how many were new, and `status` what the phone says it has left: `more`, `end`, `no_access` (it has more but won't share them), or empty when it doesn't say
 
 ```json
@@ -886,6 +926,8 @@ GET /api/devices/{id}/chats
       "name": "Budi",
       "custom_name": "",
       "labels": [{ "id": "0b9f6a52-6c1e-4b7e-9f0a-3d2c1b4a5e6f", "name": "New order", "color": "orange" }],
+      "pinned": true,
+      "archived": false,
       "unread": 1,
       "last_message": {
         "id": "3EB0C767D26A1B2E4F",
@@ -902,7 +944,7 @@ GET /api/devices/{id}/chats
 }
 ```
 
-The most recent chat comes first, up to 1000 chats. `name` is missing for groups and for people without a known name. If you [gave the chat a name](#name-and-label-a-chat), `name` and `custom_name` both hold it.
+The most recent chat comes first, up to 1000 chats. `name` is missing for groups and for people without a known name. If you [gave the chat a name](#change-a-chat), `name` and `custom_name` both hold it. `pinned` and `archived` are the same as on the phone; pinned chats are not moved to the front of this list.
 
 ### Read a Chat
 
@@ -935,21 +977,25 @@ POST /api/devices/{id}/chats/{jid}/read
 
 Resets `unread` in Relix only. To send a read receipt, use [Mark as Read](#mark-as-read), which resets it too.
 
-### Name and Label a Chat
+### Change a Chat
 
 ```
 PUT /api/devices/{id}/chats/{jid}
 Content-Type: application/json
 
-{ "name": "Budi (reseller)", "labels": ["0b9f6a52-6c1e-4b7e-9f0a-3d2c1b4a5e6f"] }
+{ "name": "Budi (reseller)", "labels": ["0b9f6a52-6c1e-4b7e-9f0a-3d2c1b4a5e6f"], "pinned": true }
 ```
 
-Both exist in Relix only; nothing changes on WhatsApp. Fields you leave out keep their value. Returns the new `custom_name` and `labels`.
+The name and labels exist in Relix only. `pinned` and `archived` also change on the phone. Fields you leave out keep their value. Returns the new `custom_name`, `labels`, `pinned` and `archived`.
 
 | Field | Description |
 |-------|-------------|
 | `name` | Up to 100 characters. `""` goes back to the name from WhatsApp |
 | `labels` | IDs of all [labels](#manage-labels) the chat should have. `[]` removes them |
+| `pinned` | Pins or unpins the chat. Pinning takes it out of the archive |
+| `archived` | Archives the chat or takes it out of the archive. Archiving unpins it |
+
+`pinned` and `archived` answer with `409` when the number isn't connected or WhatsApp allows no more pinned chats: 3, or 20 with WhatsApp Plus. Relix notices Plus by a fourth chat pinned on the phone.
 
 ### Manage Labels
 
@@ -1039,7 +1085,7 @@ Returns the people in the phone's address book and those you named or labelled i
 | `name` | `custom_name`, or else the name from WhatsApp. Missing when there is none |
 | `saved` | `true` when the person is in the phone's address book |
 
-To add or rename a contact, [name the chat](#name-and-label-a-chat) with that phone number. That works before the first message too. To remove one you added, send `{"name": "", "labels": []}`. Relix never changes the address book on the phone.
+To add or rename a contact, [name the chat](#change-a-chat) with that phone number. That works before the first message too. To remove one you added, send `{"name": "", "labels": []}`. Relix never changes the address book on the phone.
 
 ### Check Phone Numbers
 
@@ -1386,6 +1432,48 @@ GET /api/devices/{id}/scheduled
 ```
 DELETE /api/scheduled/{id}
 ```
+
+`status` is `pending`, `sending`, `sent`, `failed` or `cancelled`. When the number is offline at that time, the message waits until it is back, up to 24 hours. `error` says why one failed.
+
+### Repeating messages
+
+```
+POST /api/devices/{id}/repeating
+Content-Type: application/json
+
+{
+  "phone": "6281234567890",
+  "message": "Good morning, team!",
+  "repeat": "weekly",
+  "weekdays": ["monday", "friday"],
+  "time": "09:00",
+  "time_zone": "Asia/Jakarta",
+  "end_date": "2026-12-31"
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `repeat` | `daily`, `weekly` or `monthly` |
+| `weekdays` | For `weekly`: `monday` to `sunday` |
+| `day` | For `monthly`: 1 to 31. Shorter months use their last day |
+| `time`, `time_zone` | 24-hour time, and a name such as `Asia/Jakarta`. Without one, the server's time zone |
+| `end_date` | Optional: the last day it can go out |
+| `max_sent` | Optional: stop after this many sent messages |
+
+Response: `201 Created` with the same fields plus `id`, `status` (`active`, `paused` or `finished`), `sent`, `next` (the next 3 times) and `last_run`.
+
+| Request | What it does |
+|---------|--------------|
+| `GET /api/devices/{id}/repeating` | List them, as `{"repeating": [...]}` |
+| `GET /api/devices/{id}/repeating/{repeating}` | Get one |
+| `PUT /api/devices/{id}/repeating/{repeating}` | Change it; send all fields |
+| `DELETE /api/devices/{id}/repeating/{repeating}` | Delete it and its history |
+| `POST /api/devices/{id}/repeating/{repeating}/pause` | Pause it; also `resume`, and `skip` for the next time |
+| `GET /api/devices/{id}/repeating/{repeating}/runs` | The last 100 times: `due_at`, `status` (`sent`, `failed` or `skipped`), `error` |
+| `POST /api/devices/{id}/repeating/preview` | The next 3 times of a rule, without saving it |
+
+A time that is missed by more than an hour is skipped. See [Repeating messages](dashboard.md#repeating-messages).
 
 ---
 

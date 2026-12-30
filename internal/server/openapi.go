@@ -67,7 +67,7 @@ func buildOpenAPISpec() map[string]any {
 			map[string]any{"name": "Integrations", "description": "Where incoming messages are forwarded to"},
 			map[string]any{"name": "Users", "description": "Contact & profile operations"},
 			map[string]any{"name": "Groups", "description": "Group management & admin"},
-			map[string]any{"name": "Scheduled", "description": "Scheduled messages"},
+			map[string]any{"name": "Scheduled", "description": "Scheduled and repeating messages"},
 			map[string]any{"name": "Queue", "description": "Persistent send queue with retry"},
 			map[string]any{"name": "Newsletter", "description": "WhatsApp newsletter (channel) management"},
 			map[string]any{"name": "Proxy", "description": "Per-device proxy settings"},
@@ -92,15 +92,41 @@ func buildOpenAPISpec() map[string]any {
 					"summary":     "See how Relix and everything it talks to is doing",
 					"description": "Each part is `ok`, `warning`, `error` or `off` (not set up). `status` is the worst of them. Counts start with the server.",
 					"responses": map[string]any{"200": resp(map[string]any{
-						"status": "warning", "version": "1.4.0", "started_at": "2026-01-12T08:00:00Z", "memory": 48234496, "memory_of": "process",
+						"status": "warning", "version": "1.5.0", "started_at": "2026-01-12T08:00:00Z", "memory": 48234496, "memory_of": "process",
 						"database": map[string]any{"status": "ok", "type": "sqlite", "latency_ms": 0.4, "size": 12582912, "disk_free": 53687091200},
 						"numbers": []any{map[string]any{"id": "6281234567890", "label": "Shop", "status": "ok", "connection": "connected", "since": "2026-01-15T07:12:00Z", "drops": 1}},
-						"outbox":   map[string]any{"status": "ok", "queued": 0, "queue_failed": 0, "scheduled_overdue": 0, "broadcasts": 1, "broadcasts_paused": 0},
+						"outbox":   map[string]any{"status": "ok", "queued": 0, "queue_failed": 0, "scheduled_overdue": 0, "scheduled_failed": 0, "broadcasts": 1, "broadcasts_paused": 0},
 						"webhook":  map[string]any{"status": "warning", "done": 120, "last_done_at": "2026-01-15T08:30:00Z", "last_error": "the server answered 404 Not Found", "last_error_at": "2026-01-15T09:00:00Z"},
 						"chatwoot": map[string]any{"status": "off", "done": 0},
 						"n8n":      map[string]any{"status": "off", "done": 0},
 						"ai":       map[string]any{"status": "ok", "done": 12, "last_done_at": "2026-01-15T09:00:00Z"},
 					})},
+				},
+			},
+			"/api/updates": map[string]any{
+				"get": map[string]any{
+					"tags":        []any{"System"},
+					"summary":     "See whether a newer version of Relix exists",
+					"description": "Relix asks GitHub once a day. `supported` is `false` for builds that aren't a release, which never ask. `latest`, `url` and `checked_at` are left out until GitHub has answered.",
+					"responses":   map[string]any{"200": resp(map[string]any{"current": "1.4.0", "supported": true, "enabled": true, "available": true, "latest": "1.5.0", "url": "https://github.com/ramdadev/relix/releases/tag/v1.5.0", "checked_at": "2026-01-15T08:00:00Z"})},
+				},
+				"put": map[string]any{
+					"tags":        []any{"System"},
+					"summary":     "Turn looking for new versions on or off",
+					"requestBody": jsonBody(map[string]any{"enabled": true}),
+					"responses":   map[string]any{"200": resp(map[string]any{"current": "1.4.0", "supported": true, "enabled": true, "available": true, "latest": "1.5.0", "url": "https://github.com/ramdadev/relix/releases/tag/v1.5.0", "checked_at": "2026-01-15T08:00:00Z"})},
+				},
+			},
+			"/api/updates/install": map[string]any{
+				"post": map[string]any{
+					"tags":        []any{"System"},
+					"summary":     "Install the new version and restart",
+					"description": "Downloads the release from GitHub, checks it, replaces the program and restarts with the same options. The program before stays next to it, with `.old` added to its name. Not possible when `install_problem` in `/api/updates` says why.",
+					"requestBody": jsonBody(map[string]any{"version": "1.5.0"}),
+					"responses": map[string]any{
+						"200": resp(map[string]any{"installed": "1.5.0", "restarting": true}),
+						"409": map[string]any{"description": "That isn't the available version"},
+					},
 				},
 			},
 			"/metrics": map[string]any{
@@ -1099,6 +1125,7 @@ func buildOpenAPISpec() map[string]any {
 				"post": map[string]any{
 					"tags":    []any{"Scheduled"},
 					"summary": "Schedule a message for future delivery",
+					"description": "When the number is offline at that time, it is sent as soon as it is back, up to 24 hours late. After that, or when WhatsApp refuses it, `status` is `failed` and `error` says why.",
 					"parameters": []any{idParam},
 					"requestBody": jsonBody(map[string]any{
 						"phone": "6281234567890", "message": "Don't forget our meeting!",
@@ -1134,6 +1161,74 @@ func buildOpenAPISpec() map[string]any {
 					"responses": map[string]any{
 						"200": resp(map[string]any{"cancelled": true}),
 					},
+				},
+			},
+
+			"/api/devices/{id}/repeating": map[string]any{
+				"post": map[string]any{
+					"tags":        []any{"Scheduled"},
+					"summary":     "Repeat a message daily, weekly or monthly",
+					"description": "`weekly` needs `weekdays`, `monthly` needs `day` (1 to 31; shorter months use their last day). Without `time_zone`, the time is that of the server. It never ends unless you set `end_date`, the last day, or `max_sent`, the number of messages.",
+					"parameters":  []any{idParam},
+					"requestBody": jsonBody(repeatingRequest),
+					"responses":   map[string]any{"201": resp(repeatingExample), "400": map[string]any{"description": "Something is missing or it would never be sent"}},
+				},
+				"get": map[string]any{
+					"tags":       []any{"Scheduled"},
+					"summary":    "List repeating messages",
+					"parameters": []any{idParam},
+					"responses":  map[string]any{"200": resp(map[string]any{"repeating": []any{repeatingExample}})},
+				},
+			},
+			"/api/devices/{id}/repeating/preview": map[string]any{
+				"post": map[string]any{
+					"tags":        []any{"Scheduled"},
+					"summary":     "See the next 3 times of a rule, without saving it",
+					"parameters":  []any{idParam},
+					"requestBody": jsonBody(map[string]any{"repeat": "monthly", "day": 31, "time": "09:00", "time_zone": "Asia/Jakarta"}),
+					"responses":   map[string]any{"200": resp(map[string]any{"next": []any{"2026-01-31T02:00:00Z", "2026-02-28T02:00:00Z", "2026-03-31T02:00:00Z"}})},
+				},
+			},
+			"/api/devices/{id}/repeating/{repeating}": map[string]any{
+				"get": map[string]any{
+					"tags":       []any{"Scheduled"},
+					"summary":    "Get a repeating message",
+					"parameters": []any{idParam, repeatingParam},
+					"responses":  map[string]any{"200": resp(repeatingExample)},
+				},
+				"put": map[string]any{
+					"tags":        []any{"Scheduled"},
+					"summary":     "Change a repeating message",
+					"description": "Send everything, not only what changes. One that had finished starts again; a paused one stays paused.",
+					"parameters":  []any{idParam, repeatingParam},
+					"requestBody": jsonBody(repeatingRequest),
+					"responses":   map[string]any{"200": resp(repeatingExample)},
+				},
+				"delete": map[string]any{
+					"tags":       []any{"Scheduled"},
+					"summary":    "Delete a repeating message and its history",
+					"parameters": []any{idParam, repeatingParam},
+					"responses":  map[string]any{"200": resp(map[string]any{"deleted": true})},
+				},
+			},
+			"/api/devices/{id}/repeating/{repeating}/runs": map[string]any{
+				"get": map[string]any{
+					"tags":        []any{"Scheduled"},
+					"summary":     "See how each time went",
+					"description": "The last 100, newest first. `status` is `sent`, `failed` or `skipped`, and `error` says why.",
+					"parameters":  []any{idParam, repeatingParam},
+					"responses":   map[string]any{"200": resp(map[string]any{"runs": []any{map[string]any{"due_at": "2026-01-12T02:00:00Z", "status": "sent", "done_at": "2026-01-12T02:00:11Z"}}})},
+				},
+			},
+			"/api/devices/{id}/repeating/{repeating}/{action}": map[string]any{
+				"post": map[string]any{
+					"tags":    []any{"Scheduled"},
+					"summary": "Pause, resume or skip the next time",
+					"parameters": []any{idParam, repeatingParam, map[string]any{
+						"name": "action", "in": "path", "required": true,
+						"schema": map[string]any{"type": "string", "enum": []any{"pause", "resume", "skip"}},
+					}},
+					"responses": map[string]any{"200": resp(repeatingExample), "409": map[string]any{"description": "It isn't active, or not paused"}},
 				},
 			},
 
@@ -1283,7 +1378,7 @@ func buildOpenAPISpec() map[string]any {
 					"description": "`name` comes from the contacts of the linked phone. Status updates and channels are not listed.",
 					"parameters":  []any{idParam},
 					"responses": map[string]any{"200": resp(map[string]any{"chats": []any{map[string]any{
-						"chat": "628987654321@s.whatsapp.net", "name": "Budi", "custom_name": "", "labels": []any{labelExample}, "unread": 1, "last_message": messageExample,
+						"chat": "628987654321@s.whatsapp.net", "name": "Budi", "custom_name": "", "labels": []any{labelExample}, "pinned": true, "archived": false, "unread": 1, "last_message": messageExample,
 					}}})},
 				},
 			},
@@ -1305,11 +1400,11 @@ func buildOpenAPISpec() map[string]any {
 			"/api/devices/{id}/chats/{jid}": map[string]any{
 				"put": map[string]any{
 					"tags":        []any{"History"},
-					"summary":     "Name a chat or change its labels",
-					"description": "Only in Relix; WhatsApp and the other person don't see it. Fields you leave out keep their value. `labels` is the full list of label IDs. An empty `name` brings back the name from WhatsApp.",
+					"summary":     "Name, label, pin or archive a chat",
+					"description": "`name` and `labels` exist only in Relix. `pinned` and `archived` also change on the phone, so the number has to be connected. The other person sees none of it. Fields you leave out keep their value. `labels` is the full list of label IDs. An empty `name` brings back the name from WhatsApp. Archiving a chat unpins it, and pinning takes it out of the archive. WhatsApp allows 3 pinned chats, or 20 with WhatsApp Plus.",
 					"parameters":  []any{idParam, chatParam},
-					"requestBody": jsonBody(map[string]any{"name": "Budi (reseller)", "labels": []any{labelExample["id"]}}),
-					"responses":   map[string]any{"200": resp(map[string]any{"custom_name": "Budi (reseller)", "labels": []any{labelExample}})},
+					"requestBody": jsonBody(map[string]any{"name": "Budi (reseller)", "labels": []any{labelExample["id"]}, "pinned": true, "archived": false}),
+					"responses":   map[string]any{"200": resp(map[string]any{"custom_name": "Budi (reseller)", "labels": []any{labelExample}, "pinned": true, "archived": false})},
 				},
 			},
 			"/api/labels": map[string]any{
@@ -1628,4 +1723,13 @@ var integrationsExample = map[string]any{
 		"skip_groups": false, "pause_ai": true, "webhook_path": "/api/chatwoot/webhook/your-secret-token",
 		"status": map[string]any{"copied": 12, "replies": 3, "last_webhook_at": "2026-01-15T09:00:00Z"}},
 	"n8n":      map[string]any{"webhook_url": "", "api_key_set": false},
+}
+
+var repeatingRequest = map[string]any{"phone": "6281234567890", "message": "Good morning, team!", "repeat": "weekly", "weekdays": []any{"monday", "friday"}, "day": 1, "max_sent": 20, "time": "09:00", "time_zone": "Asia/Jakarta", "end_date": "2026-12-31"}
+
+var repeatingExample = map[string]any{"id": "7c0d8f4e-5a0b-4f0e-9d53-1f8c3f3c2b10", "phone": "6281234567890", "message": "Good morning, team!", "repeat": "weekly", "weekdays": []any{"monday", "friday"}, "time": "09:00", "time_zone": "Asia/Jakarta", "end_date": "2026-12-31", "status": "active", "sent": 4, "next": []any{"2026-01-16T02:00:00Z", "2026-01-19T02:00:00Z", "2026-01-23T02:00:00Z"}, "last_run": map[string]any{"due_at": "2026-01-12T02:00:00Z", "status": "sent", "done_at": "2026-01-12T02:00:11Z"}, "created_at": "2025-12-28T08:00:00Z"}
+
+var repeatingParam = map[string]any{
+	"name": "repeating", "in": "path", "required": true, "description": "Repeating message ID",
+	"schema": map[string]any{"type": "string"},
 }

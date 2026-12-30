@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   BotIcon,
   CircleAlertIcon,
@@ -6,6 +6,8 @@ import {
   CircleOffIcon,
   ClockIcon,
   DatabaseIcon,
+  DownloadIcon,
+  ExternalLinkIcon,
   MessagesSquareIcon,
   RefreshCwIcon,
   SmartphoneIcon,
@@ -13,8 +15,10 @@ import {
   WebhookIcon,
   WorkflowIcon,
 } from "lucide-react"
+import { useState } from "react"
 import { Link } from "react-router"
 
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DeviceAvatar } from "@/components/device-avatar"
 import { IconTile } from "@/components/icon-tile"
 import { Page } from "@/components/page"
@@ -22,6 +26,7 @@ import { EmptyState, QueryState } from "@/components/query-state"
 import { SubmitButton } from "@/components/submit-button"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
@@ -29,6 +34,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldLabel,
+} from "@/components/ui/field"
 import {
   Item,
   ItemActions,
@@ -38,6 +49,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item"
+import { Switch } from "@/components/ui/switch"
 import { t, translateError } from "@/i18n"
 import { api } from "@/lib/api"
 import {
@@ -46,7 +58,7 @@ import {
   formatDateTime,
   formatNumber,
 } from "@/lib/format"
-import { keys } from "@/lib/queries"
+import { keys, useAction, useUpdates } from "@/lib/queries"
 import type {
   Health,
   HealthStatus,
@@ -120,11 +132,13 @@ export default function SystemPage() {
             ) : (
               <Verdict health={data} />
             )}
+            <NewVersion />
             <Facts health={data} />
             <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
               <Numbers numbers={data.numbers} />
               <Services health={data} />
             </div>
+            <UpdateSettings />
           </>
         )}
       </QueryState>
@@ -148,6 +162,119 @@ function Verdict({ health: { status } }: { health: Health }) {
         <AlertDescription>{t("The details are below.")}</AlertDescription>
       )}
     </Alert>
+  )
+}
+
+function NewVersion() {
+  const { data: updates } = useUpdates()
+  const [confirming, setConfirming] = useState(false)
+  const install = useAction(async (version: string) => {
+    await api.installUpdate(version)
+    await api.untilRestarted()
+    window.location.reload()
+  })
+  if (!updates?.available || !updates.latest) return null
+  const { latest, current, install_problem, install_failed } = updates
+  const installing = install.isPending || install.isSuccess
+  return (
+    <Item variant="outline" className="bg-card">
+      <ItemMedia>
+        <IconTile icon={DownloadIcon} />
+      </ItemMedia>
+      <ItemContent className="min-w-60">
+        <ItemTitle>
+          {t("Relix {version} is available", { version: latest })}
+        </ItemTitle>
+        <ItemDescription className="line-clamp-none">
+          {installing
+            ? t("Installing. This page reloads when it is done.")
+            : t("You are using {version}.", { version: current })}{" "}
+          {!installing && install_problem && translateError(install_problem)}
+        </ItemDescription>
+        {!installing && install_failed && (
+          <p className="text-sm wrap-anywhere text-destructive">
+            {t("The last update didn't start, so Relix went back: {reason}", {
+              reason: install_failed,
+            })}
+          </p>
+        )}
+      </ItemContent>
+      <ItemActions className="flex-wrap">
+        <Button
+          size="sm"
+          variant="outline"
+          nativeButton={false}
+          render={<a href={updates.url} target="_blank" rel="noreferrer" />}
+        >
+          {t("What's new")}
+          <ExternalLinkIcon data-icon="inline-end" />
+        </Button>
+        {!install_problem && (
+          <SubmitButton
+            type="button"
+            size="sm"
+            icon={DownloadIcon}
+            pending={installing}
+            onClick={() => setConfirming(true)}
+          >
+            {t("Update now")}
+          </SubmitButton>
+        )}
+      </ItemActions>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        variant="default"
+        title={t("Update to Relix {version}?", { version: latest })}
+        description={t(
+          "Relix downloads it from GitHub, checks it and restarts, which takes a few seconds. Your numbers stay linked. You then have to sign in again."
+        )}
+        action={t("Update and restart")}
+        onConfirm={async () => install.mutate(latest)}
+      />
+    </Item>
+  )
+}
+
+function UpdateSettings() {
+  const client = useQueryClient()
+  const { data: updates } = useUpdates()
+  const change = useAction(api.setUpdates, {
+    onSuccess: (saved) => client.setQueryData(keys.updates, saved),
+  })
+  if (!updates) return null
+  return (
+    <Card size="sm">
+      <CardContent>
+        <Field orientation="horizontal">
+          <FieldContent>
+            <FieldLabel htmlFor="check-updates">
+              {t("Tell me about new versions")}
+            </FieldLabel>
+            <FieldDescription>
+              {updates.supported
+                ? t(
+                    "Relix asks GitHub once a day. It sends nothing about your numbers or messages."
+                  )
+                : t(
+                    "This build has no version number, so Relix can't compare it with the releases on GitHub."
+                  )}
+              {updates.checked_at &&
+                ` ${t("Last checked {time}.", { time: formatDateTime(updates.checked_at) })}`}
+            </FieldDescription>
+          </FieldContent>
+          <Switch
+            id="check-updates"
+            checked={
+              updates.supported &&
+              (change.isPending ? change.variables : updates.enabled)
+            }
+            disabled={!updates.supported || change.isPending}
+            onCheckedChange={(enabled) => change.mutate(enabled)}
+          />
+        </Field>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -398,6 +525,10 @@ function outboxDetails(outbox: Health["outbox"]) {
     outbox.queue_failed > 0 &&
       t("{count} in the queue failed in the last 24 hours", {
         count: outbox.queue_failed,
+      }),
+    outbox.scheduled_failed > 0 &&
+      t("{count} scheduled ones failed or were missed in the last 24 hours", {
+        count: outbox.scheduled_failed,
       }),
     outbox.scheduled_overdue > 0 &&
       t("{count} scheduled messages are late", {

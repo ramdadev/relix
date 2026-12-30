@@ -72,8 +72,9 @@ type NumberHealth struct {
 type OutboxHealth struct {
 	Status           string `json:"status"`
 	Queued           int    `json:"queued"`
-	QueueFailed      int    `json:"queue_failed"` // added in the last 24 hours and given up
-	ScheduledOverdue int    `json:"scheduled_overdue"`
+	QueueFailed      int    `json:"queue_failed"`      // added in the last 24 hours and given up
+	ScheduledOverdue int    `json:"scheduled_overdue"` // repeating ones too
+	ScheduledFailed  int    `json:"scheduled_failed"`  // or skipped because it was too late, in the last 24 hours
 	Broadcasts       int    `json:"broadcasts"`        // running
 	BroadcastsPaused int    `json:"broadcasts_paused"` // by Relix, because of a problem
 }
@@ -306,14 +307,19 @@ func databaseFile(dsn string) string {
 func (m *Manager) outboxHealth(ctx context.Context) OutboxHealth {
 	h := OutboxHealth{Status: healthOK}
 	now := time.Now().UTC()
+	var repeatingOverdue, repeatingMissed int
+	day, late := now.Add(-24*time.Hour), now.Add(-2*time.Minute)
 	for _, count := range []struct {
 		into  *int
 		query string
 		args  []any
 	}{
 		{&h.Queued, `SELECT COUNT(*) FROM relix_message_queue WHERE status = 'pending'`, nil},
-		{&h.QueueFailed, `SELECT COUNT(*) FROM relix_message_queue WHERE status = 'failed' AND created_at >= ?`, []any{now.Add(-24 * time.Hour)}},
-		{&h.ScheduledOverdue, `SELECT COUNT(*) FROM relix_scheduled_messages WHERE status = 'pending' AND scheduled_at <= ?`, []any{now.Add(-2 * time.Minute)}},
+		{&h.QueueFailed, `SELECT COUNT(*) FROM relix_message_queue WHERE status = 'failed' AND created_at >= ?`, []any{day}},
+		{&h.ScheduledOverdue, `SELECT COUNT(*) FROM relix_scheduled_messages WHERE status = 'pending' AND scheduled_at <= ?`, []any{late}},
+		{&repeatingOverdue, `SELECT COUNT(*) FROM relix_repeating WHERE status = ? AND next_at <= ?`, []any{repeatingActive, late.UnixMilli()}},
+		{&h.ScheduledFailed, `SELECT COUNT(*) FROM relix_scheduled_messages WHERE status = 'failed' AND sent_at >= ?`, []any{day}},
+		{&repeatingMissed, `SELECT COUNT(*) FROM relix_repeating_runs WHERE done_at >= ? AND (status = ? OR status = ? AND error <> ?)`, []any{day.UnixMilli(), runFailed, runSkipped, repeatingSkippedBy}},
 		{&h.Broadcasts, `SELECT COUNT(*) FROM relix_broadcasts WHERE status = 'running'`, nil},
 		{&h.BroadcastsPaused, `SELECT COUNT(*) FROM relix_broadcasts WHERE status = 'paused' AND problem <> ''`, nil},
 	} {
@@ -322,7 +328,9 @@ func (m *Manager) outboxHealth(ctx context.Context) OutboxHealth {
 			return h
 		}
 	}
-	if h.QueueFailed+h.ScheduledOverdue+h.BroadcastsPaused > 0 {
+	h.ScheduledOverdue += repeatingOverdue
+	h.ScheduledFailed += repeatingMissed
+	if h.QueueFailed+h.ScheduledFailed+h.ScheduledOverdue+h.BroadcastsPaused > 0 {
 		h.Status = healthWarning
 	}
 	return h

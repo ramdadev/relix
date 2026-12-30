@@ -28,7 +28,7 @@ func newClient(t *testing.T, apiKey string) (*client, config.DatabaseConfig) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &client{t: t, server: New(&config.Config{APIKey: apiKey}, mgr), header: http.Header{}}, db
+	return &client{t: t, server: New(&config.Config{APIKey: apiKey}, mgr, func() {}), header: http.Header{}}, db
 }
 
 // do sends a request, keeps any session cookie, and checks the status.

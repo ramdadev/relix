@@ -74,6 +74,7 @@ type Chat struct {
 	Chat string `json:"chat"`
 	Name string `json:"name,omitempty"` // empty for groups and unknown people without a custom name
 	ChatInfo
+	ChatPlace
 	Unread      int     `json:"unread"`
 	LastMessage Message `json:"last_message"`
 }
@@ -352,8 +353,12 @@ func (m *Manager) Chats(ctx context.Context, deviceID string) ([]Chat, error) {
 	if err != nil {
 		return nil, err
 	}
+	places, err := m.chatPlaces(ctx, d)
+	if err != nil {
+		return nil, err
+	}
 	for i := range chats {
-		chats[i].ChatInfo = infos[chats[i].Chat]
+		chats[i].ChatInfo, chats[i].ChatPlace = infos[chats[i].Chat], places[chats[i].Chat]
 		if chats[i].Labels == nil {
 			chats[i].Labels = []Label{}
 		}

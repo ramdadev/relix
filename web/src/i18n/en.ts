@@ -92,4 +92,12 @@ export default {
     one: "{count} broadcast running",
     other: "{count} broadcasts running",
   },
+  "{count} scheduled ones failed or were missed in the last 24 hours": {
+    one: "{count} scheduled one failed or was missed in the last 24 hours",
+    other: "{count} scheduled ones failed or were missed in the last 24 hours",
+  },
+  "Already sent {count} times, so use a higher number.": {
+    one: "Already sent once, so use a higher number.",
+    other: "Already sent {count} times, so use a higher number.",
+  },
 } satisfies Messages
