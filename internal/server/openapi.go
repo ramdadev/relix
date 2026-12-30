@@ -171,7 +171,7 @@ func buildOpenAPISpec() map[string]any {
 						"200": resp([]any{map[string]any{
 							"id": "628123456789", "label": "Online store", "phone": "628123456789",
 							"connected": true, "logged_in": true, "qr_pending": false,
-							"webhook_url": "https://app.com/webhook/number-a", "webhook_default": false,
+							"webhook_url": "https://app.com/webhook/number-a", "webhook_default": false, "linked_at": "2026-01-15T09:00:00Z",
 						}}),
 					},
 				},

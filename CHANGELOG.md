@@ -11,6 +11,8 @@ The notes under a version become its GitHub release.
 - **A report per person:** sent, delivered, read, failed with the reason, or not on WhatsApp. It can be downloaded as CSV.
 - **A careful pace:** random pauses, a daily limit and sending hours. Relix skips numbers without WhatsApp and pauses after 5 failures in a row.
 - **Server health:** a new page shows whether the database, numbers, webhook, Chatwoot, n8n and AI work, with the last error of each. Also in the [API](https://github.com/ramdadev/relix/blob/main/docs/api.md#health-check).
+- **Profile photos** of your numbers on the Devices, Overview and Server health pages and in the number switcher.
+- **When a number was added** is shown on the Devices page, also for numbers you already have, and as `linked_at` in the API.
 - Broadcasts are also in the [API](https://github.com/ramdadev/relix/blob/main/docs/api.md#broadcasts) and as the MCP tools `list_broadcasts`, `get_broadcast` and `change_broadcast`.
 
 ### Changed
@@ -21,6 +23,7 @@ The notes under a version become its GitHub release.
 
 ### Fixed
 
+- Recent messages on the overview show the names of groups.
 - The metric `relix_messages_sent_total` left out answers from the AI, videos, stickers, locations, contacts and polls.
 
 ## v1.3.0

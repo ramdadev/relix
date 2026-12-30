@@ -27,6 +27,7 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/appstate"
 	"go.mau.fi/whatsmeow/proto/waCommon"
+	"go.mau.fi/whatsmeow/proto/waAdv"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/store/sqlstore"
@@ -46,6 +47,8 @@ type DeviceInfo struct {
 	WebhookURL string `json:"webhook_url,omitempty"`
 	// The device has no URL of its own, so WebhookURL is the global default.
 	WebhookDefault bool `json:"webhook_default"`
+	// When the number was linked, by the clock of its phone. Linking again starts anew.
+	LinkedAt *time.Time `json:"linked_at,omitempty"`
 }
 
 func (d *device) info() DeviceInfo {
@@ -67,7 +70,18 @@ func (d *device) info() DeviceInfo {
 		WebhookURL: d.webhookURL(),
 
 		WebhookDefault: d.ownWebhookURL() == "",
+		LinkedAt:       linkedAt(d.wac.Store),
 	}
+}
+
+// linkedAt reads when a session was made from the identity the phone signed for it.
+func linkedAt(session *store.Device) *time.Time {
+	var identity waAdv.ADVDeviceIdentity
+	if session.ID == nil || proto.Unmarshal(session.Account.GetDetails(), &identity) != nil || identity.GetTimestamp() == 0 {
+		return nil
+	}
+	at := time.Unix(int64(identity.GetTimestamp()), 0).UTC()
+	return &at
 }
 
 // Manager holds all WhatsApp device connections.

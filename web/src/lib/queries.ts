@@ -93,6 +93,12 @@ export const useOpenApi = () =>
     staleTime: Infinity,
   })
 
+/** The number's own profile photo. */
+export const avatarQuery = (deviceId: string) => ({
+  queryKey: keys.device(deviceId, "avatar"),
+  queryFn: () => deviceApi(deviceId).avatar(),
+})
+
 export const useGroups = (deviceId: string, enabled = true) =>
   useQuery({
     queryKey: keys.device(deviceId, "groups"),

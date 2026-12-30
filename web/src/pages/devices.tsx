@@ -1,4 +1,5 @@
 import {
+  CalendarPlusIcon,
   EllipsisIcon,
   InboxIcon,
   RefreshCwIcon,
@@ -19,10 +20,10 @@ import {
 } from "@/components/ui/tooltip"
 import { AddDeviceDialog } from "@/components/add-device-dialog"
 import { ConfirmDialog } from "@/components/confirm-dialog"
+import { DeviceAvatar } from "@/components/device-avatar"
 import { DeviceLabelForm } from "@/components/device-label-form"
 import { DeviceWebhookForm } from "@/components/device-webhook-form"
 import { Page } from "@/components/page"
-import { ContactAvatar } from "@/components/contact-avatar"
 import { EmptyState, QueryState } from "@/components/query-state"
 import { DeviceStatusBadge } from "@/components/status-badge"
 import { SubmitButton } from "@/components/submit-button"
@@ -54,7 +55,7 @@ import {
 import { t } from "@/i18n"
 import { api, deviceApi } from "@/lib/api"
 import { devicePath } from "@/lib/current-device"
-import { deviceName, formatPhone } from "@/lib/format"
+import { deviceName, formatDateTime, formatPhone } from "@/lib/format"
 import { keys, useAction, useDevices } from "@/lib/queries"
 import type { Device } from "@/lib/types"
 
@@ -110,12 +111,7 @@ function DeviceCard({ device }: { device: Device }) {
     <Card className="pb-0">
       <CardHeader>
         <div className="flex min-w-0 items-center gap-3">
-          <ContactAvatar
-            size="lg"
-            jid={device.id}
-            name={name}
-            icon={device.phone ? undefined : SmartphoneIcon}
-          />
+          <DeviceAvatar size="lg" device={device} />
           <div className="min-w-0 tabular-nums">
             <CardTitle className="wrap-anywhere">{name}</CardTitle>
             <CardDescription>
@@ -131,19 +127,29 @@ function DeviceCard({ device }: { device: Device }) {
           <DeviceStatusBadge device={device} />
         </CardAction>
       </CardHeader>
-      <CardContent className="flex flex-1 items-center gap-2 text-muted-foreground">
-        <WebhookIcon className="size-4 shrink-0" />
-        {device.webhook_url ? (
-          <Tooltip>
-            <TooltipTrigger render={<span className="truncate" tabIndex={0} />}>
-              {device.webhook_url}
-            </TooltipTrigger>
-            <TooltipContent className="wrap-anywhere">
-              {device.webhook_url}
-            </TooltipContent>
-          </Tooltip>
-        ) : (
-          t("No webhook")
+      <CardContent className="flex flex-1 flex-col gap-2 text-muted-foreground">
+        <div className="flex min-w-0 items-center gap-2">
+          <WebhookIcon className="size-4 shrink-0" />
+          {device.webhook_url ? (
+            <Tooltip>
+              <TooltipTrigger
+                render={<span className="truncate" tabIndex={0} />}
+              >
+                {device.webhook_url}
+              </TooltipTrigger>
+              <TooltipContent className="wrap-anywhere">
+                {device.webhook_url}
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            t("No webhook")
+          )}
+        </div>
+        {device.linked_at && (
+          <div className="flex items-center gap-2">
+            <CalendarPlusIcon className="size-4 shrink-0" />
+            {t("Added {date}", { date: formatDateTime(device.linked_at) })}
+          </div>
         )}
       </CardContent>
       <CardFooter className="gap-2 border-t bg-muted/50 py-3 [.border-t]:pt-3">

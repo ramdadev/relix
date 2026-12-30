@@ -15,6 +15,7 @@ import { Link } from "react-router"
 
 import { AddDeviceDialog } from "@/components/add-device-dialog"
 import { ContactAvatar } from "@/components/contact-avatar"
+import { DeviceAvatar } from "@/components/device-avatar"
 import { IconTile } from "@/components/icon-tile"
 import { Page } from "@/components/page"
 import { EmptyState, QueryState } from "@/components/query-state"
@@ -52,9 +53,10 @@ import {
 import { messagePreview } from "@/lib/message-preview"
 import { useDevices, useMessagesToday, useMetrics } from "@/lib/queries"
 import type { Tone } from "@/lib/tone"
-import type { Device } from "@/lib/types"
+import type { Chat, Device } from "@/lib/types"
+import { useChatName } from "@/lib/use-chat-name"
 
-const RECENT_LIMIT = 8
+const RECENT_LIMIT = 7
 
 const QUICK_ACTIONS = [
   { page: "send", label: t("Send a message"), icon: SendIcon },
@@ -121,79 +123,78 @@ export default function OverviewPage() {
         />
       </div>
 
-      {sender && <QuickActions device={sender} />}
-
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("Numbers")}</CardTitle>
-            <CardDescription>
-              {t("WhatsApp accounts linked to this server.")}
-            </CardDescription>
-            <CardAction>
-              <Button
-                variant="outline"
-                size="sm"
-                render={<Link to="/devices" />}
-                nativeButton={false}
-              >
-                {t("Manage")}
-              </Button>
-            </CardAction>
-          </CardHeader>
-          <CardContent>
-            <QueryState query={devices}>
-              {(items) =>
-                items.length === 0 ? (
-                  <EmptyState
-                    icon={SmartphoneIcon}
-                    title={t("No numbers yet")}
-                    description={t(
-                      "Link a WhatsApp account to start sending messages."
-                    )}
-                  />
-                ) : (
-                  <ItemGroup className="has-data-[size=sm]:gap-1">
-                    {items.map((device) => (
-                      <Item
-                        key={device.id}
-                        size="sm"
-                        render={
-                          <Link
-                            to={
-                              device.phone ? devicePath(device.id) : "/devices"
-                            }
-                          />
-                        }
-                      >
-                        <ItemMedia>
-                          <ContactAvatar
-                            jid={device.id}
-                            name={deviceName(device)}
-                            icon={device.phone ? undefined : SmartphoneIcon}
-                          />
-                        </ItemMedia>
-                        <ItemContent>
-                          <ItemTitle className="tabular-nums">
-                            {deviceName(device)}
-                          </ItemTitle>
-                          {device.label && device.phone && (
-                            <ItemDescription className="tabular-nums">
-                              {formatPhone(device.phone)}
-                            </ItemDescription>
-                          )}
-                        </ItemContent>
-                        <ItemActions>
-                          <DeviceStatusBadge device={device} />
-                        </ItemActions>
-                      </Item>
-                    ))}
-                  </ItemGroup>
-                )
-              }
-            </QueryState>
-          </CardContent>
-        </Card>
+        <div className="grid gap-4">
+          {sender && <QuickActions device={sender} />}
+          <Card>
+            <CardHeader>
+              <CardTitle>{t("Numbers")}</CardTitle>
+              <CardDescription>
+                {t("WhatsApp accounts linked to this server.")}
+              </CardDescription>
+              <CardAction>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  render={<Link to="/devices" />}
+                  nativeButton={false}
+                >
+                  {t("Manage")}
+                </Button>
+              </CardAction>
+            </CardHeader>
+            <CardContent>
+              <QueryState query={devices}>
+                {(items) =>
+                  items.length === 0 ? (
+                    <EmptyState
+                      icon={SmartphoneIcon}
+                      title={t("No numbers yet")}
+                      description={t(
+                        "Link a WhatsApp account to start sending messages."
+                      )}
+                    />
+                  ) : (
+                    <ItemGroup className="has-data-[size=sm]:gap-1">
+                      {items.map((device) => (
+                        <Item
+                          key={device.id}
+                          size="sm"
+                          render={
+                            <Link
+                              to={
+                                device.phone
+                                  ? devicePath(device.id)
+                                  : "/devices"
+                              }
+                            />
+                          }
+                        >
+                          <ItemMedia>
+                            <DeviceAvatar device={device} />
+                          </ItemMedia>
+                          <ItemContent>
+                            <ItemTitle className="tabular-nums">
+                              {deviceName(device)}
+                            </ItemTitle>
+                            {device.label && device.phone && (
+                              <ItemDescription className="tabular-nums">
+                                {formatPhone(device.phone)}
+                              </ItemDescription>
+                            )}
+                          </ItemContent>
+                          <ItemActions>
+                            <DeviceStatusBadge device={device} />
+                          </ItemActions>
+                        </Item>
+                      ))}
+                    </ItemGroup>
+                  )
+                }
+              </QueryState>
+            </CardContent>
+          </Card>
+        </div>
 
         <RecentMessages devices={devices.data ?? []} />
       </div>
@@ -220,14 +221,15 @@ function Stat({
   failed: boolean
 }) {
   return (
-    <Card size="sm">
+    // The rows are shared, so that the values line up when a label wraps.
+    <Card size="sm" className="row-span-2 grid grid-rows-subgrid">
       <CardHeader>
         <CardDescription>{label}</CardDescription>
         <CardAction>
           <IconTile icon={icon} tone={tone} />
         </CardAction>
       </CardHeader>
-      <CardContent className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <CardContent className="flex flex-wrap content-start items-center gap-x-2 gap-y-1">
         {value === undefined && !failed ? (
           <Skeleton className="h-9 w-16" />
         ) : (
@@ -258,7 +260,7 @@ function QuickActions({ device }: { device: Device }) {
           {t("Using {name}", { name: deviceName(device) })}
         </CardDescription>
       </CardHeader>
-      <CardContent className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      <CardContent className="grid gap-2 sm:grid-cols-2">
         {QUICK_ACTIONS.map(({ page, label, icon }) => (
           <Item
             key={page}
@@ -305,60 +307,56 @@ function RecentMessages({ devices }: { devices: Device[] }) {
           />
         ) : (
           <ItemGroup className="has-data-[size=sm]:gap-1">
-            {recent.map(({ deviceId, chat, name, last_message: message }) => {
-              const title =
-                name || (isGroupJid(chat) ? t("Group") : formatPhone(chat))
-              return (
-                <Item
-                  key={`${deviceId}-${chat}`}
-                  size="sm"
-                  render={
-                    <Link
-                      to={devicePath(
-                        deviceId,
-                        `inbox/${encodeURIComponent(chat)}`
-                      )}
-                    />
-                  }
-                >
-                  <ItemMedia>
-                    <ContactAvatar
-                      jid={chat}
-                      name={title}
-                      icon={isGroupJid(chat) ? UsersIcon : undefined}
-                    />
-                  </ItemMedia>
-                  <ItemContent className="min-w-0">
-                    <ItemTitle className="max-w-full">
-                      <span className="truncate">{title}</span>
-                    </ItemTitle>
-                    <ItemDescription className="truncate">
-                      {isGroupJid(chat) &&
-                        message.sender_name &&
-                        `${message.sender_name}: `}
-                      {messagePreview(message)}
-                    </ItemDescription>
-                  </ItemContent>
-                  <ItemActions className="text-xs text-muted-foreground tabular-nums">
-                    {message.from_me ? (
-                      <ArrowUpRightIcon
-                        className="size-4"
-                        aria-label={t("Sent")}
-                      />
-                    ) : (
-                      <ArrowDownLeftIcon
-                        className="size-4"
-                        aria-label={t("Received")}
-                      />
-                    )}
-                    {formatWhen(message.time)}
-                  </ItemActions>
-                </Item>
-              )
-            })}
+            {recent.map((chat) => (
+              <RecentChat key={`${chat.deviceId}-${chat.chat}`} {...chat} />
+            ))}
           </ItemGroup>
         )}
       </CardContent>
     </Card>
+  )
+}
+
+function RecentChat({
+  deviceId,
+  chat,
+  last_message: message,
+}: Chat & { deviceId: string }) {
+  const title = useChatName(deviceId)(chat)
+
+  return (
+    <Item
+      size="sm"
+      render={
+        <Link to={devicePath(deviceId, `inbox/${encodeURIComponent(chat)}`)} />
+      }
+    >
+      <ItemMedia>
+        <ContactAvatar
+          jid={chat}
+          name={title}
+          icon={isGroupJid(chat) ? UsersIcon : undefined}
+        />
+      </ItemMedia>
+      <ItemContent className="min-w-0">
+        <ItemTitle className="max-w-full">
+          <span className="truncate">{title}</span>
+        </ItemTitle>
+        <ItemDescription className="truncate">
+          {isGroupJid(chat) &&
+            message.sender_name &&
+            `${message.sender_name}: `}
+          {messagePreview(message)}
+        </ItemDescription>
+      </ItemContent>
+      <ItemActions className="text-xs text-muted-foreground tabular-nums">
+        {message.from_me ? (
+          <ArrowUpRightIcon className="size-4" aria-label={t("Sent")} />
+        ) : (
+          <ArrowDownLeftIcon className="size-4" aria-label={t("Received")} />
+        )}
+        {formatWhen(message.time)}
+      </ItemActions>
+    </Item>
   )
 }

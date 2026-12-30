@@ -7,7 +7,7 @@ import {
 } from "lucide-react"
 import { Link, useSearchParams } from "react-router"
 
-import { ContactAvatar } from "@/components/contact-avatar"
+import { DeviceAvatar } from "@/components/device-avatar"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -65,7 +65,7 @@ export function NumberSwitcher() {
           />
         }
       >
-        <NumberAvatar device={current} />
+        <DeviceAvatar device={current} className="size-6 text-xs" />
         <span className="hidden max-w-40 truncate tabular-nums sm:block">
           {deviceName(current)}
         </span>
@@ -83,7 +83,7 @@ export function NumberSwitcher() {
               key={device.id}
               render={<Link to={linkTo(device.id)} />}
             >
-              <NumberAvatar device={device} />
+              <DeviceAvatar device={device} className="size-6 text-xs" />
               <div className="grid min-w-0 flex-1 leading-tight tabular-nums">
                 <span className="truncate font-medium">
                   {deviceName(device)}
@@ -107,16 +107,6 @@ export function NumberSwitcher() {
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-  )
-}
-
-function NumberAvatar({ device }: { device: Device }) {
-  return (
-    <ContactAvatar
-      jid={device.id}
-      name={deviceName(device)}
-      className="size-6 text-xs"
-    />
   )
 }
 

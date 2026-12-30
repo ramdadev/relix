@@ -767,6 +767,7 @@ export default {
   "Link a WhatsApp account with a QR code or a pairing code.":
     "Tautkan akun WhatsApp dengan kode QR atau kode penautan.",
   "Not linked yet": "Belum tertaut",
+  "Added {date}": "Ditambahkan {date}",
   "No label": "Tanpa label",
   "No webhook": "Tanpa webhook",
   "Actions for {name}": "Tindakan untuk {name}",

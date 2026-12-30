@@ -15,7 +15,7 @@ import {
 } from "lucide-react"
 import { Link } from "react-router"
 
-import { ContactAvatar } from "@/components/contact-avatar"
+import { DeviceAvatar } from "@/components/device-avatar"
 import { IconTile } from "@/components/icon-tile"
 import { Page } from "@/components/page"
 import { EmptyState, QueryState } from "@/components/query-state"
@@ -229,7 +229,14 @@ function Numbers({ numbers }: { numbers: NumberHealth[] }) {
               return (
                 <Item key={number.id} size="sm" render={<Link to="/devices" />}>
                   <ItemMedia>
-                    <ContactAvatar jid={number.id} name={name} />
+                    <DeviceAvatar
+                      device={{
+                        id: number.id,
+                        label: number.label,
+                        phone: number.id,
+                        connected: number.connection === "connected",
+                      }}
+                    />
                   </ItemMedia>
                   <ItemContent>
                     <ItemTitle className="tabular-nums">{name}</ItemTitle>
@@ -373,7 +380,10 @@ function databaseDetails(database: Health["database"]) {
   const parts = [
     t("{type}, answers in {ms} ms", {
       type: database.type === "postgres" ? "PostgreSQL" : "SQLite",
-      ms: formatNumber(Number(database.latency_ms.toFixed(1))),
+      ms:
+        database.latency_ms < 1
+          ? "< 1"
+          : formatNumber(Math.round(database.latency_ms)),
     }),
   ]
   if (database.size) parts.push(formatBytes(database.size))

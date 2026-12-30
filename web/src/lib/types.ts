@@ -8,6 +8,8 @@ export type Device = {
   webhook_url?: string
   /** The number has no URL of its own, so webhook_url is the one from Integrations. */
   webhook_default: boolean
+  /** Missing until the number is linked. */
+  linked_at?: string
 }
 
 export type AiSettings = {

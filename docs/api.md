@@ -135,10 +135,13 @@ Response:
     "logged_in": true,
     "qr_pending": false,
     "webhook_url": "https://app.com/webhook/number-a",
-    "webhook_default": false
+    "webhook_default": false,
+    "linked_at": "2026-01-15T09:00:00Z"
   }
 ]
 ```
+
+`linked_at` is when the number was linked to this server. It starts anew when you remove a number and link it again, and is missing while a number isn't linked yet.
 
 `webhook_default` is `true` when the number has no webhook URL of its own. `webhook_url` is then the one from [Integrations](#integrations), or missing if there is none.
 

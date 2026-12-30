@@ -1,7 +1,7 @@
 import { t } from "@/i18n"
 import { useChats } from "@/lib/chats"
 import { useContacts } from "@/lib/contacts"
-import { formatPhone, isGroupJid } from "@/lib/format"
+import { formatPhone, isGroupJid, jidUser } from "@/lib/format"
 import { useGroups } from "@/lib/queries"
 
 /** Returns a function that names a chat: your own name for it, the contact, the group, or the number. */
@@ -20,6 +20,8 @@ export function useChatName(deviceId: string) {
     // Someone you haven't chatted with yet is only among the contacts.
     const name =
       known?.name || contacts?.find((contact) => contact.jid === jid)?.name
-    return name || formatPhone(jid)
+    // WhatsApp writes some names as the number with spaces and dashes.
+    const isNumber = name?.replace(/[\s()+-]/g, "") === jidUser(jid)
+    return name && !isNumber ? name : formatPhone(jid)
   }
 }

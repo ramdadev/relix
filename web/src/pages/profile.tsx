@@ -33,7 +33,13 @@ import { t } from "@/i18n"
 import { useDeviceId } from "@/lib/current-device"
 import { formatPhone } from "@/lib/format"
 import { toProfileJpeg } from "@/lib/image"
-import { keys, useAction, useDevice, useDeviceApi } from "@/lib/queries"
+import {
+  avatarQuery,
+  keys,
+  useAction,
+  useDevice,
+  useDeviceApi,
+} from "@/lib/queries"
 import type { PrivacyKey, PrivacySettings } from "@/lib/types"
 
 export default function ProfilePage() {
@@ -57,14 +63,13 @@ function ProfileCard() {
   const label = useDevice(deviceId)?.label
   const [about, setAbout] = useState("")
 
-  const avatarKey = keys.device(deviceId, "avatar")
-  const avatar = useQuery({
-    queryKey: avatarKey,
-    queryFn: () => device.avatar(),
-  })
+  const avatar = useQuery(avatarQuery(deviceId))
   const setPhoto = useAction(
     async (file: File) => device.setAvatar(await toProfileJpeg(file)),
-    { success: t("Photo updated"), invalidate: [avatarKey] }
+    {
+      success: t("Photo updated"),
+      invalidate: [avatarQuery(deviceId).queryKey],
+    }
   )
   const saveAbout = useAction(() => device.setAbout(about.trim()), {
     success: t("About text updated"),
