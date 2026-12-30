@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { VoiceRecorder } from "@/components/voice-recorder"
 import { t } from "@/i18n"
 import type { MediaSource } from "@/lib/api"
 
@@ -18,10 +19,13 @@ const MAX_BYTES = 50 * 1024 * 1024
 export function MediaSourceField({
   accept,
   hint,
+  canRecord = false,
   onChange,
 }: {
   accept?: string
   hint?: string
+  /** Offers the microphone too. */
+  canRecord?: boolean
   onChange: (source: MediaSource | undefined) => void
 }) {
   const id = useId()
@@ -39,6 +43,7 @@ export function MediaSourceField({
       <TabsList>
         <TabsTrigger value="file">{t("Upload")}</TabsTrigger>
         <TabsTrigger value="url">{t("From a link")}</TabsTrigger>
+        {canRecord && <TabsTrigger value="record">{t("Record")}</TabsTrigger>}
       </TabsList>
       <TabsContent value="file">
         <Field data-invalid={tooLarge || undefined}>
@@ -60,6 +65,11 @@ export function MediaSourceField({
           )}
         </Field>
       </TabsContent>
+      {canRecord && (
+        <TabsContent value="record">
+          <VoiceRecorder onChange={(file) => onChange(file && { file })} />
+        </TabsContent>
+      )}
       <TabsContent value="url">
         <Field>
           <FieldLabel htmlFor={`${id}-url`}>{t("Link")}</FieldLabel>

@@ -225,7 +225,12 @@ function FileFields({
       }}
     >
       <FieldGroup>
-        <MediaSourceField accept={accept} hint={hint} onChange={setSource} />
+        <MediaSourceField
+          accept={accept}
+          hint={hint}
+          canRecord={isVoice}
+          onChange={setSource}
+        />
         {tooLarge && (
           <FieldError>
             {t("That file is over the {size} MB limit.", { size: megabytes })}

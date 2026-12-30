@@ -7,7 +7,7 @@ The notes under a version become its GitHub release.
 - **The dashboard speaks Indonesian.** It follows the language of your browser, and you can change it in the account menu or on the sign-in page. See [Language](https://github.com/ramdadev/relix/blob/main/docs/dashboard.md#language).
 - **Quick search:** press Ctrl K (⌘ K on a Mac) to jump to a page, a chat or a number.
 - **Contacts:** the Contacts page lists the people in the phone's address book, and lets you add your own in Relix with an encrypted name. Pick them, also by label, when you send a message or a broadcast. Available in the [API](https://github.com/ramdadev/relix/blob/main/docs/api.md#list-contacts) and as the MCP tool `list_contacts`. See [Contacts](https://github.com/ramdadev/relix/blob/main/docs/dashboard.md#contacts).
-- **Video and voice statuses**, and a choice of who can see each status: everyone, only some contacts, or everyone except some.
+- **Video and voice statuses**, with a recorder for your voice, and a choice of who can see each status: everyone, only some contacts, or everyone except some.
 - **See and delete your statuses:** the Status page lists what the number posted in the last 24 hours, also from the phone. Files can be uploaded from your computer instead of only linked. Also in the [API](https://github.com/ramdadev/relix/blob/main/docs/api.md#list-your-statuses) and as MCP tools.
 - The top bar shows where you are, and keeps language, theme and password in one menu.
 - The Relix logo shows while a page opens.

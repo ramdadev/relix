@@ -72,7 +72,7 @@ The Status page posts a text, photo, video or voice recording, from your compute
 
 - **Who can see it:** everyone the phone shares statuses with, only the contacts you pick, or everyone except them. This can't reach more people than the setting on the phone, and doesn't change it. If the phone shares with selected people only, change that on the phone first.
 - **Videos** have to be MP4 files. Keep them short, because WhatsApp limits the length of a status.
-- **Voice:** the browser converts any audio file it can play. That needs HTTPS, or Relix on your own computer; otherwise upload an OGG file with Opus audio.
+- **Voice:** record it with your microphone (up to 5 minutes) and listen to it before you post, or upload any audio file the browser can play, which it converts. Both need HTTPS, or Relix on your own computer; otherwise upload an OGG file with Opus audio.
 - **Deleting** one takes it back on WhatsApp too.
 - Statuses posted before version 1.3.0 don't show up, and neither do those of other people.
 - They are stored [encrypted](configuration.md#encryption) and disappear after 24 hours.

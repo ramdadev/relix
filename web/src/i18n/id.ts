@@ -1143,6 +1143,22 @@ export default {
   "Never more people than the setting on the phone allows.":
     "Tidak pernah melebihi pengaturan di ponsel.",
 
+  // components/voice-recorder.tsx
+  Record: "Rekam",
+  Recording: "Rekaman",
+  "Start recording": "Mulai merekam",
+  Stop: "Berhenti",
+  "Record again": "Rekam ulang",
+  "Listen to it before you post. Nothing is sent until then.":
+    "Dengarkan dulu sebelum diposting. Belum ada yang dikirim sampai saat itu.",
+  "This browser can't record here. Open Relix over HTTPS or on localhost, in a recent browser.":
+    "Browser ini tidak bisa merekam di sini. Buka Relix lewat HTTPS atau localhost, dengan browser versi baru.",
+  "The browser blocks the microphone. Allow it for this site and try again.":
+    "Browser memblokir mikrofon. Izinkan untuk situs ini, lalu coba lagi.",
+  "No microphone found.": "Mikrofon tidak ditemukan.",
+  "Couldn't use the microphone. Another app may be using it.":
+    "Mikrofon tidak bisa dipakai. Mungkin sedang dipakai aplikasi lain.",
+
   // lib/voice.ts
   "This browser can't convert audio here. Open Relix over HTTPS, or upload an OGG file with Opus audio.":
     "Browser ini tidak bisa mengubah audio di sini. Buka Relix lewat HTTPS, atau unggah file OGG dengan audio Opus.",
