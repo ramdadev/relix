@@ -240,6 +240,18 @@ export type Contact = {
   saved: boolean
 }
 
+/** A status this number posted. */
+export type StatusUpdate = {
+  id: string
+  type: ChatMessage["type"]
+  /** The caption, for anything but text. */
+  text?: string
+  media_mime?: string
+  background_color?: number
+  time: string
+  expires_at: string
+}
+
 export type MessagePage = { messages: ChatMessage[]; has_more: boolean }
 
 export type HistorySettings = {

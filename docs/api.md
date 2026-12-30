@@ -76,7 +76,7 @@ new WebSocket("wss://relix.example.com/ws", ["relix", `key.${key}`])
 **Event types:**
 - `message` — incoming message (same schema as webhook payload)
 - `presence` — presence update from a contact
-- `chat` — a [saved message](#message-history) is new or changed (sent, received, edited, reacted to, revoked, starred, pinned); `message` holds it as in [Read a Chat](#read-a-chat)
+- `chat` — a [saved message](#message-history) is new or changed (sent, received, edited, reacted to, revoked, starred, pinned); `message` holds it as in [Read a Chat](#read-a-chat). Its `chat` is `status@broadcast` for [your own status](#list-your-statuses)
 - `chats` — the chats of a number changed as a whole, so load them again. `read` names the chat when only its unread count was reset; `changed` names the chat whose [name or labels](#name-and-label-a-chat) changed. Without `device_id` it concerns all numbers
 - `history` — the phone answered a [request for older messages](#get-older-messages-from-the-phone); `added` is how many were new, and `status` what the phone says it has left: `more`, `end`, `no_access` (it has more but won't share them), or empty when it doesn't say
 
@@ -553,29 +553,94 @@ WhatsApp often rejects these messages or hides the buttons, even when the reques
 
 ### Send WhatsApp Status (Story)
 
-**Text status:**
 ```
 POST /api/devices/{id}/send/status/text
-Content-Type: application/json
+POST /api/devices/{id}/send/status/image
+POST /api/devices/{id}/send/status/video
+POST /api/devices/{id}/send/status/audio
+```
 
+**Text:**
+```json
 {
   "text": "Hello world!",
   "background_color": 4278215167
 }
 ```
 
-`background_color` is an ARGB integer (default: `4278215167` = blue).
-
-**Image status:**
-```
-POST /api/devices/{id}/send/status/image
-Content-Type: application/json
-
+**Photo, video or voice:**
+```json
 {
   "url": "https://example.com/image.jpg",
   "caption": "Morning view"
 }
 ```
+
+Or upload the file as `multipart/form-data`:
+```bash
+curl -X POST http://localhost:8080/api/devices/628123456789/send/status/video \
+  -H "X-API-Key: your-api-key" \
+  -F "file=@store.mp4" -F "caption=Our new store"
+```
+
+| Kind | File | Limit | Other fields |
+|------|------|-------|--------------|
+| `text` | — | — | `text`, `background_color` |
+| `image` | Photo | 16 MB | `caption` |
+| `video` | MP4, preferably H.264 with AAC sound | 50 MB | `caption` |
+| `audio` | OGG with Opus audio | 16 MB | `background_color` |
+
+`background_color` is an ARGB integer (default: `4280265215` = blue). Relix doesn't convert files.
+
+**Who can see it:** normally everyone the phone shares statuses with. To show one status to fewer people, add one of these lists of phone numbers:
+
+| Field | Description |
+|-------|-------------|
+| `only` | Only these people |
+| `except` | Everyone except these people |
+
+In a form, separate the numbers with commas. This never reaches more people than the setting on the phone allows, and doesn't change that setting. A status is refused with `400` when someone in `only` can't get it, because they aren't a saved contact of the phone or its setting leaves them out. If the phone shares statuses with selected people only, a list only works when all of those people are allowed by it.
+
+Response: `{"sent": true, "message_id": "ABCD1234EFGH5678"}`
+
+### See Who Gets Your Statuses
+
+```
+GET /api/devices/{id}/statuses/audience
+```
+
+Response: `{"setting": "contacts", "recipients": 41}`. `setting` is what is chosen on the phone: `contacts` (all saved contacts), `blacklist` (all except some) or `whitelist` (only some).
+
+### List Your Statuses
+
+```
+GET /api/devices/{id}/statuses
+```
+
+```json
+{
+  "statuses": [
+    {
+      "id": "ABCD1234EFGH5678",
+      "type": "text",
+      "text": "Hello world!",
+      "background_color": 4278215167,
+      "time": "2026-01-15T09:00:00Z",
+      "expires_at": "2026-01-16T09:00:00Z"
+    }
+  ]
+}
+```
+
+The statuses this number posted that people can still see, the newest first, whether through Relix or on the phone. `type` is `text`, `image`, `video` or `audio`; `text` is the caption for the last three. [Download the file](#download-media) with the `id`. Statuses of other people are not stored.
+
+### Delete a Status
+
+```
+DELETE /api/devices/{id}/statuses/{status}
+```
+
+Takes the status back for everyone. Response: `{"deleted": true}`, or `404` when it isn't a visible status of this number.
 
 ---
 
@@ -696,7 +761,7 @@ Downloads the photo, video, audio, sticker or file of a message, for as long as 
 
 ## Message History
 
-Chats are saved, [encrypted](configuration.md#encryption), for 30 days unless you [change that](#keep-messages-longer-or-shorter). Status updates and channels are not saved.
+Chats are saved, [encrypted](configuration.md#encryption), for 30 days unless you [change that](#keep-messages-longer-or-shorter). Channels and the status updates of others are not saved; [your own](#list-your-statuses) are kept for as long as people can see them.
 
 ### List Chats
 

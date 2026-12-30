@@ -535,30 +535,49 @@ func buildOpenAPISpec() map[string]any {
 					},
 				},
 			},
-			"/api/devices/{id}/send/status/text": map[string]any{
-				"post": map[string]any{
-					"tags":       []any{"Send"},
-					"summary":    "Post a text WhatsApp Status (Story)",
-					"parameters": []any{idParam},
-					"requestBody": jsonBody(map[string]any{
-						"text": "Hello world!", "background_color": 4278215167,
-					}),
-					"responses": map[string]any{
-						"200": resp(map[string]any{"status": "sent"}),
-					},
+			"/api/devices/{id}/send/status/text": statusPath("Post a text WhatsApp Status (Story)", jsonBody(map[string]any{
+				"text": "Hello world!", "background_color": 4278215167,
+			}), idParam),
+			"/api/devices/{id}/send/status/image": statusPath("Post a photo WhatsApp Status (Story), as a file or from a link", withUpload(jsonBody(map[string]any{
+				"url": "https://example.com/image.jpg", "caption": "Morning view",
+			}), statusForm("caption")), idParam),
+			"/api/devices/{id}/send/status/video": statusPath("Post an MP4 video WhatsApp Status (Story), as a file or from a link", withUpload(jsonBody(map[string]any{
+				"url": "https://example.com/video.mp4", "caption": "Our new store",
+			}), statusForm("caption")), idParam),
+			"/api/devices/{id}/send/status/audio": statusPath("Post a voice WhatsApp Status (Story): an OGG file with Opus audio, or a link to one", withUpload(jsonBody(map[string]any{
+				"url": "https://example.com/voice.ogg", "background_color": 4278215167,
+			}), statusForm("background_color")), idParam),
+			"/api/devices/{id}/statuses/audience": map[string]any{
+				"get": map[string]any{
+					"tags":        []any{"Send"},
+					"summary":     "See who gets your WhatsApp Statuses",
+					"description": "The setting on the phone: `contacts` (all saved contacts), `blacklist` (all except some) or `whitelist` (only some), and how many people that is.",
+					"parameters":  []any{idParam},
+					"responses":   map[string]any{"200": resp(map[string]any{"setting": "contacts", "recipients": 41})},
 				},
 			},
-			"/api/devices/{id}/send/status/image": map[string]any{
-				"post": map[string]any{
-					"tags":       []any{"Send"},
-					"summary":    "Post an image WhatsApp Status (Story)",
-					"parameters": []any{idParam},
-					"requestBody": jsonBody(map[string]any{
-						"url": "https://example.com/image.jpg", "caption": "Morning view",
-					}),
-					"responses": map[string]any{
-						"200": resp(map[string]any{"status": "sent"}),
-					},
+			"/api/devices/{id}/statuses": map[string]any{
+				"get": map[string]any{
+					"tags":        []any{"Send"},
+					"summary":     "List your own WhatsApp Statuses",
+					"description": "The ones people can still see, the newest first, posted through Relix or on the phone. Download a photo or video with its `id` from the message download endpoint.",
+					"parameters":  []any{idParam},
+					"responses": map[string]any{"200": resp(map[string]any{"statuses": []any{map[string]any{
+						"id": "ABCD1234EFGH5678", "type": "text", "text": "Hello world!", "background_color": 4278215167,
+						"time": "2026-01-15T09:00:00Z", "expires_at": "2026-01-16T09:00:00Z",
+					}}})},
+				},
+			},
+			"/api/devices/{id}/statuses/{status}": map[string]any{
+				"delete": map[string]any{
+					"tags":    []any{"Send"},
+					"summary": "Delete one of your WhatsApp Statuses for everyone",
+					"parameters": []any{idParam, map[string]any{
+						"name": "status", "in": "path", "required": true,
+						"description": "ID of the status",
+						"schema":      map[string]any{"type": "string"},
+					}},
+					"responses": map[string]any{"200": resp(map[string]any{"deleted": true})},
 				},
 			},
 
@@ -1165,7 +1184,7 @@ func buildOpenAPISpec() map[string]any {
 				"get": map[string]any{
 					"tags":        []any{"History"},
 					"summary":     "List the chats, the most recent first",
-					"description": "`name` comes from the contacts of the linked phone. Status updates and channels are not stored.",
+					"description": "`name` comes from the contacts of the linked phone. Status updates and channels are not listed.",
 					"parameters":  []any{idParam},
 					"responses": map[string]any{"200": resp(map[string]any{"chats": []any{map[string]any{
 						"chat": "628987654321@s.whatsapp.net", "name": "Budi", "custom_name": "", "labels": []any{labelExample}, "unread": 1, "last_message": messageExample,
@@ -1419,6 +1438,30 @@ func jsonBody(example any) map[string]any {
 }
 
 // withUpload adds a multipart form with the given fields to a jsonBody.
+func statusPath(summary string, body, id map[string]any) map[string]any {
+	return map[string]any{"post": map[string]any{
+		"tags":        []any{"Send"},
+		"summary":     summary,
+		"description": "Everyone the phone shares statuses with can see it. `only` limits it to these phone numbers, and `except` leaves these out; use at most one. They have to be saved contacts of the phone.",
+		"parameters":  []any{id},
+		"requestBody": body,
+		"responses": map[string]any{"200": map[string]any{
+			"description": "OK",
+			"content":     map[string]any{"application/json": map[string]any{"example": map[string]any{"sent": true, "message_id": "ABCD1234EFGH5678"}}},
+		}},
+	}}
+}
+
+// statusForm is the upload form of a status, with one field besides the file and the audience.
+func statusForm(field string) map[string]any {
+	return map[string]any{
+		"file":   map[string]any{"type": "string", "format": "binary"},
+		field:    map[string]any{"type": "string"},
+		"only":   map[string]any{"type": "string", "description": "Phone numbers, separated by commas"},
+		"except": map[string]any{"type": "string", "description": "Phone numbers, separated by commas"},
+	}
+}
+
 func withUpload(body, fields map[string]any) map[string]any {
 	body["content"].(map[string]any)["multipart/form-data"] = map[string]any{
 		"schema": map[string]any{"type": "object", "properties": fields},

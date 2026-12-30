@@ -173,6 +173,9 @@ func (d *device) handleEvent(evt interface{}) {
 			d.aiReply(d, chat, sender, v.Info.ID, payload.Message)
 		}
 
+	case *events.PairSuccess:
+		d.limitStatuses()
+
 	case *events.Presence:
 		avail := !v.Unavailable
 		presencePayload := webhookPayload{

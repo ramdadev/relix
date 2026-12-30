@@ -38,7 +38,7 @@ The top bar shows the page you are on and the number you are working with, which
 | Send message | Text, image, video, audio, document, sticker, location, contact, poll, mention, buttons (experimental) |
 | Broadcast | Send one text to many numbers |
 | Scheduled & queue | Create, follow and cancel scheduled or queued messages |
-| Status | Post a text or photo status |
+| Status | Post a text, photo, video or voice status, choose who sees it, see the ones you posted, delete them |
 | Groups | Create, join, leave, edit details, permissions, members, invite link |
 | Channels | Follow, unfollow, mute |
 | Contacts | See, search, add and label contacts, check numbers, look someone up, watch online status, block |
@@ -66,6 +66,17 @@ Give a chat your own name, or sort chats with coloured labels such as "New order
 
 Removing a number deletes the names you gave its chats and takes their labels off. The labels themselves stay.
 
+## Status
+
+The Status page posts a text, photo, video or voice recording, from your computer or from a link, that your contacts can see for 24 hours. Above it are the statuses this number posted that are still visible, also from the phone, with the time they have left.
+
+- **Who can see it:** everyone the phone shares statuses with, only the contacts you pick, or everyone except them. This can't reach more people than the setting on the phone, and doesn't change it. If the phone shares with selected people only, change that on the phone first.
+- **Videos** have to be MP4 files. Keep them short, because WhatsApp limits the length of a status.
+- **Voice:** the browser converts any audio file it can play. That needs HTTPS, or Relix on your own computer; otherwise upload an OGG file with Opus audio.
+- **Deleting** one takes it back on WhatsApp too.
+- Statuses posted before version 1.3.0 don't show up, and neither do those of other people.
+- They are stored [encrypted](configuration.md#encryption) and disappear after 24 hours.
+
 ## Contacts
 
 The Contacts page lists the people in the phone's address book, and the ones you add yourself. WhatsApp sends the address book when you link a number and keeps it up to date.
@@ -85,7 +96,7 @@ Relix saves the messages of each linked number, so the inbox is still there afte
 - **Load older messages**, at the top of a chat, shows older saved messages first and then asks the phone for more. The phone has to be online, and usually only continues from messages it sent when the number was linked. If it sends nothing, remove the number and link it again.
 - **The clock button** in the inbox sets how long messages are kept: 30 days unless you change it, or forever. You can also turn saving off, which deletes everything saved. New messages then stay in memory for a day at most.
 - **Photos, videos and files aren't saved**, only the information needed to download them from WhatsApp. After a while WhatsApp deletes them, and they open only on the phone.
-- **Not saved:** status updates, channels, and the content of view-once messages. Disappearing messages disappear here too.
+- **Not saved:** status updates of other people, channels, and the content of view-once messages. Disappearing messages disappear here too.
 - **Deleting** a message or chat on the phone removes it here. Removing a number deletes its messages from Relix.
 
 What people write is stored encrypted. See [Encryption](configuration.md#encryption) for what that covers and how to keep the key safe.

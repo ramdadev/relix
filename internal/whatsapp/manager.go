@@ -410,6 +410,7 @@ func (m *Manager) newDevice(ds *store.Device, id, label, webhookURL string) *dev
 		resp, err := d.wac.SendPeerMessage(ctx, d.wac.BuildHistorySyncRequest(oldest, phoneHistoryPage))
 		return resp.ID, err
 	}
+	d.limitStatuses()
 	d.wac.AddEventHandler(d.handleEvent)
 	return d
 }
@@ -1579,64 +1580,6 @@ func (m *Manager) StarMessage(ctx context.Context, deviceID, phone, messageID st
 		return err
 	}
 	return m.updateMessage(ctx, deviceID, messageID, `starred = ?`, []any{flag(starred)}, `revoked = 0`)
-}
-
-// --- WhatsApp Status / Story ---
-
-// SendTextStatus posts a text status (story) visible to your contacts.
-// backgroundColor is ARGB hex (e.g. 0xFF1FA9FF for blue).
-func (m *Manager) SendTextStatus(ctx context.Context, deviceID, text string, backgroundColor uint32) error {
-	m.mu.RLock()
-	d, ok := m.find(deviceID)
-	m.mu.RUnlock()
-	if !ok {
-		return fmt.Errorf("device %q not found", deviceID)
-	}
-	_, err := d.send(ctx, types.StatusBroadcastJID, &waE2E.Message{
-		ExtendedTextMessage: &waE2E.ExtendedTextMessage{
-			Text:           proto.String(text),
-			BackgroundArgb: proto.Uint32(backgroundColor),
-			Font:           waE2E.ExtendedTextMessage_SYSTEM.Enum(),
-		},
-	})
-	return err
-}
-
-// SendImageStatus posts an image status (story) from a public URL.
-func (m *Manager) SendImageStatus(ctx context.Context, deviceID, imageURL, caption string) error {
-	m.mu.RLock()
-	d, ok := m.find(deviceID)
-	m.mu.RUnlock()
-	if !ok {
-		return fmt.Errorf("device %q not found", deviceID)
-	}
-	resp, err := http.Get(imageURL)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return err
-	}
-	mimeType := http.DetectContentType(data)
-	uploaded, err := d.wac.Upload(ctx, data, whatsmeow.MediaImage)
-	if err != nil {
-		return err
-	}
-	_, err = d.send(ctx, types.StatusBroadcastJID, &waE2E.Message{
-		ImageMessage: &waE2E.ImageMessage{
-			URL:           proto.String(uploaded.URL),
-			DirectPath:    proto.String(uploaded.DirectPath),
-			MediaKey:      uploaded.MediaKey,
-			FileEncSHA256: uploaded.FileEncSHA256,
-			FileSHA256:    uploaded.FileSHA256,
-			FileLength:    proto.Uint64(uint64(len(data))),
-			Mimetype:      proto.String(mimeType),
-			Caption:       proto.String(caption),
-		},
-	})
-	return err
 }
 
 // --- Newsletter ---

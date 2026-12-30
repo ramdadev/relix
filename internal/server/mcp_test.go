@@ -219,7 +219,7 @@ func TestMCPToolsMatchAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	// These work, but aren't in the example of the route.
-	undocumented := []string{"delete_message sender", "update_ai_settings enabled", "update_ai_settings reply_delay"}
+	undocumented := []string{"delete_message sender", "update_ai_settings enabled", "update_ai_settings reply_delay", "post_status only", "post_status except"}
 
 	var got *http.Request
 	var body map[string]any

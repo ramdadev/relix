@@ -1114,16 +1114,68 @@ export default {
   // pages/status.tsx
   "Post an update your contacts can see for 24 hours.":
     "Pasang status yang bisa dilihat kontak Anda selama 24 jam.",
-  "Words on a colored background.": "Kata-kata di latar berwarna.",
-  "A picture with an optional caption.": "Gambar dengan keterangan opsional.",
   "Status posted": "Status dipasang",
   Background: "Latar belakang",
   "Post status": "Pasang status",
-  "Photo link": "Tautan foto",
+  "Up to 16 MB.": "Maksimal 16 MB.",
+  "New status": "Status baru",
+  "Text, a photo, a video or your voice.": "Teks, foto, video, atau suara.",
+  Voice: "Suara",
+  "An MP4 file up to 50 MB. Keep it short.":
+    "File MP4, maksimal 50 MB. Buat yang singkat saja.",
+  "Any audio file up to 16 MB. A link has to lead to an OGG file with Opus audio.":
+    "File audio apa saja, maksimal 16 MB. Tautan harus menuju file OGG dengan audio Opus.",
+  "That file is over the {size} MB limit.":
+    "File itu melebihi batas {size} MB.",
+
+  // components/audience-field.tsx
+  "As set on the phone": "Sesuai pengaturan ponsel",
+  "Only some contacts": "Hanya kontak tertentu",
+  "Everyone except…": "Semua kecuali…",
+  "Who can see it": "Siapa yang bisa melihat",
+  "Pick at least one contact.": "Pilih minimal satu kontak.",
+  "The phone shares statuses with {count} selected people only. Change that on the phone to use another choice here.":
+    "Ponsel hanya membagikan status ke {count} orang terpilih. Ubah itu di ponsel untuk memakai pilihan lain di sini.",
+  "The phone shares statuses with {count} contacts and leaves some out. Those never see it.":
+    "Ponsel membagikan status ke {count} kontak dan mengecualikan beberapa orang. Mereka tidak pernah melihatnya.",
+  "The phone shares statuses with all {count} contacts.":
+    "Ponsel membagikan status ke semua ({count}) kontak.",
+  "Never more people than the setting on the phone allows.":
+    "Tidak pernah melebihi pengaturan di ponsel.",
+
+  // lib/voice.ts
+  "This browser can't convert audio here. Open Relix over HTTPS, or upload an OGG file with Opus audio.":
+    "Browser ini tidak bisa mengubah audio di sini. Buka Relix lewat HTTPS, atau unggah file OGG dengan audio Opus.",
+  "This browser can't read that audio file.":
+    "Browser ini tidak bisa membaca file audio itu.",
+
+  // components/status-list.tsx
+  "Your statuses": "Status Anda",
+  "What people can see now, also if you posted it on the phone.":
+    "Yang bisa dilihat orang saat ini, termasuk yang dipasang dari ponsel.",
+  "No status right now": "Belum ada status saat ini",
+  "Post one below. It shows here until it disappears after 24 hours.":
+    "Pasang status di bawah. Status tampil di sini sampai hilang setelah 24 jam.",
+  "{count} minutes left": "Sisa {count} menit",
+  "{count} hours left": "Sisa {count} jam",
+  "Open {name}": "Buka {name}",
+  "Status deleted": "Status dihapus",
+  "Delete status": "Hapus status",
+  "Delete this status?": "Hapus status ini?",
+  "It disappears from WhatsApp for everyone.":
+    "Status ini hilang dari WhatsApp untuk semua orang.",
 
   // What the server answers. Messages that are not listed stay in English.
   "this number is not connected": "Nomor ini tidak terhubung.",
   "device not found": "Perangkat tidak ditemukan.",
+  "status not found": "Status tidak ditemukan.",
+  "this is not a photo": "Ini bukan foto.",
+  "this is not an MP4 video": "Ini bukan video MP4.",
+  "this is not an OGG file with Opus audio":
+    "Ini bukan file OGG dengan audio Opus.",
+  "nobody would see this status": "Tidak ada yang akan melihat status ini.",
+  "the phone shares statuses with selected people only, so change that on the phone first":
+    "Ponsel hanya membagikan status ke orang terpilih, jadi ubah dulu di ponsel.",
   unauthorized: "Anda perlu masuk lagi.",
   forbidden: "Akses ditolak.",
   "wrong password": "Kata sandi salah.",

@@ -122,8 +122,12 @@ func (s *Server) routes() {
 	// star
 	s.mux.HandleFunc("POST /api/devices/{id}/message/star", rl(h.authDevice(h.starMessage)))
 	// status / story
-	s.mux.HandleFunc("POST /api/devices/{id}/send/status/text",  rl(h.authDevice(h.sendStatusText)))
-	s.mux.HandleFunc("POST /api/devices/{id}/send/status/image", rl(h.authDevice(h.sendStatusImage)))
+	for _, kind := range []string{"text", "image", "video", "audio"} {
+		s.mux.HandleFunc("POST /api/devices/{id}/send/status/"+kind, rl(h.authDevice(h.sendStatus(kind))))
+	}
+	s.mux.HandleFunc("GET /api/devices/{id}/statuses/audience", rl(h.authDevice(h.statusAudience)))
+	s.mux.HandleFunc("GET /api/devices/{id}/statuses", rl(h.authDevice(h.listStatuses)))
+	s.mux.HandleFunc("DELETE /api/devices/{id}/statuses/{status}", rl(h.authDevice(h.deleteStatus)))
 	// newsletters
 	s.mux.HandleFunc("GET /api/devices/{id}/newsletter", rl(h.authDevice(h.listNewsletters)))
 	s.mux.HandleFunc("GET /api/devices/{id}/newsletter/{jid}", rl(h.authDevice(h.getNewsletter)))

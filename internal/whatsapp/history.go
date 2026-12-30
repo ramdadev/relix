@@ -357,7 +357,7 @@ func (m *Manager) loadChats(ctx context.Context, deviceID string) ([]Chat, error
 				AND n.from_me = 0 AND n.sender_name <> '' ORDER BY n.pos DESC LIMIT 1
 		), '') FROM relix_messages m JOIN (
 			SELECT chat, MAX(pos) AS pos, SUM(unread) AS unread FROM relix_messages
-			WHERE device_id = ? AND (expires = 0 OR expires > ?) GROUP BY chat
+			WHERE device_id = ? AND chat <> 'status@broadcast' AND (expires = 0 OR expires > ?) GROUP BY chat
 		) c ON m.chat = c.chat AND m.pos = c.pos WHERE m.device_id = ? ORDER BY m.pos DESC LIMIT ?`), deviceID, now, deviceID, maxChats)
 	if err != nil {
 		return nil, err

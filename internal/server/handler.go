@@ -3,11 +3,13 @@ package server
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -903,39 +905,170 @@ func (h *handler) starMessage(w http.ResponseWriter, r *http.Request) {
 
 // --- Status / Story ---
 
-func (h *handler) sendStatusText(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Text            string `json:"text"`
-		BackgroundColor uint32 `json:"background_color"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Text == "" {
-		jsonError(w, "text required", http.StatusBadRequest)
-		return
-	}
-	if body.BackgroundColor == 0 {
-		body.BackgroundColor = 0xFF1FA9FF
-	}
-	if err := h.mgr.SendTextStatus(r.Context(), r.PathValue("id"), body.Text, body.BackgroundColor); err != nil {
-		jsonError(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	jsonOK(w, map[string]any{"sent": true})
+// Limits for the files of a status. WhatsApp takes photos and voice notes up to 16 MB.
+const (
+	maxStatusFile  = 16 << 20
+	maxStatusVideo = 50 << 20
+)
+
+type statusBody struct {
+	Text            string   `json:"text"`
+	URL             string   `json:"url"`
+	Caption         string   `json:"caption"`
+	BackgroundColor uint32   `json:"background_color"`
+	Only            []string `json:"only"`
+	Except          []string `json:"except"`
 }
 
-func (h *handler) sendStatusImage(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		URL     string `json:"url"`
-		Caption string `json:"caption"`
+// sendStatus posts a status of one kind: text, image, video or audio.
+func (h *handler) sendStatus(kind string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		post, err := readStatus(w, r, kind)
+		if err != nil {
+			jsonError(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if !h.knownDevice(w, r) {
+			return
+		}
+		id, err := h.mgr.PostStatus(r.Context(), r.PathValue("id"), post)
+		if err != nil {
+			code := http.StatusInternalServerError
+			if invalid := whatsapp.InvalidStatus(""); errors.As(err, &invalid) {
+				code = http.StatusBadRequest
+			}
+			jsonError(w, err.Error(), code)
+			return
+		}
+		jsonOK(w, map[string]any{"sent": true, "message_id": id})
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.URL == "" {
-		jsonError(w, "url required", http.StatusBadRequest)
+}
+
+// readStatus reads a JSON body, or a form with the file, and downloads the file of a link.
+func readStatus(w http.ResponseWriter, r *http.Request, kind string) (whatsapp.StatusPost, error) {
+	var body statusBody
+	var source io.Reader
+	limit := maxStatusFile
+	if kind == "video" {
+		limit = maxStatusVideo
+	}
+	tooLarge := fmt.Errorf("the file can be at most %d MB", limit>>20)
+	if kind != "text" && strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		r.Body = http.MaxBytesReader(w, r.Body, int64(limit)+1<<20)
+		if err := r.ParseMultipartForm(maxStatusFile); err != nil {
+			if limited := (*http.MaxBytesError)(nil); errors.As(err, &limited) {
+				return whatsapp.StatusPost{}, tooLarge
+			}
+			return whatsapp.StatusPost{}, errors.New("failed to parse form")
+		}
+		defer r.MultipartForm.RemoveAll()
+		file, _, err := r.FormFile("file")
+		if err != nil {
+			return whatsapp.StatusPost{}, errors.New("file required")
+		}
+		defer file.Close()
+		source, body.Caption = file, r.FormValue("caption")
+		if value := r.FormValue("background_color"); value != "" {
+			color, err := strconv.ParseUint(value, 10, 32)
+			if err != nil {
+				return whatsapp.StatusPost{}, errors.New("background_color must be a number")
+			}
+			body.BackgroundColor = uint32(color)
+		}
+		body.Only, body.Except = formList(r, "only"), formList(r, "except")
+	} else if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		// Never post when a list of people could not be read.
+		return whatsapp.StatusPost{}, errors.New("invalid body")
+	}
+	post := whatsapp.StatusPost{
+		Kind: kind, Text: body.Caption, Background: body.BackgroundColor,
+		Audience: whatsapp.StatusAudience{Only: body.Only, Except: body.Except},
+	}
+	if kind == "text" {
+		if post.Text = body.Text; post.Text == "" {
+			return post, errors.New("text required")
+		}
+		return post, nil
+	}
+	if source == nil {
+		if body.URL == "" {
+			return post, errors.New("url required")
+		}
+		resp, err := http.Get(body.URL)
+		if err != nil {
+			return post, fmt.Errorf("download failed: %w", err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return post, fmt.Errorf("download failed: %s", resp.Status)
+		}
+		source = resp.Body
+	}
+	var err error
+	if post.Data, err = io.ReadAll(io.LimitReader(source, int64(limit)+1)); err != nil {
+		return post, errors.New("failed to read the file")
+	}
+	if len(post.Data) > limit {
+		return post, tooLarge
+	}
+	return post, nil
+}
+
+// formList reads a repeated or comma-separated form field, or nil when it isn't there.
+func formList(r *http.Request, name string) []string {
+	values, ok := r.MultipartForm.Value[name]
+	if !ok {
+		return nil
+	}
+	list := []string{}
+	for _, value := range values {
+		for item := range strings.SplitSeq(value, ",") {
+			if item = strings.TrimSpace(item); item != "" {
+				list = append(list, item)
+			}
+		}
+	}
+	return list
+}
+
+func (h *handler) statusAudience(w http.ResponseWriter, r *http.Request) {
+	if !h.knownDevice(w, r) {
 		return
 	}
-	if err := h.mgr.SendImageStatus(r.Context(), r.PathValue("id"), body.URL, body.Caption); err != nil {
+	privacy, err := h.mgr.StatusPrivacy(r.Context(), r.PathValue("id"))
+	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	jsonOK(w, map[string]any{"sent": true})
+	jsonOK(w, privacy)
+}
+
+func (h *handler) listStatuses(w http.ResponseWriter, r *http.Request) {
+	if !h.knownDevice(w, r) {
+		return
+	}
+	statuses, err := h.mgr.Statuses(r.Context(), r.PathValue("id"))
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]any{"statuses": statuses})
+}
+
+func (h *handler) deleteStatus(w http.ResponseWriter, r *http.Request) {
+	if !h.knownDevice(w, r) {
+		return
+	}
+	err := h.mgr.DeleteStatus(r.Context(), r.PathValue("id"), r.PathValue("status"))
+	if errors.Is(err, whatsapp.ErrStatusNotFound) {
+		jsonError(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]any{"deleted": true})
 }
 
 // --- Newsletter ---

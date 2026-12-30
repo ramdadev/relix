@@ -185,23 +185,33 @@ var mcpTools = slices.Concat(
 		tool(sets, "set_typing", "Show typing", "Show or hide the typing indicator in a chat", "POST /api/devices/{id}/send/presence",
 			mcpDeviceID, mcpPhone, need("action", "string", "composing shows it, paused hides it").oneOf("composing", "paused"),
 		),
-		tool(adds, "post_status", "Post a status", "Post a WhatsApp status that contacts see for 24 hours: a text, or a photo with an optional caption", "POST /api/devices/{id}/send/status/text",
-			mcpDeviceID, may("text", "string", "The text, or the caption of the photo").onlyHere(), may("image_url", "string", "Where the Relix server can download the photo").onlyHere(),
+		tool(adds, "post_status", "Post a status", "Post a WhatsApp status that contacts see for 24 hours: a text, a photo or video with an optional caption, or a voice recording", "POST /api/devices/{id}/send/status/text",
+			mcpDeviceID, may("text", "string", "The text, or the caption of the photo or video").onlyHere(),
+			may("image_url", "string", "Where the Relix server can download the photo").onlyHere(),
+			may("video_url", "string", "Where the Relix server can download the video, an MP4 file").onlyHere(),
+			may("audio_url", "string", "Where the Relix server can download the recording, an OGG file with Opus audio").onlyHere(),
+			may("only", "strings", "Show it only to these phone numbers, which have to be contacts of the phone"),
+			may("except", "strings", "Show it to all contacts except these phone numbers"),
 		).with(func(t *mcpTool) {
 			t.change = func(args map[string]any, route string, body map[string]any) (string, error) {
 				text, _ := args["text"].(string)
-				image, _ := args["image_url"].(string)
-				if image != "" {
-					body["url"], body["caption"] = image, text
-					return strings.TrimSuffix(route, "text") + "image", nil
+				for _, kind := range []string{"image", "video", "audio"} {
+					if url, _ := args[kind+"_url"].(string); url != "" {
+						body["url"], body["caption"] = url, text
+						return strings.TrimSuffix(route, "text") + kind, nil
+					}
 				}
 				if text == "" {
-					return "", errors.New("text or image_url is required")
+					return "", errors.New("text, image_url, video_url or audio_url is required")
 				}
 				body["text"] = text
 				return route, nil
 			}
 		}),
+		tool(reads, "list_statuses", "List own statuses", "List the WhatsApp statuses this number posted that are still visible. get_media opens the photos", "GET /api/devices/{id}/statuses", mcpDeviceID),
+		tool(destroys, "delete_status", "Delete a status", "Delete a WhatsApp status of this number for everyone", "DELETE /api/devices/{id}/statuses/{status_id}",
+			mcpDeviceID, need("status_id", "string", "The id from list_statuses"),
+		),
 	),
 	toolGroup("later",
 		tool(adds, "schedule_message", "Schedule a message", "Send a text message at a later time", "POST /api/devices/{id}/scheduled",

@@ -29,8 +29,11 @@ const MAX_SHOWN = 200
 /** A button that opens the contacts to pick several of them. */
 export function ContactPicker({
   onPick,
+  savedOnly = false,
 }: {
   onPick: (phones: string[]) => void
+  /** Leaves out people who are only in Relix. */
+  savedOnly?: boolean
 }) {
   const [open, setOpen] = useState(false)
   return (
@@ -49,6 +52,7 @@ export function ContactPicker({
           </DialogDescription>
         </DialogHeader>
         <Picker
+          savedOnly={savedOnly}
           onPick={(phones) => {
             onPick(phones)
             setOpen(false)
@@ -59,7 +63,13 @@ export function ContactPicker({
   )
 }
 
-function Picker({ onPick }: { onPick: (phones: string[]) => void }) {
+function Picker({
+  onPick,
+  savedOnly,
+}: {
+  onPick: (phones: string[]) => void
+  savedOnly: boolean
+}) {
   const id = useId()
   const contacts = useContacts(useDeviceId())
   const { data: labels = [] } = useLabels()
@@ -94,7 +104,8 @@ function Picker({ onPick }: { onPick: (phones: string[]) => void }) {
           onChange={setChosenLabel}
         />
         <QueryState query={contacts} rows={5}>
-          {(all) => {
+          {(known) => {
+            const all = savedOnly ? known.filter(({ saved }) => saved) : known
             const found = searchContacts(all, search, labelId)
             if (found.length === 0) {
               return (

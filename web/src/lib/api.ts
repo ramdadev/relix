@@ -25,6 +25,7 @@ import type {
   SendResult,
   Integrations,
   IntegrationsChange,
+  StatusUpdate,
 } from "@/lib/types"
 
 export class ApiError extends Error {
@@ -247,6 +248,20 @@ export const auth = {
 
 export type MediaSource = { file?: File; url?: string }
 
+export type StatusKind = "image" | "video" | "audio"
+
+/** Who gets a status: everyone the phone shares with, only `people`, or everyone but them. */
+export type StatusAudience = {
+  mode: "all" | "only" | "except"
+  people: string[]
+}
+
+const audienceBody = ({
+  mode,
+  people,
+}: StatusAudience): { only?: string[]; except?: string[] } =>
+  mode === "all" ? {} : { [mode]: people }
+
 type MediaKind = "image" | "video" | "audio" | "document" | "sticker"
 
 export const api = {
@@ -409,10 +424,50 @@ export function deviceApi(deviceId: string) {
       post<{ forwarded: boolean }>("/send/forward", { message_id, to }),
     blast: (body: { phones: string[]; message: string; delay_ms: number }) =>
       post<{ results: BlastResult[] }>("/send/blast", body),
-    sendTextStatus: (text: string, background_color: number) =>
-      post<{ sent: boolean }>("/send/status/text", { text, background_color }),
-    sendImageStatus: (url: string, caption: string) =>
-      post<{ sent: boolean }>("/send/status/image", { url, caption }),
+    sendTextStatus: (
+      text: string,
+      background_color: number,
+      audience: StatusAudience
+    ) =>
+      post<{ sent: boolean }>("/send/status/text", {
+        text,
+        background_color,
+        ...audienceBody(audience),
+      }),
+    sendFileStatus: (
+      kind: StatusKind,
+      source: MediaSource,
+      extra: { caption?: string; background_color?: number },
+      audience: StatusAudience
+    ) => {
+      const people = audienceBody(audience)
+      return post<{ sent: boolean }>(
+        `/send/status/${kind}`,
+        source.file
+          ? formData({
+              file: source.file,
+              caption: extra.caption,
+              background_color: extra.background_color?.toString(),
+              only: people.only?.join(","),
+              except: people.except?.join(","),
+            })
+          : { url: source.url, ...extra, ...people }
+      )
+    },
+    statusAudience: () =>
+      get<{
+        setting: "contacts" | "blacklist" | "whitelist"
+        recipients: number
+      }>("/statuses/audience"),
+    statuses: () =>
+      get<{ statuses: StatusUpdate[] }>("/statuses").then(
+        ({ statuses }) => statuses
+      ),
+    deleteStatus: (status: string) =>
+      request<unknown>(
+        "DELETE",
+        `${base}/statuses/${encodeURIComponent(status)}`
+      ),
 
     markRead: (phone: string, message_id: string, sender: string) =>
       post("/message/read", { phone, message_id, sender }),

@@ -59,7 +59,7 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 - **Privacy settings** — control last seen, profile, status, online, read receipts, group add, call add, messages
 - **Pairing code login** — link a device without scanning a QR code
 - **Blast messages** — send the same text to a list of recipients in one call
-- **Status / Story** — post text or image WhatsApp Status
+- **Status / Story** — post text, photo, video or voice WhatsApp Status, choose who can see it, see the ones you posted, and delete them
 - **Scheduled messages** — schedule a message to be sent at a future time
 - **Message queue** — persistent retry with exponential backoff; keeps messages safe if a device goes offline
 - **Webhook HMAC signing** — payloads signed with HMAC-SHA256 (`X-Relix-Signature`)
@@ -72,7 +72,7 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 - **Chatwoot integration** — forward messages to Chatwoot; contacts and conversations created automatically
 - **n8n integration** — post messages to n8n in WhatsApp Business API format
 - **Custom webhook template** — Go template to format the webhook body for any consumer
-- **MCP server** — let Claude, Cursor and other AI apps read chats, send messages and manage groups, with 66 tools and optional read-only access
+- **MCP server** — let Claude, Cursor and other AI apps read chats, send messages and manage groups, with 68 tools and optional read-only access
 - **IP allowlist** — restrict API access to specific IPs or CIDR ranges
 - **Webhook event filtering** — configure which event types are forwarded
 - **API key auth** — always required, with a global key or keys for one number

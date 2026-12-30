@@ -104,6 +104,26 @@ func testHistory(t *testing.T, m *Manager) {
 	}
 	d.handleEvent(incoming("A4", budi, budi, now, textMessage("delivered twice")))
 	d.handleEvent(incoming("S1", types.StatusBroadcastJID, budi, now, textMessage("a status update")))
+	status := textMessage("")
+	status.Conversation, status.ExtendedTextMessage = nil, &waE2E.ExtendedTextMessage{Text: proto.String("my status"), BackgroundArgb: proto.Uint32(0xFF0E7490)}
+	d.handleEvent(incoming("S2", types.StatusBroadcastJID, own, now, status))
+	d.handleEvent(incoming("S3", types.StatusBroadcastJID, own, now.Add(-25*time.Hour), textMessage("yesterday's status")))
+	d.handleEvent(incoming("S4", types.StatusBroadcastJID, own, now.Add(-time.Hour), textMessage("earlier status")))
+	statuses, err := m.Statuses(ctx, ownNumber)
+	if err != nil || len(statuses) != 2 || statuses[0].ID != "S2" || statuses[0].Text != "my status" || statuses[0].Background != 0xFF0E7490 ||
+		!statuses[0].ExpiresAt.Equal(now.Add(24*time.Hour)) || statuses[1].ID != "S4" {
+		t.Errorf("statuses = %+v, %v", statuses, err)
+	}
+	d.handleEvent(incoming("S5", types.StatusBroadcastJID, budi, now, protocol(waE2E.ProtocolMessage_REVOKE, "S2", nil)))
+	d.handleEvent(incoming("S6", types.StatusBroadcastJID, own, now, protocol(waE2E.ProtocolMessage_REVOKE, "S4", nil)))
+	if statuses, _ := m.Statuses(ctx, ownNumber); len(statuses) != 1 || statuses[0].ID != "S2" {
+		t.Errorf("statuses after deleting one = %+v", statuses)
+	}
+	for _, id := range []string{"S1", "missing", "S4"} {
+		if err := m.DeleteStatus(ctx, ownNumber, id); err != ErrStatusNotFound {
+			t.Errorf("deleting %s = %v", id, err)
+		}
+	}
 	d.handleEvent(incoming("L1", types.NewJID("99", types.BroadcastServer), sari, now, textMessage("to a list")))
 	if got, more := page(budi, "", 2); !slices.Equal(ids(got), []string{"A3", "A4"}) || !more || got[1].Text != "hi 4" || !got[0].Time.Equal(now) {
 		t.Errorf("latest page = %+v, more %v", got, more)

@@ -86,9 +86,13 @@ func (d *device) lookup(id string) *events.Message {
 }
 
 // chatAddress returns the chat a message is stored under, or false when it doesn't belong in
-// the inbox: status updates, channels and one's own broadcast lists.
+// the inbox: channels, one's own broadcast lists and what others post as their status. One's own
+// status updates are stored, but Chats leaves them out.
 func (d *device) chatAddress(info *types.MessageInfo) (types.JID, bool) {
 	chat, alt := info.Chat, info.SenderAlt
+	if chat == types.StatusBroadcastJID {
+		return chat, info.IsFromMe
+	}
 	if info.IsFromMe {
 		alt = info.RecipientAlt
 	} else if info.IsIncomingBroadcast() {
@@ -233,6 +237,9 @@ func (d *device) storedMessage(chat string, evt *events.Message) (storedMessage,
 	}
 	if seconds := reply.GetExpiration(); seconds > 0 {
 		s.expires = evt.Info.Timestamp.Unix() + int64(seconds)
+	}
+	if chat == types.StatusBroadcastJID.String() {
+		s.expires = evt.Info.Timestamp.Add(statusLifetime).Unix()
 	}
 	if evt.IsViewOnce {
 		s.Text, s.raw = "", nil // meant to be seen once
