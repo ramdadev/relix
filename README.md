@@ -97,7 +97,7 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 |--------|-------|------------------------|-----------------|
 | Runtime | None (single binary) | Node.js | Node.js + Chrome |
 | Memory (1 number, idle) | ~35–45 MB, measured on Linux | Node.js on top | Node.js and Chrome on top |
-| Startup time | < 1 second | 3–10 seconds | 15–30 seconds |
+| Startup time | < 1 second until the API answers | Not measured | Not measured |
 | WA connection | Direct via WebSocket | Direct via WebSocket | Through headless browser |
 | Deploy-ready binary | Yes | No | No |
 
