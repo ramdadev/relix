@@ -89,6 +89,7 @@ type Manager struct {
 	aiReplier       *ai.Replier
 	aiStatus        AIStatus
 	aiSaveMu        sync.Mutex // one settings change at a time
+	chatwoot        chatwootBridge
 	dbDriver        string // "sqlite" or "pgx"
 }
 
@@ -278,6 +279,11 @@ func NewManager(ctx context.Context, cfg config.Config) (*Manager, error) {
 		container.Close()
 		return nil, err
 	}
+	if err := m.initChatwoot(ctx); err != nil {
+		db.Close()
+		container.Close()
+		return nil, err
+	}
 	if err := m.initAI(ctx, cfg.AI); err != nil {
 		db.Close()
 		container.Close()
@@ -410,6 +416,10 @@ func (m *Manager) newDevice(ds *store.Device, id, label, webhookURL string) *dev
 		resp, err := d.wac.SendPeerMessage(ctx, d.wac.BuildHistorySyncRequest(oldest, phoneHistoryPage))
 		return resp.ID, err
 	}
+	d.transmit = func(ctx context.Context, to types.JID, msg *waE2E.Message) (whatsmeow.SendResponse, error) {
+		return d.wac.SendMessage(ctx, to, msg)
+	}
+	d.upload, d.download = d.wac.Upload, d.wac.DownloadAny
 	d.limitStatuses()
 	d.wac.AddEventHandler(d.handleEvent)
 	return d
@@ -777,7 +787,7 @@ func (m *Manager) SendAudioData(ctx context.Context, deviceID, phone string, dat
 
 func (m *Manager) uploadAndSendAudio(ctx context.Context, d *device, phone string, data []byte, mimeType string, ptt bool) (string, error) {
 	jid := parseJID(phone)
-	up, err := d.wac.Upload(ctx, data, whatsmeow.MediaAudio)
+	up, err := d.upload(ctx, data, whatsmeow.MediaAudio)
 	if err != nil {
 		return "", fmt.Errorf("upload: %w", err)
 	}
@@ -853,7 +863,7 @@ func (m *Manager) uploadAndSendDocument(ctx context.Context, d *device, phone st
 			filename = "file"
 		}
 	}
-	up, err := d.wac.Upload(ctx, data, whatsmeow.MediaDocument)
+	up, err := d.upload(ctx, data, whatsmeow.MediaDocument)
 	if err != nil {
 		return "", fmt.Errorf("upload: %w", err)
 	}
@@ -880,7 +890,7 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 	jid := parseJID(phone)
 
 	if strings.HasPrefix(mimeType, "image/") {
-		up, err := d.wac.Upload(ctx, data, whatsmeow.MediaImage)
+		up, err := d.upload(ctx, data, whatsmeow.MediaImage)
 		if err != nil {
 			return "", fmt.Errorf("upload: %w", err)
 		}
@@ -903,7 +913,7 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 	}
 
 	if strings.HasPrefix(mimeType, "video/") {
-		up, err := d.wac.Upload(ctx, data, whatsmeow.MediaVideo)
+		up, err := d.upload(ctx, data, whatsmeow.MediaVideo)
 		if err != nil {
 			return "", fmt.Errorf("upload: %w", err)
 		}
@@ -923,7 +933,7 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 	}
 
 	if strings.HasPrefix(mimeType, "audio/") {
-		up, err := d.wac.Upload(ctx, data, whatsmeow.MediaAudio)
+		up, err := d.upload(ctx, data, whatsmeow.MediaAudio)
 		if err != nil {
 			return "", fmt.Errorf("upload: %w", err)
 		}
@@ -953,7 +963,7 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 		}
 	}
 
-	up, err := d.wac.Upload(ctx, data, whatsmeow.MediaDocument)
+	up, err := d.upload(ctx, data, whatsmeow.MediaDocument)
 	if err != nil {
 		return "", fmt.Errorf("upload: %w", err)
 	}
@@ -985,7 +995,7 @@ func (m *Manager) SendSticker(ctx context.Context, deviceID, phone string, data 
 		return "", fmt.Errorf("device %q not found", deviceID)
 	}
 	jid := parseJID(phone)
-	up, err := d.wac.Upload(ctx, data, whatsmeow.MediaImage)
+	up, err := d.upload(ctx, data, whatsmeow.MediaImage)
 	if err != nil {
 		return "", fmt.Errorf("upload: %w", err)
 	}
@@ -1146,7 +1156,7 @@ func (m *Manager) DownloadMedia(ctx context.Context, deviceID, messageID string)
 		return nil, "", fmt.Errorf("message %q not found", messageID)
 	}
 
-	data, err := d.wac.DownloadAny(ctx, evt.Message)
+	data, err := d.download(ctx, evt.Message)
 	if errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith403) || errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith404) || errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith410) {
 		return nil, "", errors.New("WhatsApp no longer has this file; open it on the phone")
 	}
@@ -1186,7 +1196,7 @@ func (m *Manager) RemoveDevice(ctx context.Context, id string) error {
 	}
 	d.wac.Disconnect()
 	m.deleteMessages(context.WithoutCancel(ctx), id, "")
-	for _, table := range []string{"relix_chat_info", "relix_ai_chats"} {
+	for _, table := range []string{"relix_chat_info", "relix_ai_chats", "relix_chatwoot_agents"} {
 		if _, err := m.db.ExecContext(context.WithoutCancel(ctx), m.rewrite(`DELETE FROM `+table+` WHERE device_id = ?`), id); err != nil {
 			slog.Warn("failed to delete what was set for the chats", "id", id, "table", table, "err", err)
 		}

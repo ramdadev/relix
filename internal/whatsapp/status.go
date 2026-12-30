@@ -132,7 +132,7 @@ func (d *device) statusMessage(ctx context.Context, post StatusPost, mime string
 		}}, nil
 	}
 	kind := map[string]whatsmeow.MediaType{"image": whatsmeow.MediaImage, "video": whatsmeow.MediaVideo, "audio": whatsmeow.MediaAudio}[post.Kind]
-	file, err := d.wac.Upload(ctx, post.Data, kind)
+	file, err := d.upload(ctx, post.Data, kind)
 	if err != nil {
 		return nil, err
 	}

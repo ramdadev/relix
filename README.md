@@ -69,7 +69,7 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 - **Buttons message** — interactive messages with clickable buttons (experimental)
 - **AI auto-reply** — auto-answer incoming messages via Anthropic Claude or any OpenAI-compatible API, set up and tested in the dashboard
 - **AI skills** — teach the AI prices, rules and more, for all chats or per contact and group
-- **Chatwoot integration** — forward messages to Chatwoot; contacts and conversations created automatically
+- **Chatwoot integration** — your team answers WhatsApp from a Chatwoot inbox, with files, groups and read receipts; the AI steps aside when an agent answers
 - **n8n integration** — post messages to n8n in WhatsApp Business API format
 - **Custom webhook template** — Go template to format the webhook body for any consumer
 - **MCP server** — let Claude, Cursor and other AI apps read chats, send messages and manage groups, with 68 tools and optional read-only access

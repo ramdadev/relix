@@ -38,8 +38,12 @@ func TestIntegrationsMoveFromConfig(t *testing.T) {
 		N8n:      config.N8nConfig{WebhookURL: "https://n8n.example", APIKey: "n"},
 	}
 	s := open(yaml).Integrations()
+	token := s.Chatwoot.WebhookToken
+	if token == "" || open(yaml).Integrations().Chatwoot.WebhookToken != token {
+		t.Error("the address for Chatwoot has to be made once and stay the same")
+	}
 	if s.Webhook.URL != yaml.WebhookURL || s.Webhook.Secret != "s" || !slices.Equal(s.Webhook.Events, yaml.WebhookEvents) || s.Webhook.Template != "{{.From}}" ||
-		s.Chatwoot != (ChatwootSettings{"https://chat.example", "k", 1, 2}) || s.N8n != (N8nSettings{"https://n8n.example", "n"}) {
+		s.Chatwoot != (ChatwootSettings{URL: "https://chat.example", APIKey: "k", AccountID: 1, InboxID: 2, PauseAI: true, WebhookToken: token}) || s.N8n != (N8nSettings{"https://n8n.example", "n"}) {
 		t.Errorf("moved = %+v", s)
 	}
 	// Copies of the default that older versions made are gone, so these numbers follow it.
@@ -52,7 +56,7 @@ func TestIntegrationsMoveFromConfig(t *testing.T) {
 	if err := m.UpdateIntegrations(ctx, func(s *Integrations) { s.Webhook.URL, s.Chatwoot.URL = "", "" }); err != nil {
 		t.Fatal(err)
 	}
-	if s := open(yaml).Integrations(); s.Webhook.URL != "" || s.Chatwoot != (ChatwootSettings{}) || s.N8n.APIKey != "n" {
+	if s := open(yaml).Integrations(); s.Webhook.URL != "" || s.Chatwoot != chatwootOff || s.N8n.APIKey != "n" {
 		t.Errorf("after a restart = %+v", s)
 	}
 }

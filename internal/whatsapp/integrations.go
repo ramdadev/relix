@@ -39,11 +39,22 @@ type WebhookSettings struct {
 
 // ChatwootSettings is off without a URL.
 type ChatwootSettings struct {
-	URL       string `json:"url"`
-	APIKey    string `json:"api_key"`
-	AccountID int    `json:"account_id"`
-	InboxID   int    `json:"inbox_id"`
+	URL        string `json:"url"`
+	APIKey     string `json:"api_key"` // the access token of a user
+	AccountID  int    `json:"account_id"`
+	InboxID    int    `json:"inbox_id"`
+	SkipGroups bool   `json:"skip_groups"`
+	PauseAI    bool   `json:"pause_ai"` // the AI stops in a chat once an agent answers
+	// WebhookToken is the secret part of the address that Chatwoot posts to. Relix makes it.
+	WebhookToken string `json:"webhook_token"`
 }
+
+func (s ChatwootSettings) sameInbox(o ChatwootSettings) bool {
+	return s.URL == o.URL && s.APIKey == o.APIKey && s.AccountID == o.AccountID && s.InboxID == o.InboxID
+}
+
+// chatwootOff is what the settings are without a URL.
+var chatwootOff = ChatwootSettings{PauseAI: true}
 
 // N8nSettings is off without a URL.
 type N8nSettings struct {
@@ -72,7 +83,9 @@ func (s Integrations) normalized() Integrations {
 	s.Chatwoot.URL = strings.TrimRight(strings.TrimSpace(s.Chatwoot.URL), "/")
 	s.Chatwoot.APIKey = strings.TrimSpace(s.Chatwoot.APIKey)
 	if s.Chatwoot.URL == "" {
-		s.Chatwoot = ChatwootSettings{}
+		s.Chatwoot = chatwootOff
+	} else if s.Chatwoot.WebhookToken == "" {
+		s.Chatwoot.WebhookToken = newChatwootToken()
 	}
 	s.N8n.WebhookURL = strings.TrimSpace(s.N8n.WebhookURL)
 	s.N8n.APIKey = strings.TrimSpace(s.N8n.APIKey)
@@ -161,15 +174,8 @@ func newIntegrations(s Integrations) *integrations {
 	return in
 }
 
-// forward sends a text message to Chatwoot and n8n, in the background.
+// forward sends a text message to n8n, in the background.
 func (in *integrations) forward(p webhookPayload) {
-	if in.chatwoot != nil {
-		go func() {
-			if err := in.chatwoot.SendMessage(context.Background(), p.From, p.PushName, p.Message); err != nil {
-				slog.Warn("chatwoot delivery failed", "phone", p.From, "err", err)
-			}
-		}()
-	}
 	if in.n8n != nil {
 		go func() {
 			if err := in.n8n.Send(context.Background(), p.From, p.PushName, p.MessageID, p.Message, p.Time); err != nil {
@@ -190,13 +196,18 @@ func (d *device) integrations() *integrations {
 
 // initIntegrations loads the saved settings. The first time, it takes them over from relix.yaml.
 func (m *Manager) initIntegrations(ctx context.Context, cfg config.Config) error {
-	var s Integrations
+	s := Integrations{Chatwoot: chatwootOff} // for settings from before there was a choice
 	found, err := m.loadSetting(ctx, integrationsKey, &s)
 	if err != nil {
 		return fmt.Errorf("saved integrations: %w", err)
 	}
 	if !found {
 		if s, err = m.importIntegrations(ctx, cfg); err != nil {
+			return err
+		}
+	} else if s.Chatwoot.URL != "" && s.Chatwoot.WebhookToken == "" {
+		s = s.normalized() // makes one, which has to stay the same
+		if err := m.saveSetting(ctx, integrationsKey, s); err != nil {
 			return err
 		}
 	}
@@ -207,7 +218,7 @@ func (m *Manager) initIntegrations(ctx context.Context, cfg config.Config) error
 func (m *Manager) importIntegrations(ctx context.Context, cfg config.Config) (Integrations, error) {
 	s := Integrations{
 		Webhook:  WebhookSettings{URL: cfg.WebhookURL, Secret: cfg.WebhookSecret, Events: cfg.WebhookEvents, Template: cfg.WebhookTemplate},
-		Chatwoot: ChatwootSettings(cfg.Chatwoot),
+		Chatwoot: ChatwootSettings{URL: cfg.Chatwoot.URL, APIKey: cfg.Chatwoot.APIKey, AccountID: cfg.Chatwoot.AccountID, InboxID: cfg.Chatwoot.InboxID, PauseAI: true},
 		N8n:      N8nSettings(cfg.N8n),
 	}.normalized()
 	if w := s.Webhook; w.URL == "" && w.Secret == "" && len(w.Events) == 0 && w.Template == "" && s.Chatwoot.URL == "" && s.N8n.WebhookURL == "" {
@@ -257,6 +268,13 @@ func (m *Manager) UpdateIntegrations(ctx context.Context, change func(*Integrati
 		if err := s.Chatwoot.validate(); err != nil {
 			return err
 		}
+		if s.Chatwoot.URL != "" && !s.Chatwoot.sameInbox(old.Chatwoot) {
+			ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			defer cancel()
+			if err := newIntegrations(s).chatwoot.Check(ctx); err != nil {
+				return InvalidIntegrations(err.Error())
+			}
+		}
 	}
 	if s.N8n != old.N8n {
 		if err := s.N8n.validate(); err != nil {
@@ -267,6 +285,11 @@ func (m *Manager) UpdateIntegrations(ctx context.Context, change func(*Integrati
 		return err
 	}
 	m.integrations.Store(newIntegrations(s))
+	if s.Chatwoot.URL == "" || !s.Chatwoot.PauseAI { // or the AI would stay silent when this is turned on again
+		if _, err := m.db.ExecContext(ctx, `DELETE FROM relix_chatwoot_agents`); err != nil {
+			slog.Warn("letting the AI answer again failed", "err", err)
+		}
+	}
 	return nil
 }
 

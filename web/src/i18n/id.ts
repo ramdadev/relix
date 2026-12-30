@@ -994,14 +994,52 @@ export default {
   Template: "Template",
   "The secret, events and format also apply to numbers with their own webhook.":
     "Kunci, event, dan format ini juga berlaku untuk nomor dengan webhook sendiri.",
-  "Incoming texts open a conversation in your Chatwoot inbox.":
-    "Teks masuk membuka percakapan di kotak masuk Chatwoot Anda.",
+  "Chats appear in your Chatwoot inbox, and what agents answer there goes to WhatsApp.":
+    "Chat muncul di kotak masuk Chatwoot Anda, dan jawaban agen di sana dikirim ke WhatsApp.",
   "Chatwoot address": "Alamat Chatwoot",
-  "API token": "Token API",
-  "From an agent bot in the Chatwoot settings.":
-    "Dari bot agen di setelan Chatwoot.",
+  "Access token": "Token akses",
+  "From the profile settings of a Chatwoot user who can open the inbox. The token of an agent bot doesn't work.":
+    "Dari setelan profil pengguna Chatwoot yang bisa membuka kotak masuk itu. Token bot agen tidak bisa dipakai.",
   "Account ID": "ID akun",
   "Inbox ID": "ID kotak masuk",
+  "The inbox has to be of the type API. Its address in the browser has both numbers: …/accounts/1/settings/inboxes/2.":
+    "Kotak masuknya harus berjenis API. Kedua angka ada di alamatnya di browser: …/accounts/1/settings/inboxes/2.",
+  "Include groups": "Sertakan grup",
+  "Each group gets one conversation.": "Setiap grup mendapat satu percakapan.",
+  "Pause the AI when an agent answers": "Jeda AI saat agen menjawab",
+  "It stays out of that chat until the conversation is resolved in Chatwoot.":
+    "AI tidak menjawab di chat itu sampai percakapannya diselesaikan di Chatwoot.",
+  "Address for answers": "Alamat untuk jawaban",
+  "Copy address": "Salin alamat",
+  "Enter it as the webhook URL in the settings of the Chatwoot inbox. Keep it secret: anyone who has it can send messages from your numbers.":
+    "Masukkan sebagai URL webhook di setelan kotak masuk Chatwoot. Rahasiakan: siapa pun yang memilikinya bisa mengirim pesan dari nomor Anda.",
+  "Chatwoot has to be able to open it. If it runs elsewhere, replace the start with the public address of Relix.":
+    "Chatwoot harus bisa membukanya. Jika Chatwoot berjalan di tempat lain, ganti bagian depannya dengan alamat publik Relix.",
+  "Since the server started: {copied} copied to Chatwoot, {replies} sent for agents.":
+    "Sejak server dimulai: {copied} disalin ke Chatwoot, {replies} dikirim untuk agen.",
+  "Chatwoot last reported at {time}.":
+    "Laporan terakhir dari Chatwoot: {time}.",
+  "Chatwoot hasn't reported anything yet.": "Belum ada laporan dari Chatwoot.",
+  "The last message didn't get through": "Pesan terakhir tidak sampai",
+  "Chatwoot refused the access token. Use the one from the profile settings of a user, not from an agent bot.":
+    "Chatwoot menolak token akses. Pakai token dari setelan profil pengguna, bukan dari bot agen.",
+  "Chatwoot redirects to another address. Enter that one, usually with https://.":
+    "Chatwoot mengalihkan ke alamat lain. Masukkan alamat itu, biasanya dengan https://.",
+  "Chatwoot has no inbox with this ID in this account, or the user of the token can't open it.":
+    "Tidak ada kotak masuk dengan ID ini di akun Chatwoot itu, atau pengguna token tidak bisa membukanya.",
+  "Chatwoot can't be reached at this address.":
+    "Chatwoot tidak bisa dihubungi di alamat ini.",
+  "The Chatwoot inbox has to be of the type API.":
+    "Kotak masuk Chatwoot harus berjenis API.",
+  "This WhatsApp number is not connected to Relix.":
+    "Nomor WhatsApp ini tidak terhubung ke Relix.",
+  "This WhatsApp number is no longer linked to Relix.":
+    "Nomor WhatsApp ini tidak lagi tertaut ke Relix.",
+  "No WhatsApp number is linked to Relix.":
+    "Belum ada nomor WhatsApp yang tertaut ke Relix.",
+  "This contact has no phone number.": "Kontak ini tidak punya nomor telepon.",
+  "Relix has several numbers. Start this chat on WhatsApp or in Relix, so it knows which one to use.":
+    "Relix punya beberapa nomor. Mulai chat ini di WhatsApp atau di Relix, supaya jelas nomor mana yang dipakai.",
   "Incoming texts start a workflow with n8n's WhatsApp trigger.":
     "Teks masuk menjalankan workflow lewat trigger WhatsApp di n8n.",
   "n8n webhook URL": "URL webhook n8n",

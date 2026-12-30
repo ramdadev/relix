@@ -2,22 +2,52 @@
 
 ## Chatwoot
 
-Forward incoming WhatsApp messages to [Chatwoot](https://www.chatwoot.com/) so your support team sees them there. Answers written in Chatwoot are **not** sent to WhatsApp yet; use the [inbox](dashboard.md) or your phone to reply. Only text messages are forwarded. When one arrives, Relix:
+Let your support team answer WhatsApp from a [Chatwoot](https://www.chatwoot.com/) inbox. Messages and files go both ways:
 
-1. Searches for an existing contact by phone number; creates one if not found.
-2. Finds the most recent open conversation for that contact; creates one if none exists.
-3. Posts the message as an incoming message to that conversation.
+- What people send to your numbers appears in Chatwoot, and so does what you send from the phone, the dashboard, the API or the AI.
+- What agents answer in Chatwoot goes to WhatsApp, with files. Agents see when it was delivered and read, and **an answer that couldn't be sent is marked as failed**, with the reason. They can send it again from there.
+- Replies to a certain message show which one, on both sides.
+- Each group gets a conversation of its own, with the sender's name above each message. You can leave groups out.
 
-Set it up under **Automation → Integrations** in the dashboard, or [through the API](api.md#integrations):
+### Set it up
 
-| Field | Description |
-|-------|-------------|
-| Chatwoot address | Base URL of your Chatwoot instance |
-| API token | Agent bot API token (from Chatwoot Settings → Agent Bots) |
-| Account ID | Your Chatwoot account ID (visible in the URL) |
-| Inbox ID | The inbox to use for new conversations |
+1. In Chatwoot, go to **Settings → Inboxes → Add Inbox** and choose **API**. Leave the webhook URL empty for now, and add the agents who will answer.
+2. In Relix, open **Automation → Integrations** and fill in:
 
-**Turn off** also deletes the saved token.
+   | Field | Description |
+   |-------|-------------|
+   | Chatwoot address | Where you open Chatwoot, for example `https://chatwoot.example.com` |
+   | Access token | At the bottom of **Profile Settings** in Chatwoot, of a user who can open the inbox. The token of an agent bot doesn't work |
+   | Account ID, Inbox ID | Both are in the address of the inbox settings: `/app/accounts/1/settings/inboxes/2` |
+
+   Relix checks them when you save.
+3. Copy the **Address for answers** that appears, and enter it as the **Webhook URL** in the settings of the Chatwoot inbox. If Chatwoot can't open the address you use for Relix, for example `localhost`, replace the start with one it can.
+
+Send your number a message from another phone, and answer it in Chatwoot.
+
+**The address for answers is a secret**, like an API key: anyone who has it can send messages from your numbers. Use HTTPS when Chatwoot and Relix talk over the internet. **Turn off** deletes the token and makes the address invalid, so you get a new one when you turn it on again.
+
+### The AI and your agents
+
+If the [AI auto-reply](#ai-auto-reply) is on, it stops in a chat as soon as an agent answers there, and starts again when the conversation is resolved in Chatwoot. Answers from the phone or the dashboard don't stop it. Switch off **Pause the AI when an agent answers** if you want both.
+
+### How it behaves
+
+- Messages that you send from Relix, such as a broadcast, only appear in conversations that already exist, so a broadcast to 500 people doesn't open 500 conversations. Messages from the phone do start one.
+- When a conversation was resolved, the next message from that person starts a new one, or reopens the last if the Chatwoot inbox is set to a single conversation.
+- An agent can also start a chat from Chatwoot, if exactly one number is linked to Relix. With several, start it on WhatsApp, so Relix knows which number to use.
+- Several numbers can share an inbox. Each has its own conversation with a person.
+- If Chatwoot can't be reached, Relix tries each message again for about 6 minutes. **Messages that wait are lost when Relix restarts.** They stay in Relix's own [inbox](dashboard.md).
+- Chatwoot doesn't accept every kind of file, and none over 40 MB unless you change that. The conversation then says that there is a file to open on the phone. View-once photos are never copied.
+- Photos (JPEG, PNG), videos (MP4) and audio (MP3, M4A, AAC, OGG) from agents show up as such on WhatsApp. Other files arrive as documents.
+- Not copied: status updates, reactions, edits, deletions, and messages from before you turned it on.
+- Messages from the phone and from Relix appear in Chatwoot under the name of the user whose token you entered.
+
+### If answers don't arrive
+
+- The integrations page shows when Chatwoot last reported something. If it never did, check the webhook URL of the inbox, and whether the Chatwoot server can open it.
+- **Chatwoot 4 refuses to call private addresses**, such as `192.168.1.5` or `localhost`. If both run on your own network, set `SAFE_FETCH_ALLOW_PRIVATE_NETWORK=true` in the environment of Chatwoot.
+- With an [IP allowlist](configuration.md#ip-allowlist), add the address of the Chatwoot server.
 
 ---
 

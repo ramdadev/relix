@@ -15,6 +15,7 @@ import (
 
 	"github.com/matramdans/relix/internal/ai"
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 )
@@ -42,6 +43,10 @@ type device struct {
 	asked      map[string]historyRequest // what the phone was asked for, by request ID
 	askPhone   func(ctx context.Context, oldest *types.MessageInfo) (requestID string, err error)
 	aiReply    func(d *device, chat, sender types.JID, id, text string)
+	// What goes to WhatsApp's servers for messages and their files; tests replace these.
+	transmit func(ctx context.Context, to types.JID, msg *waE2E.Message) (whatsmeow.SendResponse, error)
+	upload   func(ctx context.Context, data []byte, kind whatsmeow.MediaType) (whatsmeow.UploadResponse, error)
+	download func(ctx context.Context, msg *waE2E.Message) ([]byte, error)
 }
 
 // webhookPayload is what the webhook, its template and the WebSocket get. docs/webhooks.md says
@@ -95,6 +100,7 @@ func (d *device) handleEvent(evt interface{}) {
 	case *events.Message:
 		if v.Info.IsFromMe { // sent from the phone or another linked device
 			d.record(context.Background(), v)
+			d.toChatwoot(v, true)
 			return
 		}
 
@@ -111,6 +117,7 @@ func (d *device) handleEvent(evt interface{}) {
 		}
 		d.msgMu.Unlock()
 		d.record(context.Background(), v)
+		d.toChatwoot(v, true)
 
 		sender := d.phoneJID(v.Info.Sender, v.Info.SenderAlt)
 		payload := webhookPayload{
@@ -130,7 +137,7 @@ func (d *device) handleEvent(evt interface{}) {
 		metricMessagesReceived.WithLabelValues(d.id).Inc()
 		d.emit(payload)
 
-		// Chatwoot, n8n and the AI only get what someone wrote, not the menus of other bots.
+		// n8n and the AI only get what someone wrote, not the menus of other bots.
 		if v.Message.GetConversation() == "" && v.Message.GetExtendedTextMessage() == nil {
 			return
 		}
@@ -150,6 +157,9 @@ func (d *device) handleEvent(evt interface{}) {
 		d.limitStatuses()
 
 	default:
+		if receipt, ok := evt.(*events.Receipt); ok {
+			d.receiptToChatwoot(receipt)
+		}
 		d.handleOtherEvent(evt)
 		d.handleHistoryEvent(evt)
 	}

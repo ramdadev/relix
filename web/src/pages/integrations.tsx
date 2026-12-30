@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query"
-import { ChevronDownIcon } from "lucide-react"
+import { ChevronDownIcon, CircleAlertIcon } from "lucide-react"
 import { useId, useState } from "react"
 
 import { CopyButton } from "@/components/copy-button"
 import { Page } from "@/components/page"
 import { QueryState } from "@/components/query-state"
 import { SubmitButton } from "@/components/submit-button"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -32,9 +33,11 @@ import {
   FieldSet,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Switch } from "@/components/ui/switch"
 import { WebhookTemplateField } from "@/components/webhook-template-field"
-import { t } from "@/i18n"
+import { t, translateError } from "@/i18n"
 import { api } from "@/lib/api"
+import { formatDateTime } from "@/lib/format"
 import { keys, queryClient, useAction } from "@/lib/queries"
 import type {
   Integrations,
@@ -131,7 +134,11 @@ export default function IntegrationsPage() {
             />
             <div className="flex min-w-0 flex-col gap-4">
               <ChatwootCard
-                key={JSON.stringify({ ...state.chatwoot, api_key_set: null })}
+                key={JSON.stringify({
+                  ...state.chatwoot,
+                  api_key_set: null,
+                  status: null,
+                })}
                 saved={state.chatwoot}
               />
               <N8nCard
@@ -306,16 +313,19 @@ function ChatwootCard({ saved }: { saved: Integrations["chatwoot"] }) {
   const [apiKey, setApiKey] = useState("")
   const [account, setAccount] = useState(String(saved.account_id || ""))
   const [inbox, setInbox] = useState(String(saved.inbox_id || ""))
+  const [groups, setGroups] = useState(!saved.skip_groups)
+  const [pauseAi, setPauseAi] = useState(saved.pause_ai)
   const save = useSave("Chatwoot")
+  const on = saved.url !== ""
   const keySaved = saved.api_key_set && sameUrl(url, saved.url)
 
   return (
     <IntegrationCard
       title="Chatwoot"
       description={t(
-        "Incoming texts open a conversation in your Chatwoot inbox."
+        "Chats appear in your Chatwoot inbox, and what agents answer there goes to WhatsApp."
       )}
-      on={saved.url !== ""}
+      on={on}
     >
       <form
         onSubmit={(event) => {
@@ -326,6 +336,8 @@ function ChatwootCard({ saved }: { saved: Integrations["chatwoot"] }) {
                 url,
                 account_id: Number(account),
                 inbox_id: Number(inbox),
+                skip_groups: !groups,
+                pause_ai: pauseAi,
                 ...(apiKey.trim() && { api_key: apiKey }),
               },
             },
@@ -342,8 +354,10 @@ function ChatwootCard({ saved }: { saved: Integrations["chatwoot"] }) {
             onChange={setUrl}
           />
           <SecretField
-            label={t("API token")}
-            description={t("From an agent bot in the Chatwoot settings.")}
+            label={t("Access token")}
+            description={t(
+              "From the profile settings of a Chatwoot user who can open the inbox. The token of an agent bot doesn't work."
+            )}
             saved={keySaved}
             required={!keySaved}
             value={apiKey}
@@ -374,15 +388,113 @@ function ChatwootCard({ saved }: { saved: Integrations["chatwoot"] }) {
                 onChange={(event) => setInbox(event.target.value)}
               />
             </Field>
+            <FieldDescription className="col-span-2">
+              {t(
+                "The inbox has to be of the type API. Its address in the browser has both numbers: …/accounts/1/settings/inboxes/2."
+              )}
+            </FieldDescription>
           </div>
+          <SwitchField
+            label={t("Include groups")}
+            description={t("Each group gets one conversation.")}
+            checked={groups}
+            onChange={setGroups}
+          />
+          <SwitchField
+            label={t("Pause the AI when an agent answers")}
+            description={t(
+              "It stays out of that chat until the conversation is resolved in Chatwoot."
+            )}
+            checked={pauseAi}
+            onChange={setPauseAi}
+          />
           <SaveOrTurnOff
-            on={saved.url !== ""}
+            on={on}
             pending={save.isPending}
             onTurnOff={() => save.mutate({ chatwoot: { url: "" } })}
           />
         </FieldGroup>
       </form>
+      {on && <ChatwootConnection saved={saved} />}
     </IntegrationCard>
+  )
+}
+
+/** What has to be entered in Chatwoot, and whether messages get through. */
+function ChatwootConnection({ saved }: { saved: Integrations["chatwoot"] }) {
+  const id = useId()
+  const { copied, replies, last_webhook_at, last_error, last_error_at } =
+    saved.status
+  const address = window.location.origin + saved.webhook_path
+  const local = /^(localhost|127\.|\[::1\])/.test(window.location.hostname)
+
+  return (
+    <div className="mt-6 flex flex-col gap-4 border-t pt-6">
+      <Field>
+        <FieldLabel htmlFor={id}>{t("Address for answers")}</FieldLabel>
+        <div className="flex items-center gap-2">
+          <Input
+            id={id}
+            readOnly
+            className="min-w-0 flex-1 font-mono"
+            value={address}
+            onFocus={(event) => event.target.select()}
+          />
+          <CopyButton value={address} label={t("Copy address")} />
+        </div>
+        <FieldDescription>
+          {t(
+            "Enter it as the webhook URL in the settings of the Chatwoot inbox. Keep it secret: anyone who has it can send messages from your numbers."
+          )}
+          {local &&
+            ` ${t("Chatwoot has to be able to open it. If it runs elsewhere, replace the start with the public address of Relix.")}`}
+        </FieldDescription>
+      </Field>
+      <p className="text-sm text-muted-foreground">
+        {t(
+          "Since the server started: {copied} copied to Chatwoot, {replies} sent for agents.",
+          { copied, replies }
+        )}{" "}
+        {last_webhook_at
+          ? t("Chatwoot last reported at {time}.", {
+              time: formatDateTime(last_webhook_at),
+            })
+          : t("Chatwoot hasn't reported anything yet.")}
+      </p>
+      {last_error && (
+        <Alert variant="destructive">
+          <CircleAlertIcon />
+          <AlertTitle>{t("The last message didn't get through")}</AlertTitle>
+          <AlertDescription className="break-words">
+            {translateError(last_error)}
+            {last_error_at && ` (${formatDateTime(last_error_at)})`}
+          </AlertDescription>
+        </Alert>
+      )}
+    </div>
+  )
+}
+
+function SwitchField({
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  label: string
+  description: string
+  checked: boolean
+  onChange: (checked: boolean) => void
+}) {
+  const id = useId()
+  return (
+    <Field orientation="horizontal">
+      <FieldContent>
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <FieldDescription>{description}</FieldDescription>
+      </FieldContent>
+      <Switch id={id} checked={checked} onCheckedChange={onChange} />
+    </Field>
   )
 }
 

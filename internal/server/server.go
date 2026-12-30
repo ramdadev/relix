@@ -50,6 +50,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/integrations", rl(h.auth(h.getIntegrations)))
 	s.mux.HandleFunc("PUT /api/integrations", rl(h.auth(h.setIntegrations)))
 	s.mux.HandleFunc("POST /api/integrations/webhook/preview", rl(h.auth(h.previewWebhook)))
+	s.mux.HandleFunc("POST /api/chatwoot/webhook/{token}", h.chatwootWebhook) // no rate limit: agents would lose messages
 	s.mux.HandleFunc("GET /api/ai", rl(h.auth(h.getAI)))
 	s.mux.HandleFunc("PUT /api/ai", rl(h.auth(h.setAI)))
 	s.mux.HandleFunc("DELETE /api/ai", rl(h.auth(h.resetAI)))

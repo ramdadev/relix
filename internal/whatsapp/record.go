@@ -49,7 +49,7 @@ func (d *device) isOwn(jid types.JID) bool {
 
 // send sends a message and stores it. Everything Relix sends goes through here.
 func (d *device) send(ctx context.Context, to types.JID, msg *waE2E.Message) (whatsmeow.SendResponse, error) {
-	resp, err := d.wac.SendMessage(ctx, to, msg)
+	resp, err := d.transmit(ctx, to, msg)
 	if err != nil {
 		return resp, err
 	}
@@ -71,6 +71,9 @@ func (d *device) send(ctx context.Context, to types.JID, msg *waE2E.Message) (wh
 	}
 	// The message is out, so storing it must finish even if the caller has gone.
 	d.record(context.WithoutCancel(ctx), evt.UnwrapRaw())
+	if ctx.Value(fromChatwoot{}) == nil {
+		d.toChatwoot(evt, false)
+	}
 	return resp, nil
 }
 

@@ -45,7 +45,7 @@ The top bar shows the page you are on and the number you are working with, which
 | Profile & privacy | Photo, About text, privacy settings |
 | Device settings | Label, webhook URL, proxy, API keys, remove the number |
 | AI auto-reply | Set up and test automatic answers, teach the AI [skills](integrations.md#skills-and-instructions-per-chat), switch them on or off per number |
-| Integrations | Send incoming messages to a [webhook](webhooks.md), [Chatwoot or n8n](integrations.md) |
+| Integrations | Send messages to a [webhook](webhooks.md) or [n8n](integrations.md#n8n), and answer them from [Chatwoot](integrations.md#chatwoot) |
 | API playground | Try every API endpoint, watch live events, copy cURL, JavaScript or Python code |
 
 ## Language

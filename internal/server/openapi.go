@@ -1301,13 +1301,13 @@ func buildOpenAPISpec() map[string]any {
 				"get": map[string]any{
 					"tags":        []any{"Integrations"},
 					"summary":     "Get the webhook, Chatwoot and n8n settings",
-					"description": "The webhook secret and the API keys are never returned.",
+					"description": "The webhook secret and the API keys are never returned. Chatwoot posts agents' answers to `chatwoot.webhook_path`; keep it secret.",
 					"responses":   map[string]any{"200": resp(integrationsExample)},
 				},
 				"put": map[string]any{
 					"tags":        []any{"Integrations"},
 					"summary":     "Change the webhook, Chatwoot and n8n settings",
-					"description": "Fields you leave out keep their value. An empty URL turns that part off. `webhook.events` can hold `message`, `message_sent`, `message_edited`, `message_deleted`, `reaction`, `poll_vote`, `receipt`, `presence`, `group`, `call` and `connection`; empty means `message` and `presence`. Changing the URL of Chatwoot or n8n clears its saved `api_key`, so send the new one along.",
+					"description": "Fields you leave out keep their value. An empty URL turns that part off. `webhook.events` can hold `message`, `message_sent`, `message_edited`, `message_deleted`, `reaction`, `poll_vote`, `receipt`, `presence`, `group`, `call` and `connection`; empty means `message` and `presence`. Changing the URL of Chatwoot or n8n clears its saved `api_key`, so send the new one along. `chatwoot.api_key` is the access token of a Chatwoot user, and the inbox has to be of the type API; Relix checks both when they change.",
 					"requestBody": jsonBody(map[string]any{
 						"webhook": map[string]any{"url": "https://app.com/webhook", "secret": "your-signing-secret", "events": []any{"message"}},
 					}),
@@ -1496,6 +1496,8 @@ var aiExample = map[string]any{
 
 var integrationsExample = map[string]any{
 	"webhook":  map[string]any{"url": "https://app.com/webhook", "secret_set": true, "events": []any{"message"}, "template": ""},
-	"chatwoot": map[string]any{"url": "https://chatwoot.example.com", "api_key_set": true, "account_id": 1, "inbox_id": 1},
+	"chatwoot": map[string]any{"url": "https://chatwoot.example.com", "api_key_set": true, "account_id": 1, "inbox_id": 1,
+		"skip_groups": false, "pause_ai": true, "webhook_path": "/api/chatwoot/webhook/your-secret-token",
+		"status": map[string]any{"copied": 12, "replies": 3, "last_webhook_at": "2026-01-15T09:00:00Z"}},
 	"n8n":      map[string]any{"webhook_url": "", "api_key_set": false},
 }

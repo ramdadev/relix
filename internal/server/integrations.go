@@ -3,12 +3,14 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 
 	"github.com/matramdans/relix/internal/whatsapp"
 )
 
 // integrationsState is what the API tells about integrations. It never contains keys or the secret.
+// The webhook path for Chatwoot is secret too, but has to be entered there.
 type integrationsState struct {
 	Webhook struct {
 		URL       string   `json:"url"`
@@ -21,6 +23,11 @@ type integrationsState struct {
 		APIKeySet bool   `json:"api_key_set"`
 		AccountID int    `json:"account_id"`
 		InboxID   int    `json:"inbox_id"`
+
+		SkipGroups  bool                    `json:"skip_groups"`
+		PauseAI     bool                    `json:"pause_ai"`
+		WebhookPath string                  `json:"webhook_path"`
+		Status      whatsapp.ChatwootStatus `json:"status"`
 	} `json:"chatwoot"`
 	N8n struct {
 		WebhookURL string `json:"webhook_url"`
@@ -41,6 +48,9 @@ type integrationsChange struct {
 		APIKey    *string `json:"api_key"`
 		AccountID *int    `json:"account_id"`
 		InboxID   *int    `json:"inbox_id"`
+
+		SkipGroups *bool `json:"skip_groups"`
+		PauseAI    *bool `json:"pause_ai"`
 	} `json:"chatwoot"`
 	N8n struct {
 		WebhookURL *string `json:"webhook_url"`
@@ -56,12 +66,14 @@ func (c integrationsChange) apply(s *whatsapp.Integrations) {
 
 	// A key belongs to one server, so it is never sent to another one.
 	if c.Chatwoot.URL != nil && !sameURL(*c.Chatwoot.URL, s.Chatwoot.URL) {
-		s.Chatwoot.APIKey = ""
+		s.Chatwoot.APIKey, s.Chatwoot.WebhookToken = "", ""
 	}
 	set(&s.Chatwoot.URL, c.Chatwoot.URL)
 	set(&s.Chatwoot.APIKey, c.Chatwoot.APIKey)
 	set(&s.Chatwoot.AccountID, c.Chatwoot.AccountID)
 	set(&s.Chatwoot.InboxID, c.Chatwoot.InboxID)
+	set(&s.Chatwoot.SkipGroups, c.Chatwoot.SkipGroups)
+	set(&s.Chatwoot.PauseAI, c.Chatwoot.PauseAI)
 
 	if c.N8n.WebhookURL != nil && !sameURL(*c.N8n.WebhookURL, s.N8n.WebhookURL) {
 		s.N8n.APIKey = ""
@@ -81,6 +93,12 @@ func (h *handler) getIntegrations(w http.ResponseWriter, r *http.Request) {
 	state.Chatwoot.APIKeySet = s.Chatwoot.APIKey != ""
 	state.Chatwoot.AccountID = s.Chatwoot.AccountID
 	state.Chatwoot.InboxID = s.Chatwoot.InboxID
+	state.Chatwoot.SkipGroups = s.Chatwoot.SkipGroups
+	state.Chatwoot.PauseAI = s.Chatwoot.PauseAI
+	if s.Chatwoot.URL != "" {
+		state.Chatwoot.WebhookPath = "/api/chatwoot/webhook/" + s.Chatwoot.WebhookToken
+		state.Chatwoot.Status = h.mgr.ChatwootStatus()
+	}
 	state.N8n.WebhookURL = s.N8n.WebhookURL
 	state.N8n.APIKeySet = s.N8n.APIKey != ""
 	jsonOK(w, state)
@@ -119,4 +137,20 @@ func (h *handler) previewWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonOK(w, preview)
+}
+
+// chatwootWebhook gets what happens in the Chatwoot inbox. The token in the address is the only key.
+func (h *handler) chatwootWebhook(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<20))
+	if err == nil {
+		err = h.mgr.ChatwootWebhook(r.PathValue("token"), body)
+	}
+	switch {
+	case errors.Is(err, whatsapp.ErrChatwootToken):
+		jsonError(w, "not found", http.StatusNotFound)
+	case err != nil:
+		jsonError(w, "invalid JSON body", http.StatusBadRequest)
+	default:
+		jsonOK(w, map[string]string{"status": "ok"})
+	}
 }

@@ -1363,12 +1363,18 @@ GET /api/integrations
 ```json
 {
   "webhook": { "url": "https://app.com/webhook", "secret_set": true, "events": ["message"], "template": "" },
-  "chatwoot": { "url": "https://chatwoot.example.com", "api_key_set": true, "account_id": 1, "inbox_id": 1 },
+  "chatwoot": {
+    "url": "https://chatwoot.example.com", "api_key_set": true, "account_id": 1, "inbox_id": 1,
+    "skip_groups": false, "pause_ai": true, "webhook_path": "/api/chatwoot/webhook/your-secret-token",
+    "status": { "copied": 12, "replies": 3, "last_webhook_at": "2026-01-15T09:00:00Z" }
+  },
   "n8n": { "webhook_url": "", "api_key_set": false }
 }
 ```
 
 `webhook.url` is for numbers without [their own](#change-the-webhook-url). [Events](webhooks.md#events) lists what `events` can hold; an empty list means `message` and `presence`. The secret and the API keys are never returned.
+
+`chatwoot.webhook_path`, after the address of Relix, is the webhook URL to [enter in Chatwoot](integrations.md#set-it-up). It holds a secret token instead of needing an API key, so don't share it. `chatwoot.status` counts since the server started, and has `last_error` when the last message didn't get through.
 
 ### Change the Settings
 
@@ -1382,7 +1388,9 @@ Content-Type: application/json
 }
 ```
 
-Fields you leave out keep their value, and an empty URL turns that part off. Changing the URL of Chatwoot or n8n clears its saved `api_key`, so send the new one along. Applies from the next message. The response is the same as for `GET`.
+Fields you leave out keep their value, and an empty URL turns that part off. Changing the URL of Chatwoot or n8n clears its saved `api_key`, so send the new one along. Changing the URL of Chatwoot also changes its `webhook_path`. Applies from the next message. The response is the same as for `GET`.
+
+For Chatwoot, `api_key` is the access token of a user. When the URL, token, account or inbox changes, Relix asks Chatwoot whether they work, and answers with status 400 and the reason if not. `skip_groups` leaves groups out, and `pause_ai` (default `true`) keeps the AI out of a chat once an agent answers.
 
 ### Try a Webhook Template
 

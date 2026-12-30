@@ -63,6 +63,19 @@ export type Integrations = {
     api_key_set: boolean
     account_id: number
     inbox_id: number
+    skip_groups: boolean
+    /** The AI stops in a chat once an agent answers. */
+    pause_ai: boolean
+    /** Where Chatwoot posts to; empty while it is off. */
+    webhook_path: string
+    /** Since the server started. */
+    status: {
+      copied: number
+      replies: number
+      last_webhook_at?: string
+      last_error?: string
+      last_error_at?: string
+    }
   }
   n8n: { webhook_url: string; api_key_set: boolean }
 }
@@ -80,6 +93,8 @@ export type IntegrationsChange = {
     api_key: string
     account_id: number
     inbox_id: number
+    skip_groups: boolean
+    pause_ai: boolean
   }>
   n8n?: Partial<{ webhook_url: string; api_key: string }>
 }

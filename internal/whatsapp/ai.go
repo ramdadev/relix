@@ -230,7 +230,7 @@ func (m *Manager) replyWithAI(d *device, chat, sender types.JID, id, text string
 	}
 	// If this can't be read, aiAnswer runs into it as well and reports it.
 	own, err := m.chatAI(context.Background(), d.number(), chat.String())
-	if err == nil && !s.answers(d.id, chat, own.Reply) {
+	if err == nil && !s.answers(d.id, chat, own.Reply) || m.agentAnswers(context.Background(), d.number(), chat) {
 		return
 	}
 	delay := time.Duration(s.ReplyDelay) * time.Second
@@ -260,8 +260,11 @@ func (m *Manager) replyWithAI(d *device, chat, sender types.JID, id, text string
 
 func (m *Manager) sendAIReply(d *device, chat, sender types.JID, id, text string) {
 	ctx := context.Background()
+	if m.agentAnswers(ctx, d.number(), chat) { // since the message came
+		return
+	}
 	reply, err := m.aiAnswer(ctx, d, chat, sender, id, text)
-	if err == nil && reply == "" {
+	if err == nil && (reply == "" || m.agentAnswers(ctx, d.number(), chat)) {
 		return
 	}
 	if err == nil {
