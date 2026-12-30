@@ -22,17 +22,22 @@ import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { t } from "@/i18n"
 import { refreshChats } from "@/lib/chats"
+import { refreshContacts } from "@/lib/contacts"
 import { useAction, useDeviceApi, useLabels } from "@/lib/queries"
 import type { Chat } from "@/lib/types"
-import { LabelForm } from "@/pages/inbox/label-form"
+import { LabelForm } from "@/components/label-form"
+
+type NamedChat = Pick<Chat, "chat" | "custom_name" | "labels">
 
 /** Names a chat and chooses its labels. */
 export function ChatDialog({
   deviceId,
   chat,
+  icon: Icon = TagIcon,
 }: {
   deviceId: string
-  chat: Chat
+  chat: NamedChat
+  icon?: React.ComponentType
 }) {
   const [open, setOpen] = useState(false)
   return (
@@ -47,7 +52,7 @@ export function ChatDialog({
           />
         }
       >
-        <TagIcon />
+        <Icon />
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
@@ -72,7 +77,7 @@ function ChatForm({
   onDone,
 }: {
   deviceId: string
-  chat: Chat
+  chat: NamedChat
   onDone: () => void
 }) {
   const id = useId()
@@ -93,6 +98,7 @@ function ChatForm({
       success: t("Chat updated"),
       onSuccess: () => {
         refreshChats(deviceId)
+        refreshContacts(deviceId)
         onDone()
       },
     }

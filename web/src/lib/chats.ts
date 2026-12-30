@@ -111,6 +111,6 @@ export function refreshMessages(deviceId?: string) {
     predicate: ({ queryKey: [scope, id, kind] }) =>
       scope === "device" &&
       (!deviceId || id === deviceId) &&
-      (kind === "chats" || kind === "messages"),
+      ["chats", "contacts", "messages"].includes(String(kind)),
   })
 }

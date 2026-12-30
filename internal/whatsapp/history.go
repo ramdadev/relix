@@ -1,7 +1,6 @@
 package whatsapp
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -402,7 +401,7 @@ func (d *device) contactName(ctx context.Context, chat string) string {
 		if err != nil {
 			continue
 		}
-		if name := cmp.Or(contact.FullName, contact.FirstName, contact.BusinessName, contact.PushName); name != "" {
+		if name := whatsappName(contact); name != "" {
 			return name
 		}
 	}

@@ -338,6 +338,12 @@ func TestMCPShapes(t *testing.T) {
 			}
 		}
 	}
+	contacts := `{"contacts":[{"phone":"62811","name":"Budi","labels":[{"name":"Paid"}]},{"phone":"62822","name":"Sari","labels":[]}]}`
+	for _, args := range []map[string]any{{"search": "bud"}, {"search": "811"}, {"label": "paid"}, {"limit": 1.0}} {
+		if got := answer("list_contacts", "application/json", contacts, args); !strings.Contains(got, "Budi") || strings.Contains(got, "Sari") {
+			t.Errorf("list_contacts %v = %s", args, got)
+		}
+	}
 	if got := answer("list_groups", "application/json", `{"groups":[{"JID":"1@g.us","Name":"Shop","Participants":[{},{}]},{"JID":"2@g.us","Name":"Family"}]}`, map[string]any{"search": "shop"}); !strings.Contains(got, `members\":2`) || strings.Contains(got, "Family") {
 		t.Errorf("list_groups = %s", got)
 	}

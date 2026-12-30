@@ -9,6 +9,7 @@ import type {
   BlastResult,
   Chat,
   ChatAi,
+  Contact,
   ContactInfo,
   Device,
   DeviceKey,
@@ -328,7 +329,11 @@ export function deviceApi(deviceId: string) {
     setWebhook: (url: string) => put("/webhook", { webhook_url: url }),
 
     chats: () => get<{ chats: Chat[] }>("/chats").then(({ chats }) => chats),
-    updateChat: (chat: string, change: { name: string; labels: string[] }) =>
+    contacts: () =>
+      get<{ contacts: Contact[] }>("/contacts").then(
+        ({ contacts }) => contacts
+      ),
+    updateChat: (chat: string, change: { name?: string; labels?: string[] }) =>
       request<unknown>(
         "PUT",
         `${base}/chats/${encodeURIComponent(chat)}`,

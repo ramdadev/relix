@@ -1172,6 +1172,21 @@ func buildOpenAPISpec() map[string]any {
 					}}})},
 				},
 			},
+			"/api/devices/{id}/contacts": map[string]any{
+				"get": map[string]any{
+					"tags":        []any{"Users"},
+					"summary":     "List the contacts",
+					"description": "The people in the phone's address book (`saved`) and those named or labelled in Relix, by name. To add or rename someone in Relix, use `PUT /api/devices/{id}/chats/{jid}`.",
+					"parameters": []any{idParam, map[string]any{
+						"name": "all", "in": "query", "required": false,
+						"description": "Also people who aren't saved but whose WhatsApp name is known, such as group members",
+						"schema":      map[string]any{"type": "boolean"},
+					}},
+					"responses": map[string]any{"200": resp(map[string]any{"contacts": []any{map[string]any{
+						"jid": "628987654321@s.whatsapp.net", "phone": "628987654321", "name": "Budi (reseller)", "custom_name": "Budi (reseller)", "labels": []any{labelExample}, "saved": true,
+					}}})},
+				},
+			},
 			"/api/devices/{id}/chats/{jid}": map[string]any{
 				"put": map[string]any{
 					"tags":        []any{"History"},

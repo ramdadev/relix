@@ -50,7 +50,7 @@ import { messagePreview } from "@/lib/message-preview"
 import { useAction, useDeviceApi, useHistorySettings } from "@/lib/queries"
 import type { ChatMessage } from "@/lib/types"
 import { ChatAiDialog } from "@/pages/inbox/chat-ai-dialog"
-import { ChatDialog } from "@/pages/inbox/chat-dialog"
+import { ChatDialog } from "@/components/chat-dialog"
 import { MessageRow } from "@/pages/inbox/message-row"
 import { useChatName } from "@/lib/use-chat-name"
 

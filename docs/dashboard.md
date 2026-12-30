@@ -41,7 +41,7 @@ The top bar shows the page you are on and the number you are working with, which
 | Status | Post a text or photo status |
 | Groups | Create, join, leave, edit details, permissions, members, invite link |
 | Channels | Follow, unfollow, mute |
-| Contacts | Check numbers, look someone up, watch online status, block |
+| Contacts | See, search, add and label contacts, check numbers, look someone up, watch online status, block |
 | Profile & privacy | Photo, About text, privacy settings |
 | Device settings | Label, webhook URL, proxy, API keys, remove the number |
 | AI auto-reply | Set up and test automatic answers, teach the AI [skills](integrations.md#skills-and-instructions-per-chat), switch them on or off per number |
@@ -65,6 +65,17 @@ Give a chat your own name, or sort chats with coloured labels such as "New order
 - **The labels under the search box** show only the chats that have them.
 
 Removing a number deletes the names you gave its chats and takes their labels off. The labels themselves stay.
+
+## Contacts
+
+The Contacts page lists the people in the phone's address book, and the ones you add yourself. WhatsApp sends the address book when you link a number and keeps it up to date.
+
+- **Add contact** saves a name and number in Relix, for that linked number only. It doesn't appear on the phone, and the name is stored [encrypted](configuration.md#encryption).
+- **The pencil** changes someone's name in Relix and their labels. They are the same as the [name and labels](#chat-names-and-labels) in the inbox.
+- **The bin** removes a contact you added. People in the phone's address book can only be removed on the phone.
+- **Pick contacts** fills in recipients for a broadcast, a mention or a group. Filter by label first to select everyone who has it.
+
+Only message people who expect it: WhatsApp blocks numbers that send unwanted broadcasts.
 
 ## Message history
 

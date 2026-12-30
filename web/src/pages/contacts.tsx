@@ -12,6 +12,7 @@ import { Link } from "react-router"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Page } from "@/components/page"
 import { PhoneListField } from "@/components/phone-list-field"
+import { ContactList } from "@/components/contact-list"
 import { ContactAvatar } from "@/components/contact-avatar"
 import { EmptyState, QueryState } from "@/components/query-state"
 import { RecipientField } from "@/components/recipient-field"
@@ -60,10 +61,9 @@ export default function ContactsPage() {
   return (
     <Page
       title={t("Contacts")}
-      description={t(
-        "Check who's on WhatsApp, look someone up, or manage blocked numbers."
-      )}
+      description={t("Your contacts, who's on WhatsApp, and blocked numbers.")}
     >
+      <ContactList deviceId={useDeviceId()} />
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         <CheckNumbers />
         <LookUp />
@@ -97,6 +97,7 @@ function CheckNumbers() {
           <FieldGroup>
             <PhoneListField
               label={t("Phone numbers")}
+              contacts={false}
               value={phones}
               onChange={setPhones}
             />

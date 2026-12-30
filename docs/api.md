@@ -825,6 +825,36 @@ Needs the global key and applies to all numbers. Fields you leave out keep their
 
 ## User Operations
 
+### List Contacts
+
+```
+GET /api/devices/{id}/contacts
+```
+
+```json
+{
+  "contacts": [
+    {
+      "jid": "628111222333@s.whatsapp.net",
+      "phone": "628111222333",
+      "name": "Budi (reseller)",
+      "custom_name": "Budi (reseller)",
+      "labels": [{ "id": "0b9f6a52-6c1e-4b7e-9f0a-3d2c1b4a5e6f", "name": "New order", "color": "orange" }],
+      "saved": true
+    }
+  ]
+}
+```
+
+Returns the people in the phone's address book and those you named or labelled in Relix, by name. Add `?all=true` to include people who aren't saved but whose WhatsApp name is known, such as members of your groups.
+
+| Field | Description |
+|-------|-------------|
+| `name` | `custom_name`, or else the name from WhatsApp. Missing when there is none |
+| `saved` | `true` when the person is in the phone's address book |
+
+To add or rename a contact, [name the chat](#name-and-label-a-chat) with that phone number. That works before the first message too. To remove one you added, send `{"name": "", "labels": []}`. Relix never changes the address book on the phone.
+
 ### Check Phone Numbers
 
 ```

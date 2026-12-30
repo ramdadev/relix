@@ -2,9 +2,10 @@ import { InboxIcon, SquarePenIcon, UsersIcon } from "lucide-react"
 import { useState } from "react"
 import { Link, useNavigate } from "react-router"
 
-import { ChatLabels, LABEL_COLORS } from "@/components/chat-label"
+import { ChatLabels } from "@/components/chat-label"
 import { SearchField } from "@/components/search-field"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { LabelFilter } from "@/components/label-filter"
 import { ContactAvatar } from "@/components/contact-avatar"
 import { EmptyState, QueryState } from "@/components/query-state"
 import { RecipientField } from "@/components/recipient-field"
@@ -28,7 +29,6 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { t } from "@/i18n"
 import { useChats } from "@/lib/chats"
 import { devicePath } from "@/lib/current-device"
@@ -82,30 +82,12 @@ export function ConversationList({
           value={search}
           onChange={setSearch}
         />
-        {labels.length > 0 && (
-          <ToggleGroup
-            aria-label={t("Show only chats with a label")}
-            variant="outline"
-            size="sm"
-            spacing={1}
-            className="max-h-20 flex-wrap overflow-y-auto"
-            value={filter ? [filter.id] : []}
-            onValueChange={([id]) => setLabelId(id)}
-          >
-            {labels.map((label) => (
-              <ToggleGroupItem
-                key={label.id}
-                value={label.id}
-                className={cn(
-                  "h-6 max-w-full min-w-0 border-transparent px-2 text-xs aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-inset",
-                  LABEL_COLORS[label.color]
-                )}
-              >
-                <span className="truncate">{label.name}</span>
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        )}
+        <LabelFilter
+          title={t("Show only chats with a label")}
+          labels={labels}
+          value={filter?.id}
+          onChange={setLabelId}
+        />
       </div>
       <ScrollArea className="min-h-0 flex-1 px-2 pb-2">
         <QueryState query={chats} rows={6}>

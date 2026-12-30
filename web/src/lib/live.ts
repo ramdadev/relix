@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react"
 
 import { applyMessage, refreshChats, refreshMessages } from "@/lib/chats"
+import { refreshContacts } from "@/lib/contacts"
 import type { LiveEvent } from "@/lib/types"
 
 export type Presence = { available: boolean; time: string }
@@ -77,6 +78,7 @@ function receive(event: LiveEvent) {
     case "chats":
       if (event.device_id && (event.read || event.changed)) {
         refreshChats(event.device_id)
+        if (event.changed) refreshContacts(event.device_id)
       } else refreshMessages(event.device_id)
       break
     case "history":

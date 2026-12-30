@@ -17,7 +17,7 @@ import { t } from "@/i18n"
 import { api } from "@/lib/api"
 import { keys, useAction, useLabels } from "@/lib/queries"
 import type { Label } from "@/lib/types"
-import { LabelForm } from "@/pages/inbox/label-form"
+import { LabelForm } from "@/components/label-form"
 
 /** Creates, changes and deletes the labels themselves. */
 export function LabelsDialog() {

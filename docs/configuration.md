@@ -101,7 +101,7 @@ What people write is encrypted in the database with AES-256: the text of message
 **What it doesn't protect:**
 
 - Someone who controls the server, or has both files, can read everything.
-- Phone numbers, group IDs, times, message types and labels are readable in the database, and so are your contacts, the AI key, the keys and signing secret under Integrations, and the keys of your WhatsApp sessions. **Anyone with the database can use your linked WhatsApp accounts**, so keep protecting it.
+- Phone numbers, group IDs, times, message types and labels are readable in the database, and so are the contacts from your phone, the AI key, the keys and signing secret under Integrations, and the keys of your WhatsApp sessions. **Anyone with the database can use your linked WhatsApp accounts**, so keep protecting it.
 - Webhooks, Chatwoot, n8n and the AI provider receive messages as readable text.
 
 ---
@@ -159,4 +159,4 @@ curl -X DELETE http://localhost:8080/api/keys/{key} \
 # Response: {"revoked": true}
 ```
 
-Device keys can call any `POST /api/devices/{device_id}/...` or `GET /api/devices/{device_id}/...` endpoint. Attempts to use a device key on a different device or on global endpoints will be rejected with `403 Forbidden`.
+Device keys can call any `POST /api/devices/{device_id}/...` or `GET /api/devices/{device_id}/...` endpoint, so they can also read the chats and contacts of that number. Attempts to use a device key on a different device or on global endpoints will be rejected with `403 Forbidden`.

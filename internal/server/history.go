@@ -60,6 +60,18 @@ func (h *handler) listChats(w http.ResponseWriter, r *http.Request) {
 	jsonOK(w, map[string]any{"chats": chats})
 }
 
+func (h *handler) listContacts(w http.ResponseWriter, r *http.Request) {
+	if !h.knownDevice(w, r) {
+		return
+	}
+	contacts, err := h.mgr.Contacts(r.Context(), r.PathValue("id"), r.URL.Query().Get("all") == "true")
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, map[string]any{"contacts": contacts})
+}
+
 func (h *handler) listMessages(w http.ResponseWriter, r *http.Request) {
 	if !h.knownDevice(w, r) {
 		return

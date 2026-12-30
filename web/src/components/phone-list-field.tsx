@@ -1,5 +1,6 @@
 import { useId } from "react"
 
+import { ContactPicker } from "@/components/contact-picker"
 import {
   Field,
   FieldDescription,
@@ -15,18 +16,32 @@ export function PhoneListField({
   value,
   onChange,
   required = true,
+  contacts = true,
 }: {
   label: string
   value: string
   onChange: (value: string) => void
   required?: boolean
+  /** Offers to pick numbers from the contacts. */
+  contacts?: boolean
 }) {
   const id = useId()
   const { valid, invalid } = parsePhoneList(value)
 
   return (
     <Field data-invalid={invalid.length > 0 || undefined}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <div className="flex items-center justify-between gap-2">
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        {contacts && (
+          <ContactPicker
+            onPick={(phones) =>
+              onChange(
+                [...new Set([...valid, ...invalid, ...phones])].join("\n")
+              )
+            }
+          />
+        )}
+      </div>
       <Textarea
         id={id}
         value={value}

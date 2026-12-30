@@ -229,6 +229,17 @@ export type Chat = {
   last_message: ChatMessage
 }
 
+export type Contact = {
+  jid: string
+  phone: string
+  /** The custom name, or else the one from WhatsApp. */
+  name?: string
+  custom_name: string
+  labels: Label[]
+  /** In the phone's address book. */
+  saved: boolean
+}
+
 export type MessagePage = { messages: ChatMessage[]; has_more: boolean }
 
 export type HistorySettings = {

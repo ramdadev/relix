@@ -169,6 +169,7 @@ export default {
   "Type a page, a chat or a number.": "Ketik halaman, chat, atau nomor.",
   Chats: "Chat",
 
+  "Loading…": "Memuat…",
   // components/recipient-field.tsx
   To: "Kepada",
   "Pick a group.": "Pilih grup.",
@@ -180,7 +181,9 @@ export default {
   "Search the groups this number has joined.":
     "Cari grup yang diikuti nomor ini.",
   "Search groups…": "Cari grup…",
-  "No groups found.": "Grup tidak ditemukan.",
+  "Search contacts and groups": "Cari kontak dan grup",
+  "Pick a contact": "Pilih kontak",
+  "Search by name or number.": "Cari menurut nama atau nomor.",
 
   // components/route-error.tsx
   "This page crashed": "Halaman ini mengalami error",
@@ -467,9 +470,44 @@ export default {
   Follow: "Ikuti",
   "Look up": "Cari",
 
+  // components/contact-list.tsx
+  "Your contacts": "Kontak Anda",
+  "From the phone's address book, and the ones you add here.":
+    "Dari buku kontak di ponsel, dan yang Anda tambahkan di sini.",
+  "Search contacts": "Cari kontak",
+  "Show only contacts with a label": "Tampilkan hanya kontak dengan label",
+  "No contacts yet": "Belum ada kontak",
+  "Contacts appear after the phone has synced. You can also add one yourself.":
+    "Kontak muncul setelah ponsel selesai menyinkronkan. Anda juga bisa menambahkannya sendiri.",
+  "Try another name, number or label.": "Coba nama, nomor, atau label lain.",
+  "{count} contacts": "{count} kontak",
+  "Contact removed": "Kontak dihapus",
+  "Only in Relix": "Hanya di Relix",
+  "Send a message to {name}": "Kirim pesan ke {name}",
+  "Remove {name}": "Hapus {name}",
+  "Remove contact": "Hapus kontak",
+  "This deletes the name and labels from Relix. Messages are kept.":
+    "Nama dan labelnya dihapus dari Relix. Pesan tetap disimpan.",
+  "Add contact": "Tambah kontak",
+  "Saved in Relix only, not on the phone. The name is encrypted.":
+    "Hanya disimpan di Relix, tidak di ponsel. Namanya dienkripsi.",
+  "Contact saved": "Kontak disimpan",
+  "{number} is already in your contacts and gets this name.":
+    "{number} sudah ada di kontak Anda dan akan memakai nama ini.",
+  "Save contact": "Simpan kontak",
+
+  // components/contact-picker.tsx
+  "Pick contacts": "Pilih kontak",
+  "Their numbers are added to the list.": "Nomor mereka ditambahkan ke daftar.",
+  "Add someone on the Contacts page.": "Tambahkan seseorang di halaman Kontak.",
+  "Select all ({count})": "Pilih semua ({count})",
+  "Only the first {count} are shown. Search for others.":
+    "Hanya {count} pertama yang ditampilkan. Cari untuk melihat yang lain.",
+  "Add {count} contacts": "Tambah {count} kontak",
+
   // pages/contacts.tsx
-  "Check who's on WhatsApp, look someone up, or manage blocked numbers.":
-    "Periksa siapa yang ada di WhatsApp, cari seseorang, atau kelola nomor yang diblokir.",
+  "Your contacts, who's on WhatsApp, and blocked numbers.":
+    "Kontak Anda, siapa yang ada di WhatsApp, dan nomor yang diblokir.",
   "Check numbers": "Periksa nomor",
   "See which numbers are on WhatsApp.":
     "Lihat nomor mana yang terdaftar di WhatsApp.",
@@ -734,7 +772,7 @@ export default {
     "Skill yang tidak dipakai di semua chat muncul di sini.",
   "Manage skills": "Kelola skill",
 
-  // pages/inbox/chat-dialog.tsx
+  // components/chat-dialog.tsx
   "Name and labels": "Nama dan label",
   "Only you see these, in Relix. Nothing changes on WhatsApp.":
     "Hanya Anda yang melihatnya, di Relix. Tidak ada yang berubah di WhatsApp.",
@@ -782,7 +820,7 @@ export default {
   "Choose one on the left, or start a new chat.":
     "Pilih salah satu di sebelah kiri, atau mulai chat baru.",
 
-  // pages/inbox/label-form.tsx
+  // components/label-form.tsx
   "Label name": "Nama label",
   "New order": "Pesanan baru",
   Color: "Warna",

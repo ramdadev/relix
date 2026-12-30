@@ -3,6 +3,11 @@ import type { Messages } from "@/i18n"
 /** English needs no file of its own, except for texts that change with a count. */
 export default {
   "{count} numbers": { one: "{count} number", other: "{count} numbers" },
+  "{count} contacts": { one: "{count} contact", other: "{count} contacts" },
+  "Add {count} contacts": {
+    one: "Add {count} contact",
+    other: "Add {count} contacts",
+  },
   "{count} days": { one: "{count} day", other: "{count} days" },
   "{count} minutes": { one: "{count} minute", other: "{count} minutes" },
   "{count} seconds": { one: "{count} second", other: "{count} seconds" },

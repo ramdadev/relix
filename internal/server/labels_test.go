@@ -26,6 +26,7 @@ func TestLabels(t *testing.T) {
 		t.Errorf("labels = %s", body)
 	}
 	c.do("PUT", "/api/devices/628/chats/629", `{"name":"x"}`, http.StatusNotFound)
+	c.do("GET", "/api/devices/628/contacts", "", http.StatusNotFound)
 	c.do("DELETE", "/api/labels/"+label.ID, "", http.StatusOK)
 	c.do("DELETE", "/api/labels/"+label.ID, "", http.StatusNotFound)
 }

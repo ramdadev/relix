@@ -233,6 +233,13 @@ var mcpTools = slices.Concat(
 		),
 	),
 	toolGroup("people",
+		tool(reads, "list_contacts", "List contacts", "List the people in the phone's address book and those named or labelled in Relix. update_chat adds or renames one, in Relix only", "GET /api/devices/{id}/contacts",
+			mcpDeviceID,
+			may("search", "string", "Only people whose name or number contains this").onlyHere(),
+			may("label", "string", "Only people with this label, by name").onlyHere(),
+			may("all", "boolean", "Also people who aren't saved but whose WhatsApp name is known"),
+			may("limit", "integer", "How many, 50 unless given").onlyHere(),
+		).with(func(t *mcpTool) { t.shape = filterContacts }),
 		tool(reads, "check_phones", "Check phone numbers", "Check which phone numbers are on WhatsApp", "POST /api/devices/{id}/user/check", mcpDeviceID, need("phones", "strings", "Phone numbers with country code")),
 		tool(reads, "get_contact", "Look someone up", "Get the profile picture of a person", "POST /api/devices/{id}/user/info", mcpDeviceID, need("phone", "string", "Phone number with country code")),
 		tool(sets, "block_contact", "Block someone", "Block or unblock a person", "POST /api/devices/{id}/user/block", mcpDeviceID, need("phone", "string", "Phone number with country code"), need("action", "string", "What to do").oneOf("block", "unblock")),
@@ -356,6 +363,31 @@ func filterChats(args map[string]any, data any) any {
 		}
 	}
 	return map[string]any{"chats": chats, "total": matches}
+}
+
+func filterContacts(args map[string]any, data any) any {
+	result, _ := data.(map[string]any)
+	all, _ := result["contacts"].([]any)
+	search, _ := args["search"].(string)
+	label, _ := args["label"].(string)
+	limit := 50
+	if n, ok := args["limit"].(float64); ok && n >= 1 {
+		limit = int(min(n, 1000))
+	}
+	contacts, matches := []any{}, 0
+	for _, item := range all {
+		contact, _ := item.(map[string]any)
+		if search != "" && !contains(contact["name"], search) && !contains(contact["phone"], search) {
+			continue
+		}
+		if label != "" && !hasLabel(contact, label) {
+			continue
+		}
+		if matches++; len(contacts) < limit {
+			contacts = append(contacts, contact)
+		}
+	}
+	return map[string]any{"contacts": contacts, "total": matches}
 }
 
 func hasLabel(chat map[string]any, name string) bool {

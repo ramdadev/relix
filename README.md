@@ -51,6 +51,7 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 - **Per-device webhook** — each number can have its own webhook URL, changeable at any time
 - **Message history** — chats are saved encrypted for 30 days (configurable), including what you send from the phone, and older ones can be fetched from the phone
 - **Chat names and labels** — give chats your own name and coloured labels, and filter the inbox by them
+- **Contacts** — search the contacts of the linked phone, add your own in Relix, and pick them as recipients
 - **WebSocket events** — real-time events (messages, presence) via WebSocket
 - **Prometheus metrics** — `messages_sent`, `messages_received`, `webhook_deliveries`, `devices_connected`
 - **Group management** — create, update, join, leave, rename, describe, icon, settings, invite link
@@ -71,7 +72,7 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 - **Chatwoot integration** — forward messages to Chatwoot; contacts and conversations created automatically
 - **n8n integration** — post messages to n8n in WhatsApp Business API format
 - **Custom webhook template** — Go template to format the webhook body for any consumer
-- **MCP server** — let Claude, Cursor and other AI apps read chats, send messages and manage groups, with 65 tools and optional read-only access
+- **MCP server** — let Claude, Cursor and other AI apps read chats, send messages and manage groups, with 66 tools and optional read-only access
 - **IP allowlist** — restrict API access to specific IPs or CIDR ranges
 - **Webhook event filtering** — configure which event types are forwarded
 - **API key auth** — always required, with a global key or keys for one number
