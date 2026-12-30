@@ -92,7 +92,7 @@ func buildOpenAPISpec() map[string]any {
 					"summary":     "See how Relix and everything it talks to is doing",
 					"description": "Each part is `ok`, `warning`, `error` or `off` (not set up). `status` is the worst of them. Counts start with the server.",
 					"responses": map[string]any{"200": resp(map[string]any{
-						"status": "warning", "version": "1.5.0", "started_at": "2026-01-12T08:00:00Z", "memory": 48234496, "memory_of": "process",
+						"status": "warning", "version": "1.5.1", "started_at": "2026-01-12T08:00:00Z", "memory": 48234496, "memory_of": "process",
 						"database": map[string]any{"status": "ok", "type": "sqlite", "latency_ms": 0.4, "size": 12582912, "disk_free": 53687091200},
 						"numbers": []any{map[string]any{"id": "6281234567890", "label": "Shop", "status": "ok", "connection": "connected", "since": "2026-01-15T07:12:00Z", "drops": 1}},
 						"outbox":   map[string]any{"status": "ok", "queued": 0, "queue_failed": 0, "scheduled_overdue": 0, "scheduled_failed": 0, "broadcasts": 1, "broadcasts_paused": 0},
@@ -1378,7 +1378,7 @@ func buildOpenAPISpec() map[string]any {
 					"description": "`name` comes from the contacts of the linked phone. Status updates and channels are not listed.",
 					"parameters":  []any{idParam},
 					"responses": map[string]any{"200": resp(map[string]any{"chats": []any{map[string]any{
-						"chat": "628987654321@s.whatsapp.net", "name": "Budi", "custom_name": "", "labels": []any{labelExample}, "pinned": true, "archived": false, "unread": 1, "last_message": messageExample,
+						"chat": "628987654321@s.whatsapp.net", "name": "Budi", "custom_name": "", "labels": []any{labelExample}, "pinned": true, "archived": false, "muted": false, "unread": 1, "last_message": messageExample,
 					}}})},
 				},
 			},
@@ -1404,7 +1404,7 @@ func buildOpenAPISpec() map[string]any {
 					"description": "`name` and `labels` exist only in Relix. `pinned` and `archived` also change on the phone, so the number has to be connected. The other person sees none of it. Fields you leave out keep their value. `labels` is the full list of label IDs. An empty `name` brings back the name from WhatsApp. Archiving a chat unpins it, and pinning takes it out of the archive. WhatsApp allows 3 pinned chats, or 20 with WhatsApp Plus.",
 					"parameters":  []any{idParam, chatParam},
 					"requestBody": jsonBody(map[string]any{"name": "Budi (reseller)", "labels": []any{labelExample["id"]}, "pinned": true, "archived": false}),
-					"responses":   map[string]any{"200": resp(map[string]any{"custom_name": "Budi (reseller)", "labels": []any{labelExample}, "pinned": true, "archived": false})},
+					"responses":   map[string]any{"200": resp(map[string]any{"custom_name": "Budi (reseller)", "labels": []any{labelExample}, "pinned": true, "archived": false, "muted": false})},
 				},
 			},
 			"/api/labels": map[string]any{

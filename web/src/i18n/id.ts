@@ -5,6 +5,7 @@
 export default {
   // components/account-menu.tsx
   "Account and appearance": "Akun dan tampilan",
+  "Sound for new messages": "Bunyi pesan baru",
   "Change password": "Ganti kata sandi",
   "Sign out": "Keluar",
   "Change master password": "Ganti kata sandi utama",

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react"
 
 import { applyMessage, refreshChats, refreshMessages } from "@/lib/chats"
 import { refreshContacts } from "@/lib/contacts"
+import { announceMessage } from "@/lib/sound"
 import { refreshStatuses, STATUS_CHAT } from "@/lib/statuses"
 import type { LiveEvent } from "@/lib/types"
 
@@ -75,7 +76,10 @@ function receive(event: LiveEvent) {
       break
     case "chat":
       if (event.message.chat === STATUS_CHAT) refreshStatuses(event.device_id)
-      else applyMessage(event.device_id, event.message)
+      else {
+        applyMessage(event.device_id, event.message)
+        if (event.new) announceMessage(event.device_id, event.message)
+      }
       break
     case "chats":
       if (event.device_id && (event.read || event.changed)) {

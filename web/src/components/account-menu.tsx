@@ -1,4 +1,6 @@
 import {
+  BellIcon,
+  BellOffIcon,
   KeyRoundIcon,
   LanguagesIcon,
   LogOutIcon,
@@ -27,6 +29,7 @@ import {
 } from "@/components/ui/dialog"
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -42,10 +45,12 @@ import { FieldGroup } from "@/components/ui/field"
 import { t } from "@/i18n"
 import { auth } from "@/lib/api"
 import { useAction } from "@/lib/queries"
+import { setSound, useSound } from "@/lib/sound"
 
 export function AccountMenu() {
   const [changing, setChanging] = useState(false)
   const signOut = useAction(auth.logout)
+  const sound = useSound()
 
   return (
     <>
@@ -62,7 +67,7 @@ export function AccountMenu() {
         >
           <UserIcon />
         </DropdownMenuTrigger>
-        <DropdownMenuContent className="min-w-52" align="end">
+        <DropdownMenuContent className="min-w-60" align="end">
           <DropdownMenuGroup>
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
@@ -74,6 +79,13 @@ export function AccountMenu() {
               </DropdownMenuSubContent>
             </DropdownMenuSub>
             <ThemeSubmenu />
+            <DropdownMenuCheckboxItem
+              checked={sound}
+              onCheckedChange={setSound}
+            >
+              {sound ? <BellIcon /> : <BellOffIcon />}
+              {t("Sound for new messages")}
+            </DropdownMenuCheckboxItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>

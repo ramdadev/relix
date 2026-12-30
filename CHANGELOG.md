@@ -2,6 +2,16 @@
 
 The notes under a version become its GitHub release.
 
+## v1.5.1
+
+### Highlights
+
+- **A sound for new messages** while the dashboard is open. It stays quiet for the chat you are reading and for chats that are archived or muted on WhatsApp. Turn it off in the account menu. See [Sound](https://github.com/ramdadev/relix/blob/main/docs/dashboard.md#sound).
+
+### Also new
+
+- `GET /api/devices/{id}/chats` has `muted`, and the `chat` event on the WebSocket has `new`. See [API](https://github.com/ramdadev/relix/blob/main/docs/api.md#websocket-events).
+
 ## v1.5.0
 
 ### Highlights

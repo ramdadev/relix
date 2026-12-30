@@ -32,6 +32,7 @@ var (
 type ChatPlace struct {
 	Pinned   bool `json:"pinned"`
 	Archived bool `json:"archived"`
+	Muted    bool `json:"muted"` // only follows the phone
 }
 
 // chatPlaces returns the pinned and archived chats. whatsmeow keeps these up to date, from the
@@ -40,7 +41,7 @@ func (m *Manager) chatPlaces(ctx context.Context, d *device) (map[string]ChatPla
 	if d.wac.Store.ID == nil {
 		return nil, nil
 	}
-	rows, err := m.db.QueryContext(ctx, m.rewrite(`SELECT chat_jid, pinned, archived FROM whatsmeow_chat_settings WHERE our_jid = ?`), d.wac.Store.ID.String())
+	rows, err := m.db.QueryContext(ctx, m.rewrite(`SELECT chat_jid, pinned, archived, muted_until FROM whatsmeow_chat_settings WHERE our_jid = ?`), d.wac.Store.ID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -49,9 +50,11 @@ func (m *Manager) chatPlaces(ctx context.Context, d *device) (map[string]ChatPla
 	for rows.Next() {
 		var chat string
 		var place ChatPlace
-		if err := rows.Scan(&chat, &place.Pinned, &place.Archived); err != nil {
+		var mutedUntil int64 // negative = always
+		if err := rows.Scan(&chat, &place.Pinned, &place.Archived, &mutedUntil); err != nil {
 			return nil, err
 		}
+		place.Muted = mutedUntil < 0 || mutedUntil > time.Now().Unix()
 		if jid, err := types.ParseJID(chat); err == nil {
 			stored[jid] = place
 		}
@@ -64,7 +67,11 @@ func (m *Manager) chatPlaces(ctx context.Context, d *device) (map[string]ChatPla
 	for jid, place := range stored {
 		chat := d.phoneJID(jid, types.EmptyJID).String()
 		// A chat can be there under its number and its hidden ID. The one the phone uses counts.
-		if _, twice := places[chat]; twice && (jid.Server == types.HiddenUserServer) != hiddenFirst {
+		other, twice := places[chat]
+		place.Muted = place.Muted || other.Muted
+		if twice && (jid.Server == types.HiddenUserServer) != hiddenFirst {
+			other.Muted = place.Muted
+			places[chat] = other
 			continue
 		}
 		place.Pinned = place.Pinned && !place.Archived
@@ -104,6 +111,23 @@ func (d *device) storePlace(ctx context.Context, chat types.JID, pinned, archive
 // placeChanged follows a chat that was pinned or archived on the phone or another device.
 func (d *device) placeChanged(ctx context.Context, chat types.JID, pinned, archived *bool) error {
 	err := d.storePlace(ctx, chat, pinned, archived)
+	d.mgr.announce("chats", d.number(), map[string]any{"changed": d.phoneJID(chat, types.EmptyJID).String()})
+	return err
+}
+
+// muteChanged follows a chat that was muted or unmuted on the phone.
+func (d *device) muteChanged(ctx context.Context, chat types.JID) error {
+	settings := d.wac.Store.ChatSettings
+	if settings == nil {
+		return nil
+	}
+	stored, err := settings.GetChatSettings(ctx, chat) // whatsmeow has just changed it
+	if err != nil {
+		return err
+	}
+	for _, address := range d.chatAddresses(ctx, chat) {
+		err = errors.Join(err, settings.PutMutedUntil(ctx, address, stored.MutedUntil))
+	}
 	d.mgr.announce("chats", d.number(), map[string]any{"changed": d.phoneJID(chat, types.EmptyJID).String()})
 	return err
 }

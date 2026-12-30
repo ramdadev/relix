@@ -28,7 +28,7 @@ Use HTTPS if the server is reachable from the internet, so the password isn't se
 
 ## What you can do
 
-The top bar shows the page you are on and the number you are working with, which you can switch there. Search with **Ctrl K** (**⌘ K** on a Mac) to jump to a page, a chat or a number. The account menu on the right changes the language, the theme and the password, and signs you out.
+The top bar shows the page you are on and the number you are working with, which you can switch there. Search with **Ctrl K** (**⌘ K** on a Mac) to jump to a page, a chat or a number. The account menu on the right changes the language, the theme, the sound for new messages and the password, and signs you out.
 
 | Page | Features |
 |------|----------|
@@ -56,6 +56,14 @@ The dashboard is available in English and Indonesian. It starts in the language 
 Some texts stay in English: the endpoint descriptions in the API playground, which come from the API itself, and less common error messages from the server.
 
 Want to add another? See [Adding a language](#adding-a-language).
+
+## Sound
+
+The dashboard plays a short sound when a message comes in, for all your numbers and on every page.
+
+- **It stays quiet** for the chat you are reading, for what you send yourself, and for chats that are archived or muted on WhatsApp. Several messages at once make one sound.
+- **Sound for new messages** in the account menu turns it off or on, for this browser only.
+- **The dashboard has to be open** in a tab, which may be in the background. Browsers allow sound only after you clicked or typed something on the page.
 
 ## Pinned and archived chats
 

@@ -39,7 +39,7 @@ Needs the global API key, and shows the details behind the [Server health](dashb
 ```json
 {
   "status": "warning",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "started_at": "2026-01-12T08:00:00Z",
   "memory": 48234496,
   "memory_of": "process",
@@ -145,7 +145,7 @@ new WebSocket("wss://relix.example.com/ws", ["relix", `key.${key}`])
 
 **Event types:**
 - all [webhook events](webhooks.md#events), such as `message`, `receipt` and `connection`, with the same fields and whatever is chosen for the webhook
-- `chat` — a [saved message](#message-history) is new or changed (sent, received, edited, reacted to, revoked, starred, pinned); `message` holds it as in [Read a Chat](#read-a-chat). Its `chat` is `status@broadcast` for [your own status](#list-your-statuses)
+- `chat` — a [saved message](#message-history) is new or changed (sent, received, edited, reacted to, revoked, starred, pinned); `new` is `true` when it is new, and `message` holds it as in [Read a Chat](#read-a-chat). Its `chat` is `status@broadcast` for [your own status](#list-your-statuses)
 - `chats` — the chats of a number changed as a whole, so load them again. `read` names the chat when only its unread count was reset; `changed` names the chat whose [name or labels](#change-a-chat) changed. Without `device_id` it concerns all numbers
 - `history` — the phone answered a [request for older messages](#get-older-messages-from-the-phone); `added` is how many were new, and `status` what the phone says it has left: `more`, `end`, `no_access` (it has more but won't share them), or empty when it doesn't say
 
@@ -928,6 +928,7 @@ GET /api/devices/{id}/chats
       "labels": [{ "id": "0b9f6a52-6c1e-4b7e-9f0a-3d2c1b4a5e6f", "name": "New order", "color": "orange" }],
       "pinned": true,
       "archived": false,
+      "muted": false,
       "unread": 1,
       "last_message": {
         "id": "3EB0C767D26A1B2E4F",
@@ -944,7 +945,7 @@ GET /api/devices/{id}/chats
 }
 ```
 
-The most recent chat comes first, up to 1000 chats. `name` is missing for groups and for people without a known name. If you [gave the chat a name](#change-a-chat), `name` and `custom_name` both hold it. `pinned` and `archived` are the same as on the phone; pinned chats are not moved to the front of this list.
+The most recent chat comes first, up to 1000 chats. `name` is missing for groups and for people without a known name. If you [gave the chat a name](#change-a-chat), `name` and `custom_name` both hold it. `pinned`, `archived` and `muted` are the same as on the phone; pinned chats are not moved to the front of this list.
 
 ### Read a Chat
 
@@ -986,7 +987,7 @@ Content-Type: application/json
 { "name": "Budi (reseller)", "labels": ["0b9f6a52-6c1e-4b7e-9f0a-3d2c1b4a5e6f"], "pinned": true }
 ```
 
-The name and labels exist in Relix only. `pinned` and `archived` also change on the phone. Fields you leave out keep their value. Returns the new `custom_name`, `labels`, `pinned` and `archived`.
+The name and labels exist in Relix only. `pinned` and `archived` also change on the phone. Fields you leave out keep their value. Returns the new `custom_name`, `labels`, `pinned`, `archived` and `muted`.
 
 | Field | Description |
 |-------|-------------|

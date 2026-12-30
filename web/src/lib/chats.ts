@@ -39,6 +39,13 @@ export const useAllChats = (deviceIds: string[]) =>
     }),
   })
 
+/** Whether WhatsApp keeps quiet about new messages in this chat. */
+export async function isQuiet(deviceId: string, chat: string) {
+  const chats = await queryClient.ensureQueryData(chatsQuery(deviceId))
+  const known = chats.find((item) => item.chat === chat)
+  return Boolean(known && (known.muted || known.archived))
+}
+
 type Thread = InfiniteData<MessagePage, string | undefined>
 
 /** The messages of a chat, oldest first. The next page holds older ones. */

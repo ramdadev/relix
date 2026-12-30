@@ -393,8 +393,10 @@ func (d *device) handleHistoryEvent(evt any) {
 		err = d.placeChanged(ctx, v.JID, proto.Bool(v.Action.GetPinned()), nil)
 	case *events.Archive:
 		err = d.placeChanged(ctx, v.JID, nil, proto.Bool(v.Action.GetArchived()))
+	case *events.Mute:
+		err = d.muteChanged(ctx, v.JID)
 	case *events.AppStateSyncComplete:
-		if v.Name == appstate.WAPatchRegularLow { // pinned and archived chats, after linking
+		if v.Name == appstate.WAPatchRegularLow || v.Name == appstate.WAPatchRegularHigh { // pinned, archived and muted chats, after linking
 			d.mgr.announce("chats", id, nil)
 		}
 	case *events.ClearChat:

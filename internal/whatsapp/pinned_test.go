@@ -12,6 +12,7 @@ import (
 	"go.mau.fi/whatsmeow/appstate"
 	"go.mau.fi/whatsmeow/proto/waAdv"
 	"go.mau.fi/whatsmeow/proto/waSyncAction"
+	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
@@ -95,6 +96,15 @@ func testPlaces(t *testing.T, m *Manager) {
 	d.handleEvent(&events.Pin{JID: hidden, Action: &waSyncAction.PinAction{Pinned: no}})
 	if got := place(); got != (ChatPlace{}) {
 		t.Errorf("neither anymore = %+v", got)
+	}
+
+	// Muted on the phone.
+	for _, until := range []time.Time{store.MutedForever, time.Now().Add(time.Hour), time.Now().Add(-time.Hour), {}} {
+		must(settings.PutMutedUntil(ctx, hidden, until)) // as whatsmeow does before the event
+		d.handleEvent(&events.Mute{JID: hidden})
+		if got, want := place().Muted, until.Equal(store.MutedForever) || until.After(time.Now()); got != want {
+			t.Errorf("muted until %v = %v", until, got)
+		}
 	}
 
 	// From Relix, for both addresses.

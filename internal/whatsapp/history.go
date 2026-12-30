@@ -552,7 +552,7 @@ func (m *Manager) addMessage(ctx context.Context, deviceID string, s storedMessa
 	m.history.writeMu.Unlock()
 	if added && (s.expires == 0 || s.expires > time.Now().Unix()) {
 		s.Time = time.Unix(s.Time.Unix(), 0).UTC()
-		m.announce("chat", deviceID, map[string]any{"message": s.Message})
+		m.announce("chat", deviceID, map[string]any{"message": s.Message, "new": true})
 	}
 	return err
 }

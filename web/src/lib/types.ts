@@ -332,6 +332,8 @@ export type Chat = {
   labels: Label[]
   pinned: boolean
   archived: boolean
+  /** On the phone; Relix can't change it. */
+  muted: boolean
   unread: number
   last_message: ChatMessage
 }
@@ -385,7 +387,7 @@ export type LiveEvent =
       time: string
     }
   /** A message is new, or something about it changed. */
-  | { event: "chat"; device_id: string; message: ChatMessage }
+  | { event: "chat"; device_id: string; message: ChatMessage; new?: boolean }
   /**
    * Chats changed as a whole. Without a number, that goes for all of them.
    * `read` names a chat of which only the unread count was reset, and
