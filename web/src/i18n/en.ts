@@ -38,4 +38,30 @@ export default {
     one: "Send to {count} person?",
     other: "Send to {count} people?",
   },
+  "{count} hours": { one: "{count} hour", other: "{count} hours" },
+  "{count} numbers start with 0.": {
+    one: "{count} number starts with 0.",
+    other: "{count} numbers start with 0.",
+  },
+  "{count} people get a message.": {
+    one: "{count} person gets a message.",
+    other: "{count} people get a message.",
+  },
+  "{count} rows are left out, because this isn't a phone number with country code: {examples}":
+    {
+      one: "{count} row is left out, because this isn't a phone number with country code: {examples}",
+      other:
+        "{count} rows are left out, because this isn't a phone number with country code: {examples}",
+    },
+  "{count} rows repeat a number, so some people get more than one message.": {
+    one: "{count} row repeats a number, so someone gets more than one message.",
+    other:
+      "{count} rows repeat a number, so some people get more than one message.",
+  },
+  "{count} people have an empty cell for a tag in the message, so that part stays blank.":
+    {
+      one: "{count} person has an empty cell for a tag in the message, so that part stays blank.",
+      other:
+        "{count} people have an empty cell for a tag in the message, so that part stays blank.",
+    },
 } satisfies Messages

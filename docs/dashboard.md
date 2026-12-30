@@ -36,7 +36,7 @@ The top bar shows the page you are on and the number you are working with, which
 | Devices | Link a number by QR code or pairing code, label it, change its webhook URL, reconnect, remove |
 | Inbox | Saved chats, updated live: reply, react, edit, delete, star, pin, forward, mark as read, download media, load older messages, name and label chats, set the AI per chat |
 | Send message | Text, image, video, audio, document, sticker, location, contact, poll, mention, buttons (experimental) |
-| Broadcast | Send one text to many numbers |
+| Broadcast | Send a personal message to many people from a list or CSV file, pause or cancel it, see who got and read it |
 | Scheduled & queue | Create, follow and cancel scheduled or queued messages |
 | Status | Post a text, photo, video or voice status, choose who sees it, see the ones you posted, delete them |
 | Groups | Create, join, leave, edit details, permissions, members, invite link |
@@ -88,6 +88,24 @@ The Contacts page lists the people in the phone's address book, and the ones you
 
 Only message people who expect it: WhatsApp blocks numbers that send unwanted broadcasts.
 
+## Broadcasts
+
+A broadcast sends one message to up to 10,000 people, one after another. It runs on the server: you can close the page, and it goes on after a restart of Relix.
+
+1. **Recipients:** type or pick numbers, or choose a CSV file. Excel and Google Sheets can save a list as CSV. The first row holds the names of the columns. If numbers start with 0, enter the country code that replaces it.
+2. **Message:** click a tag such as `{name}` to insert the value of that column for each person. The preview shows what everyone gets. Text in braces is always a tag, so a broadcast with one that has no column can't start. You can add a file of up to 50 MB: JPEG, PNG and MP4 show in the chat, others arrive as a document.
+3. **Pace:** the pause between messages is a different one each time. The daily limit counts all broadcasts of the number that you haven't deleted. Outside the sending hours the broadcast waits.
+
+The report shows for each person whether the message was sent, delivered or read, or why it failed, and can be downloaded as CSV.
+
+- **Numbers without WhatsApp are skipped**, and don't count towards the daily limit.
+- **After 5 failures in a row** Relix pauses the broadcast. Check the number on the phone before you resume.
+- **Nobody gets a message twice after a crash.** The one message that was on its way is marked as failed, because it may or may not have arrived.
+- **A number sends one broadcast at a time.** Another one waits, unless the first has to wait for its hours or limit.
+- **A slow pace lowers the risk of a ban, but doesn't remove it.** Only write to people who expect it.
+
+Messages, values and files are stored [encrypted](configuration.md#encryption), phone numbers are not. The file is deleted when the broadcast ends, the rest when you delete the broadcast.
+
 ## Message history
 
 Relix saves the messages of each linked number, so the inbox is still there after a restart. That includes messages sent from the phone, through the API and by the AI.
@@ -112,7 +130,6 @@ What people write is stored encrypted. See [Encryption](configuration.md#encrypt
 
 ## Good to know
 
-- **Broadcasts need the page open.** Closing the tab ends the request and stops the remaining sends.
 - **Forward and download** work for as long as Relix has the message.
 - **Reverse proxies** must forward WebSocket upgrades on `/ws`, or live updates won't arrive.
 

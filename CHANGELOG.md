@@ -2,6 +2,20 @@
 
 The notes under a version become its GitHub release.
 
+## Unreleased
+
+### Highlights
+
+- **Broadcasts run on the server.** You can close the page, pause, resume or cancel them, and they go on after a restart. See [Broadcasts](https://github.com/ramdadev/relix/blob/main/docs/dashboard.md#broadcasts).
+- **Personal messages:** take the recipients from a CSV file and use its columns in the text, such as `Hi {name}`, with a preview for each person. A photo, video or document can go along.
+- **A report per person:** sent, delivered, read, failed with the reason, or not on WhatsApp. It can be downloaded as CSV.
+- **A careful pace:** random pauses, a daily limit and sending hours. Relix skips numbers without WhatsApp and pauses after 5 failures in a row.
+- Also in the [API](https://github.com/ramdadev/relix/blob/main/docs/api.md#broadcasts) and as the MCP tools `list_broadcasts`, `get_broadcast` and `change_broadcast`.
+
+### Changed
+
+- The MCP tool `send_to_many` starts a broadcast instead of waiting until everything is sent. `min_delay` and `max_delay`, in seconds, replace `delay_ms`.
+
 ## v1.3.0
 
 ### Highlights

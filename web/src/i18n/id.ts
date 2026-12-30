@@ -415,31 +415,145 @@ export default {
   "Enter an API key and a model to try it.":
     "Masukkan API key dan model untuk mencobanya.",
 
-  // pages/broadcast.tsx
+  // pages/broadcast/index.tsx
+  "New broadcast": "Broadcast baru",
+  "Send a personal message to many people, one after another.":
+    "Kirim pesan personal ke banyak orang, satu per satu.",
+  "No broadcast yet": "Belum ada broadcast",
+  "Write one text, take the recipients from a list or a CSV file, and see who got it and who read it.":
+    "Tulis satu teks, ambil penerima dari daftar atau file CSV, lalu lihat siapa yang menerima dan membacanya.",
+  Progress: "Kemajuan",
+  Started: "Dimulai",
+  "{done} of {total}": "{done} dari {total}",
+
+  // components/status-badge.tsx (broadcast)
+  Running: "Berjalan",
+  Paused: "Dijeda",
+  Finished: "Selesai",
+  Delivered: "Sampai",
+  Read: "Dibaca",
+  "Not on WhatsApp": "Tidak ada di WhatsApp",
+
+  // lib/broadcasts.ts
   "{count} seconds": "{count} detik",
   "{count} minutes": "{count} menit",
-  "Send the same text to many people, one after another.":
-    "Kirim teks yang sama ke banyak orang, satu per satu.",
-  "Everyone gets the same text.": "Semua orang menerima teks yang sama.",
+  "{count} hours": "{count} jam",
+  "Column {number}": "Kolom {number}",
+  "(empty)": "(kosong)",
+
+  // pages/broadcast/audience.tsx
+  "CSV file": "File CSV",
   Recipients: "Penerima",
-  "Seconds between messages": "Jeda antarpesan (detik)",
-  "One second less": "Kurangi satu detik",
-  "One second more": "Tambah satu detik",
-  "WhatsApp can ban numbers that send many messages quickly.":
-    "WhatsApp bisa memblokir nomor yang mengirim banyak pesan dengan cepat.",
-  "Send broadcast": "Kirim broadcast",
+  "In Excel or Google Sheets, save the list as CSV. The first row holds the names of the columns, which become tags for the message.":
+    "Di Excel atau Google Sheets, simpan daftarnya sebagai CSV. Baris pertama berisi nama kolom, yang menjadi tag untuk pesan.",
+  "Column with the phone numbers": "Kolom berisi nomor telepon",
+  "Country code instead of the 0": "Kode negara pengganti angka 0",
+  "{count} numbers start with 0.": "{count} nomor diawali 0.",
+  "{count} people get a message.": "{count} orang menerima pesan.",
+  "{count} rows are left out, because this isn't a phone number with country code: {examples}":
+    "{count} baris dilewati karena ini bukan nomor telepon dengan kode negara: {examples}",
+  "{count} rows repeat a number, so some people get more than one message.":
+    "{count} baris berisi nomor yang berulang, jadi sebagian orang menerima lebih dari satu pesan.",
+
+  // pages/broadcast/pace.tsx
+  "Use 1 to 3600 seconds, the shortest pause first.":
+    "Isi 1 sampai 3600 detik, jeda terpendek lebih dulu.",
+  "Use a number of 1 or more.": "Isi angka 1 atau lebih.",
+  "Choose two different times.": "Pilih dua waktu yang berbeda.",
+  "Pause between messages": "Jeda antarpesan",
+  "Shortest pause": "Jeda terpendek",
+  "Longest pause": "Jeda terpanjang",
+  seconds: "detik",
+  to: "sampai",
+  "Different each time, as when a person sends them.":
+    "Berbeda setiap kali, seperti saat orang mengirimnya sendiri.",
+  "Daily limit": "Batas harian",
+  "For all broadcasts of this number together. The rest goes out the next day.":
+    "Untuk semua broadcast nomor ini. Sisanya dikirim hari berikutnya.",
+  "Messages a day": "Pesan per hari",
+  "a day": "per hari",
+  "Only at certain hours": "Hanya pada jam tertentu",
+  "Outside them it waits. The times are in your time zone.":
+    "Di luar jam itu, pengiriman menunggu. Jam mengikuti zona waktu Anda.",
+  "Send from": "Kirim dari",
+  "Send until": "Kirim sampai",
+
+  // pages/broadcast/new.tsx
+  "Broadcast started": "Broadcast dimulai",
+  "It runs on the server, so you can close this page once it has started.":
+    "Berjalan di server, jadi halaman ini boleh ditutup setelah dimulai.",
+  "Only write to people who expect it. WhatsApp blocks numbers that get reported.":
+    "Kirim hanya ke orang yang memang menunggunya. WhatsApp memblokir nomor yang dilaporkan.",
+  "A broadcast can have at most {count} recipients.":
+    "Satu broadcast paling banyak {count} penerima.",
+  "Only for you, to find it again.":
+    "Hanya untuk Anda, agar mudah dicari lagi.",
+  "File (optional)": "File (opsional)",
+  "The file can be at most 50 MB.": "Ukuran file paling besar 50 MB.",
+  "JPEG, PNG and MP4 files show in the chat, others arrive as a document. The message becomes the caption.":
+    "File JPEG, PNG, dan MP4 tampil di chat, yang lain dikirim sebagai dokumen. Pesan menjadi keterangannya.",
+  "What each person receives.": "Yang diterima setiap orang.",
+  "{count} people have an empty cell for a tag in the message, so that part stays blank.":
+    "{count} orang punya sel kosong untuk tag di pesan, jadi bagian itu akan kosong.",
+  Pace: "Kecepatan",
+  "Slow and spread out lowers the risk of a ban, but doesn't remove it. Numbers without WhatsApp are skipped.":
+    "Mengirim pelan dan tersebar menurunkan risiko diblokir, tetapi tidak menghilangkannya. Nomor tanpa WhatsApp dilewati.",
+  "Start broadcast": "Mulai broadcast",
   "Send to {count} people?": "Kirim ke {count} orang?",
-  "This takes about {duration}. Keep this page open: closing it stops the broadcast.":
-    "Butuh waktu sekitar {duration}. Biarkan halaman ini terbuka: menutupnya akan menghentikan broadcast.",
   Send: "Kirim",
-  Results: "Hasil",
-  "{sent} of {total} sent": "{sent} dari {total} terkirim",
-  "What happened to each message.": "Hasil pengiriman setiap pesan.",
+  "With the daily limit, this takes at least {count} days. You can pause or cancel it at any time.":
+    "Dengan batas harian, ini butuh paling sedikit {count} hari. Anda bisa menjeda atau membatalkannya kapan saja.",
+  "This takes about {duration} of sending time. You can pause or cancel it at any time.":
+    "Butuh waktu kirim sekitar {duration}. Anda bisa menjeda atau membatalkannya kapan saja.",
+  "There is no column for {tags}.": "Tidak ada kolom untuk {tags}.",
+  "Click a tag to put that person's value at the cursor.":
+    "Klik tag untuk menaruh nilai orang itu di posisi kursor.",
+  "To write something personal, such as a name, take the recipients from a CSV file.":
+    "Untuk menulis hal personal seperti nama, ambil penerima dari file CSV.",
+  "Previous person": "Orang sebelumnya",
+  "Next person": "Orang berikutnya",
+  "Write a message to see it here.": "Tulis pesan untuk melihatnya di sini.",
+
+  // pages/broadcast/detail.tsx
+  "Started {time}": "Dimulai {time}",
+  "Broadcast deleted": "Broadcast dihapus",
+  Resume: "Lanjutkan",
+  "Cancel this broadcast?": "Batalkan broadcast ini?",
+  "Messages that haven't gone out are never sent. The report stays.":
+    "Pesan yang belum terkirim tidak akan pernah dikirim. Laporannya tetap ada.",
+  "Cancel broadcast": "Batalkan broadcast",
+  "Download report": "Unduh laporan",
+  "Delete this broadcast?": "Hapus broadcast ini?",
+  "This deletes the report. Messages that were sent stay in the chats.":
+    "Laporannya akan dihapus. Pesan yang sudah terkirim tetap ada di chat.",
+  "This number is offline. The broadcast goes on once it's back.":
+    "Nomor ini sedang offline. Broadcast berlanjut setelah tersambung lagi.",
+  "Outside the sending hours. It goes on at {time}.":
+    "Di luar jam kirim. Berlanjut pada {time}.",
+  "The daily limit is reached. It goes on at {time}.":
+    "Batas harian sudah tercapai. Berlanjut pada {time}.",
+  "Another broadcast of this number goes first.":
+    "Broadcast lain dari nomor ini berjalan lebih dulu.",
+  "WhatsApp didn't answer. It tries again at {time}.":
+    "WhatsApp tidak menjawab. Dicoba lagi pada {time}.",
+  "Not sent": "Tidak terkirim",
+  Filter: "Saring",
+  "Read only shows for people who have read receipts turned on. Groups stay at sent.":
+    "Status dibaca hanya muncul untuk orang yang mengaktifkan laporan dibaca. Grup tetap berstatus terkirim.",
+  "Nobody here": "Tidak ada siapa pun",
+  "No message has this status now.": "Belum ada pesan dengan status ini.",
   Number: "Nomor",
-  Result: "Hasil",
-  "No broadcast yet": "Belum ada broadcast",
-  "Results appear here once every message has been tried.":
-    "Hasil muncul di sini setelah semua pesan dicoba.",
+  "Sent at": "Dikirim pada",
+  "Page {page} of {pages}": "Halaman {page} dari {pages}",
+  Previous: "Sebelumnya",
+  Next: "Berikutnya",
+  "{min} to {max} seconds between messages":
+    "Jeda {min} sampai {max} detik antarpesan",
+  "At most {limit} messages a day": "Paling banyak {limit} pesan per hari",
+  "No daily limit": "Tanpa batas harian",
+  "From {from} to {until} ({zone})": "Dari {from} sampai {until} ({zone})",
+  "server time": "waktu server",
+  "At any time of day": "Kapan saja",
 
   // pages/channels.tsx
   "Unnamed channel": "Saluran tanpa nama",
@@ -1286,6 +1400,20 @@ export default {
     "Status ini hilang dari WhatsApp untuk semua orang.",
 
   // What the server answers. Messages that are not listed stay in English.
+  "This number isn't on WhatsApp.": "Nomor ini tidak ada di WhatsApp.",
+  "Relix stopped while sending this, so it may or may not have arrived.":
+    "Relix berhenti saat mengirim ini, jadi pesannya bisa saja sampai atau tidak.",
+  "WhatsApp didn't confirm this message, so it may or may not have arrived.":
+    "WhatsApp tidak mengonfirmasi pesan ini, jadi bisa saja sampai atau tidak.",
+  "Paused because 5 messages in a row failed. Check the number on the phone before you resume.":
+    "Dijeda karena 5 pesan berturut-turut gagal. Periksa nomor ini di ponsel sebelum melanjutkan.",
+  "Paused because WhatsApp kept refusing to look up numbers or take the file.":
+    "Dijeda karena WhatsApp terus menolak mengecek nomor atau menerima file.",
+  "the broadcast has already ended": "broadcast ini sudah berakhir",
+  "broadcast not found": "broadcast tidak ditemukan",
+  "cancel the broadcast before you delete it":
+    "batalkan broadcast sebelum menghapusnya",
+  "link this number to WhatsApp first": "tautkan nomor ini ke WhatsApp dulu",
   "this number is not connected": "Nomor ini tidak terhubung.",
   "device not found": "Perangkat tidak ditemukan.",
   "status not found": "Status tidak ditemukan.",

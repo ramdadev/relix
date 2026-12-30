@@ -6,7 +6,10 @@ import type {
   AiMessage,
   AiSkill,
   AiState,
-  BlastResult,
+  Broadcast,
+  BroadcastPerson,
+  BroadcastResult,
+  BroadcastSettings,
   Chat,
   ChatAi,
   Contact,
@@ -21,6 +24,7 @@ import type {
   PhoneCheck,
   PrivacySettings,
   QueuedMessage,
+  RecipientStatus,
   ScheduledMessage,
   SendResult,
   Integrations,
@@ -429,8 +433,44 @@ export function deviceApi(deviceId: string) {
     }) => post<{ sent: boolean }>("/send/buttons", body),
     forward: (message_id: string, to: string) =>
       post<{ forwarded: boolean }>("/send/forward", { message_id, to }),
-    blast: (body: { phones: string[]; message: string; delay_ms: number }) =>
-      post<{ results: BlastResult[] }>("/send/blast", body),
+    broadcasts: () =>
+      get<{ broadcasts: Broadcast[] }>("/broadcasts").then(
+        (data) => data.broadcasts
+      ),
+    broadcast: (id: string) => get<Broadcast>(`/broadcasts/${id}`),
+    broadcastResults: (
+      id: string,
+      status: RecipientStatus | "all",
+      limit: number,
+      offset: number
+    ) =>
+      get<{ recipients: BroadcastResult[] }>(
+        `/broadcasts/${id}/recipients${query({
+          ...(status !== "all" && { status }),
+          limit: String(limit),
+          offset: String(offset),
+        })}`
+      ).then((data) => data.recipients),
+    startBroadcast: (
+      body: BroadcastSettings & {
+        name: string
+        message: string
+        recipients: BroadcastPerson[]
+      },
+      file?: File
+    ) => {
+      if (!file) return post<Broadcast>("/broadcasts", body)
+      const form = new FormData()
+      form.set("data", JSON.stringify(body))
+      form.set("file", file)
+      return post<Broadcast>("/broadcasts", form)
+    },
+    changeBroadcast: (id: string, action: "pause" | "resume" | "cancel") =>
+      post<Broadcast>(`/broadcasts/${id}/${action}`),
+    deleteBroadcast: (id: string) =>
+      request<{ deleted: boolean }>("DELETE", `${base}/broadcasts/${id}`),
+    /** Where the browser downloads the report. */
+    broadcastReportUrl: (id: string) => `${base}/broadcasts/${id}/report`,
     sendTextStatus: (
       text: string,
       background_color: number,

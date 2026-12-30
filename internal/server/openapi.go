@@ -60,6 +60,7 @@ func buildOpenAPISpec() map[string]any {
 			map[string]any{"name": "System", "description": "Health, metrics, WebSocket, MCP"},
 			map[string]any{"name": "Devices", "description": "Device lifecycle management"},
 			map[string]any{"name": "Send", "description": "Outbound messaging"},
+			map[string]any{"name": "Broadcasts", "description": "Personal messages to many people, in the background"},
 			map[string]any{"name": "Messages", "description": "Message actions (read, revoke, react, edit, pin, star, download)"},
 			map[string]any{"name": "History", "description": "Stored chats and messages"},
 			map[string]any{"name": "AI", "description": "Automatic replies"},
@@ -520,7 +521,7 @@ func buildOpenAPISpec() map[string]any {
 			"/api/devices/{id}/send/blast": map[string]any{
 				"post": map[string]any{
 					"tags":       []any{"Send"},
-					"summary":    "Send the same message to multiple recipients",
+					"summary":    "Send the same message to a few recipients and wait for the result; use broadcasts for longer lists",
 					"parameters": []any{idParam},
 					"requestBody": jsonBody(map[string]any{
 						"phones":   []any{"6281234567890", "6289876543210"},
@@ -533,6 +534,83 @@ func buildOpenAPISpec() map[string]any {
 							map[string]any{"phone": "6289876543210", "success": true},
 						}}),
 					},
+				},
+			},
+			"/api/devices/{id}/broadcasts": map[string]any{
+				"get": map[string]any{
+					"tags":       []any{"Broadcasts"},
+					"summary":    "List the broadcasts of a number, the newest first",
+					"parameters": []any{idParam},
+					"responses":  map[string]any{"200": resp(map[string]any{"broadcasts": []any{broadcastExample}})},
+				},
+				"post": map[string]any{
+					"tags":    []any{"Broadcasts"},
+					"summary": "Start a broadcast, which runs in the background",
+					"description": "Give `recipients` with `values` for tags such as `{name}` in the message, or just `phones`. " +
+						"The other settings are optional. `url` is a file to send along; to upload one, send a form with the JSON in `data` and the file in `file`.",
+					"parameters": []any{idParam},
+					"requestBody": withUpload(jsonBody(map[string]any{
+						"name": "October orders", "message": "Hi {name}, order {order} is on its way.",
+						"recipients": []any{map[string]any{"phone": "6281234567890", "values": map[string]any{"name": "Maya", "order": "A-102"}}},
+						"phones":     []any{}, "url": "", "filename": "",
+						"min_delay": 5, "max_delay": 15, "daily_limit": 200,
+						"send_from": "08:00", "send_until": "20:00", "time_zone": "Asia/Jakarta",
+					}), map[string]any{
+						"data": map[string]any{"type": "string", "description": "The same JSON as above, without url"},
+						"file": map[string]any{"type": "string", "format": "binary"},
+					}),
+					"responses": map[string]any{"201": resp(broadcastExample)},
+				},
+			},
+			"/api/devices/{id}/broadcasts/{broadcast}": map[string]any{
+				"get": map[string]any{
+					"tags":       []any{"Broadcasts"},
+					"summary":    "Get a broadcast and its progress",
+					"parameters": []any{idParam, broadcastParam},
+					"responses":  map[string]any{"200": resp(broadcastExample)},
+				},
+				"delete": map[string]any{
+					"tags":       []any{"Broadcasts"},
+					"summary":    "Delete a broadcast that has ended, with its report",
+					"parameters": []any{idParam, broadcastParam},
+					"responses":  map[string]any{"200": resp(map[string]any{"deleted": true})},
+				},
+			},
+			"/api/devices/{id}/broadcasts/{broadcast}/recipients": map[string]any{
+				"get": map[string]any{
+					"tags":    []any{"Broadcasts"},
+					"summary": "See what happened to each message",
+					"parameters": []any{idParam, broadcastParam,
+						map[string]any{"name": "status", "in": "query", "description": "Only these", "schema": map[string]any{"type": "string", "enum": []any{"pending", "sent", "delivered", "read", "failed", "skipped"}}},
+						map[string]any{"name": "limit", "in": "query", "description": "How many to return, 100 when left out, at most 1000", "schema": map[string]any{"type": "integer"}},
+						map[string]any{"name": "offset", "in": "query", "description": "How many to skip", "schema": map[string]any{"type": "integer"}},
+					},
+					"responses": map[string]any{"200": resp(map[string]any{"recipients": []any{map[string]any{
+						"position": 1, "phone": "6281234567890", "values": map[string]any{"name": "Maya", "order": "A-102"},
+						"status": "read", "message_id": "ABCD1234EFGH5678", "sent_at": "2026-01-15T09:00:00Z",
+					}}})},
+				},
+			},
+			"/api/devices/{id}/broadcasts/{broadcast}/report": map[string]any{
+				"get": map[string]any{
+					"tags":       []any{"Broadcasts"},
+					"summary":    "Download the report as a CSV file",
+					"parameters": []any{idParam, broadcastParam},
+					"responses": map[string]any{"200": map[string]any{
+						"description": "The report",
+						"content":     map[string]any{"text/csv": map[string]any{"schema": map[string]any{"type": "string"}}},
+					}},
+				},
+			},
+			"/api/devices/{id}/broadcasts/{broadcast}/{action}": map[string]any{
+				"post": map[string]any{
+					"tags":    []any{"Broadcasts"},
+					"summary": "Pause, resume or cancel a broadcast",
+					"parameters": []any{idParam, broadcastParam, map[string]any{
+						"name": "action", "in": "path", "required": true,
+						"schema": map[string]any{"type": "string", "enum": []any{"pause", "resume", "cancel"}},
+					}},
+					"responses": map[string]any{"200": resp(broadcastExample)},
 				},
 			},
 			"/api/devices/{id}/send/status/text": statusPath("Post a text WhatsApp Status (Story)", jsonBody(map[string]any{
@@ -1476,6 +1554,23 @@ func withUpload(body, fields map[string]any) map[string]any {
 		"schema": map[string]any{"type": "object", "properties": fields},
 	}
 	return body
+}
+
+var broadcastParam = map[string]any{
+	"name": "broadcast", "in": "path", "required": true,
+	"description": "ID of the broadcast",
+	"schema":      map[string]any{"type": "string"},
+}
+
+var broadcastExample = map[string]any{
+	"id": "7d3c1c1e-55b3-4c0f-9f0b-6a2f4e1c9a11", "name": "October orders",
+	"message": "Hi {name}, order {order} is on its way.", "status": "running",
+	"settings": map[string]any{
+		"min_delay": 5, "max_delay": 15, "daily_limit": 200,
+		"send_from": "08:00", "send_until": "20:00", "time_zone": "Asia/Jakarta",
+	},
+	"total": 120, "counts": map[string]any{"pending": 75, "sent": 10, "delivered": 15, "read": 18, "failed": 0, "skipped": 2},
+	"next_at": "2026-01-15T09:00:12Z", "created_at": "2026-01-15T08:45:00Z",
 }
 
 var labelExample = map[string]any{"id": "0b8f6f6e-6c0f-4c55-9a55-0f7c2f1f6f10", "name": "Paid", "color": "green"}

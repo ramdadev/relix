@@ -9,13 +9,14 @@ import (
 
 // Arguments that many tools share.
 var (
-	mcpDeviceID = mcpParam{name: "device_id", kind: "string", field: "id", description: "The WhatsApp number to use, from list_devices. Only needed when several are linked"}
-	mcpPhone    = mcpParam{name: "phone", kind: "string", required: true, description: "The chat: a phone number with country code (628123456789) or a group JID (…@g.us)"}
-	mcpChat     = mcpParam{name: "phone", kind: "string", required: true, field: "jid", description: mcpPhone.description}
-	mcpGroup    = mcpParam{name: "group_jid", kind: "string", required: true, description: "The group, such as 120363000000000001@g.us, from list_groups"}
-	mcpMessage  = mcpParam{name: "message_id", kind: "string", required: true, description: "The id of the message, from read_chat"}
-	mcpChannel  = mcpParam{name: "channel_jid", kind: "string", required: true, field: "jid", description: "The channel, such as 120363000000000001@newsletter, from list_channels"}
-	mcpSender   = mcpParam{name: "sender", kind: "string", description: "Who wrote that message. Needed in groups"}
+	mcpDeviceID  = mcpParam{name: "device_id", kind: "string", field: "id", description: "The WhatsApp number to use, from list_devices. Only needed when several are linked"}
+	mcpPhone     = mcpParam{name: "phone", kind: "string", required: true, description: "The chat: a phone number with country code (628123456789) or a group JID (…@g.us)"}
+	mcpChat      = mcpParam{name: "phone", kind: "string", required: true, field: "jid", description: mcpPhone.description}
+	mcpGroup     = mcpParam{name: "group_jid", kind: "string", required: true, description: "The group, such as 120363000000000001@g.us, from list_groups"}
+	mcpMessage   = mcpParam{name: "message_id", kind: "string", required: true, description: "The id of the message, from read_chat"}
+	mcpChannel   = mcpParam{name: "channel_jid", kind: "string", required: true, field: "jid", description: "The channel, such as 120363000000000001@newsletter, from list_channels"}
+	mcpBroadcast = mcpParam{name: "broadcast_id", kind: "string", required: true, field: "broadcast", description: "The id of the broadcast, from list_broadcasts"}
+	mcpSender    = mcpParam{name: "sender", kind: "string", description: "Who wrote that message. Needed in groups"}
 )
 
 func need(name, kind, description string) mcpParam {
@@ -179,8 +180,18 @@ var mcpTools = slices.Concat(
 		tool(adds, "forward_message", "Forward a message", "Forward a saved message to another chat", "POST /api/devices/{id}/send/forward",
 			mcpDeviceID, mcpMessage, need("to", "string", "Phone number or group JID to forward to"),
 		),
-		tool(adds, "send_to_many", "Send to many people", "Send the same text to several people, one after the other. Only for people who expect it: mass messages can get the number banned", "POST /api/devices/{id}/send/blast",
-			mcpDeviceID, need("phones", "strings", "Phone numbers"), need("message", "string", "The text"), may("delay_ms", "integer", "Pause between messages in milliseconds; at least 3000 is wise"),
+		tool(adds, "send_to_many", "Send to many people", "Start a broadcast: the same text to several people, one after the other in the background with pauses. Returns at once with the id of the broadcast; follow it with get_broadcast. Only for people who expect it: mass messages can get the number banned", "POST /api/devices/{id}/broadcasts",
+			mcpDeviceID, need("phones", "strings", "Phone numbers with country code"), need("message", "string", "The text. {braces} are tags for personal values, which this tool can't fill in"),
+			may("name", "string", "A name for the list of broadcasts"),
+			may("min_delay", "integer", "Shortest pause between messages in seconds, 5 by default"), may("max_delay", "integer", "Longest pause in seconds, 15 by default"),
+		),
+		tool(reads, "list_broadcasts", "List broadcasts", "List the broadcasts of a number with their progress, the newest first", "GET /api/devices/{id}/broadcasts", mcpDeviceID),
+		tool(reads, "get_broadcast", "See a broadcast's results", "See what happened to each message of a broadcast: pending, sent, delivered, read, failed or skipped because the number isn't on WhatsApp", "GET /api/devices/{id}/broadcasts/{broadcast}/recipients",
+			mcpDeviceID, mcpBroadcast, may("status", "string", "Only messages with this status").oneOf("pending", "sent", "delivered", "read", "failed", "skipped"),
+			may("limit", "integer", "How many to return, 100 by default"), may("offset", "integer", "How many to skip"),
+		),
+		tool(sets, "change_broadcast", "Pause, resume or cancel a broadcast", "Pause, resume or cancel a broadcast. Cancelling is final", "POST /api/devices/{id}/broadcasts/{broadcast}/{action}",
+			mcpDeviceID, mcpBroadcast, need("action", "string", "What to do").oneOf("pause", "resume", "cancel"),
 		),
 		tool(sets, "set_typing", "Show typing", "Show or hide the typing indicator in a chat", "POST /api/devices/{id}/send/presence",
 			mcpDeviceID, mcpPhone, need("action", "string", "composing shows it, paused hides it").oneOf("composing", "paused"),

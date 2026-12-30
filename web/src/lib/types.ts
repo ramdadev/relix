@@ -129,7 +129,52 @@ export type PhoneCheck = {
 
 export type ContactInfo = { phone: string; picture_url?: string }
 
-export type BlastResult = { phone: string; success: boolean; error?: string }
+export type BroadcastSettings = {
+  /** Seconds between messages, at random between these two. */
+  min_delay: number
+  max_delay: number
+  /** Messages a day for all broadcasts of the number; 0 is no limit. */
+  daily_limit: number
+  /** Such as 08:00. Both empty is at any time. */
+  send_from: string
+  send_until: string
+  time_zone: string
+}
+
+export type BroadcastPerson = {
+  phone: string
+  values?: Record<string, string>
+}
+
+export type RecipientStatus =
+  "pending" | "sent" | "delivered" | "read" | "failed" | "skipped"
+
+export type Broadcast = {
+  id: string
+  name: string
+  message: string
+  file_name?: string
+  file_type?: string
+  settings: BroadcastSettings
+  status: "running" | "paused" | "finished" | "cancelled"
+  /** Why Relix paused it by itself. */
+  problem?: string
+  /** Why a running one isn't sending right now. */
+  waiting?: "offline" | "hours" | "daily_limit" | "queue" | "error"
+  next_at?: string
+  total: number
+  counts: Record<RecipientStatus, number>
+  created_at: string
+  finished_at?: string
+}
+
+export type BroadcastResult = BroadcastPerson & {
+  position: number
+  status: RecipientStatus
+  error?: string
+  message_id?: string
+  sent_at?: string
+}
 
 export type OutboxStatus = "pending" | "sent" | "failed" | "cancelled"
 

@@ -90,12 +90,12 @@ curl -X PUT http://localhost:8080/api/history \
 
 ### Encryption
 
-What people write is encrypted in the database with AES-256: the text of messages, captions, quotes, reactions, sender names, names you give to chats, AI skills and AI instructions per chat, what is needed to download files, and scheduled and queued messages. Someone who only has a copy of the database can't read the chats.
+What people write is encrypted in the database with AES-256: the text of messages, captions, quotes, reactions, sender names, names you give to chats, AI skills and AI instructions per chat, the messages, values and files of broadcasts, what is needed to download files, and scheduled and queued messages. Someone who only has a copy of the database can't read the chats.
 
 **The key** is made the first time Relix starts and is kept in `relix.key`, next to the SQLite database (with PostgreSQL, in the working directory). With `--db data/shop.db` it is `data/shop.key`.
 
 - **Back it up, but not together with the database.** Whoever has both can read the chats.
-- **Without the key the messages are lost**, and Relix refuses to start, so nothing gets overwritten. Put the key back. If it is really gone, stop Relix and run `relix reset-encryption`, which deletes all saved, scheduled and queued messages, the names you gave to chats, AI skills and AI instructions per chat. Numbers stay linked.
+- **Without the key the messages are lost**, and Relix refuses to start, so nothing gets overwritten. Put the key back. If it is really gone, stop Relix and run `relix reset-encryption`, which deletes all broadcasts and all saved, scheduled and queued messages, the names you gave to chats, AI skills and AI instructions per chat. Numbers stay linked.
 - **To keep the key somewhere else**, such as a secret manager, set `encryption_key` in `relix.yaml` or the `ENCRYPTION_KEY` environment variable to the contents of `relix.key`, then delete the file. Several instances on one PostgreSQL database need the same key. `openssl rand -base64 32` makes a new one for a new installation.
 
 **What it doesn't protect:**

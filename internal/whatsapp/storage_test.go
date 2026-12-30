@@ -91,6 +91,7 @@ func testStorage(t *testing.T, db config.DatabaseConfig) {
 	check(m.UpdateAISettings(ctx, func(s *AISettings) { s.SystemPrompt = "Be nice" }))
 	testHistory(t, m)
 	testAISkills(t, m)
+	testBroadcasts(t, m)
 	m.db.Close()
 
 	m = open() // a restart keeps everything

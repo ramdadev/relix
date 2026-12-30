@@ -47,6 +47,14 @@ export const router = createBrowserRouter([
                 path: "broadcast",
                 lazy: page(() => import("@/pages/broadcast")),
               },
+              {
+                path: "broadcast/new",
+                lazy: page(() => import("@/pages/broadcast/new")),
+              },
+              {
+                path: "broadcast/:broadcast",
+                lazy: page(() => import("@/pages/broadcast/detail")),
+              },
               { path: "outbox", lazy: page(() => import("@/pages/outbox")) },
               { path: "status", lazy: page(() => import("@/pages/status")) },
               { path: "groups", lazy: page(() => import("@/pages/groups")) },

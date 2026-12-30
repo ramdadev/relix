@@ -58,7 +58,7 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 - **User operations** — profile picture, About text, blocklist, block/unblock, privacy settings, presence subscribe
 - **Privacy settings** — control last seen, profile, status, online, read receipts, group add, call add, messages
 - **Pairing code login** — link a device without scanning a QR code
-- **Blast messages** — send the same text to a list of recipients in one call
+- **Broadcasts** — send a personal message to a list or CSV file in the background, with random pauses, a daily limit, sending hours and a report of who got and read it
 - **Status / Story** — post text, photo, video or voice WhatsApp Status, choose who can see it, see the ones you posted, and delete them
 - **Scheduled messages** — schedule a message to be sent at a future time
 - **Message queue** — persistent retry with exponential backoff; keeps messages safe if a device goes offline
@@ -72,7 +72,7 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 - **Chatwoot integration** — your team answers WhatsApp from a Chatwoot inbox, with files, groups and read receipts; the AI steps aside when an agent answers
 - **n8n integration** — post messages to n8n in WhatsApp Business API format
 - **Custom webhook template** — Go template to format the webhook body for any consumer
-- **MCP server** — let Claude, Cursor and other AI apps read chats, send messages and manage groups, with 68 tools and optional read-only access
+- **MCP server** — let Claude, Cursor and other AI apps read chats, send messages and manage groups, with 71 tools and optional read-only access
 - **IP allowlist** — restrict API access to specific IPs or CIDR ranges
 - **Webhook events** — choose from 11: incoming and sent messages, read receipts, reactions, edits, poll votes, group changes, calls, connection and more
 - **API key auth** — always required, with a global key or keys for one number

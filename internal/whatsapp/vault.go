@@ -241,6 +241,8 @@ func ResetEncryption(ctx context.Context, dbCfg config.DatabaseConfig) error {
 		`UPDATE relix_chat_info SET name = ''`,
 		`DELETE FROM relix_ai_skills`,
 		`DELETE FROM relix_ai_chats`,
+		`DELETE FROM relix_broadcast_recipients`,
+		`DELETE FROM relix_broadcasts`,
 		`DELETE FROM relix_settings WHERE name = '` + vaultCheckKey + `'`,
 	} {
 		if _, err := tx.ExecContext(ctx, query); err != nil {

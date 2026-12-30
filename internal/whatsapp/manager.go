@@ -90,6 +90,7 @@ type Manager struct {
 	aiStatus        AIStatus
 	aiSaveMu        sync.Mutex // one settings change at a time
 	chatwoot        chatwootBridge
+	broadcasts      broadcasts
 	dbDriver        string // "sqlite" or "pgx"
 }
 
@@ -289,7 +290,17 @@ func NewManager(ctx context.Context, cfg config.Config) (*Manager, error) {
 		container.Close()
 		return nil, err
 	}
+	if err := m.initBroadcasts(ctx); err != nil {
+		db.Close()
+		container.Close()
+		return nil, err
+	}
 	if err := m.initHistory(ctx, dbCfg); err != nil {
+		db.Close()
+		container.Close()
+		return nil, err
+	}
+	if err := m.resumeBroadcasts(ctx); err != nil {
 		db.Close()
 		container.Close()
 		return nil, err
@@ -420,6 +431,8 @@ func (m *Manager) newDevice(ds *store.Device, id, label, webhookURL string) *dev
 		return d.wac.SendMessage(ctx, to, msg)
 	}
 	d.upload, d.download = d.wac.Upload, d.wac.DownloadAny
+	d.findOnWhatsApp = d.wac.IsOnWhatsApp
+	d.online = func() bool { return d.wac.IsConnected() && d.wac.IsLoggedIn() }
 	d.limitStatuses()
 	d.wac.AddEventHandler(d.handleEvent)
 	return d
@@ -1196,7 +1209,7 @@ func (m *Manager) RemoveDevice(ctx context.Context, id string) error {
 	}
 	d.wac.Disconnect()
 	m.deleteMessages(context.WithoutCancel(ctx), id, "")
-	for _, table := range []string{"relix_chat_info", "relix_ai_chats", "relix_chatwoot_agents"} {
+	for _, table := range []string{"relix_chat_info", "relix_ai_chats", "relix_chatwoot_agents", "relix_broadcast_recipients", "relix_broadcasts"} {
 		if _, err := m.db.ExecContext(context.WithoutCancel(ctx), m.rewrite(`DELETE FROM `+table+` WHERE device_id = ?`), id); err != nil {
 			slog.Warn("failed to delete what was set for the chats", "id", id, "table", table, "err", err)
 		}

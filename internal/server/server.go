@@ -119,6 +119,15 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/devices/{id}/scheduled",   rl(h.authDevice(h.createScheduled)))
 	s.mux.HandleFunc("GET /api/devices/{id}/scheduled",    rl(h.authDevice(h.listScheduled)))
 	s.mux.HandleFunc("DELETE /api/scheduled/{id}",         rl(h.auth(h.cancelScheduled)))
+	// broadcasts
+	s.mux.HandleFunc("GET /api/devices/{id}/broadcasts", rl(h.authDevice(h.listBroadcasts)))
+	s.mux.HandleFunc("POST /api/devices/{id}/broadcasts", rl(h.authDevice(h.startBroadcast)))
+	s.mux.HandleFunc("GET /api/devices/{id}/broadcasts/{broadcast}", rl(h.authDevice(h.getBroadcast)))
+	s.mux.HandleFunc("DELETE /api/devices/{id}/broadcasts/{broadcast}", rl(h.authDevice(h.deleteBroadcast)))
+	s.mux.HandleFunc("GET /api/devices/{id}/broadcasts/{broadcast}/recipients", rl(h.authDevice(h.broadcastRecipients)))
+	s.mux.HandleFunc("GET /api/devices/{id}/broadcasts/{broadcast}/report", rl(h.authDevice(h.broadcastReport)))
+	s.mux.HandleFunc("POST /api/devices/{id}/broadcasts/{broadcast}/{action}", rl(h.authDevice(h.changeBroadcast)))
+
 	// blast
 	s.mux.HandleFunc("POST /api/devices/{id}/send/blast", rl(h.authDevice(h.sendBlast)))
 	// star

@@ -44,9 +44,11 @@ type device struct {
 	askPhone   func(ctx context.Context, oldest *types.MessageInfo) (requestID string, err error)
 	aiReply    func(d *device, chat, sender types.JID, id, text string)
 	// What goes to WhatsApp's servers for messages and their files; tests replace these.
-	transmit func(ctx context.Context, to types.JID, msg *waE2E.Message) (whatsmeow.SendResponse, error)
-	upload   func(ctx context.Context, data []byte, kind whatsmeow.MediaType) (whatsmeow.UploadResponse, error)
-	download func(ctx context.Context, msg *waE2E.Message) ([]byte, error)
+	online         func() bool
+	findOnWhatsApp func(ctx context.Context, phones []string) ([]types.IsOnWhatsAppResponse, error)
+	transmit       func(ctx context.Context, to types.JID, msg *waE2E.Message) (whatsmeow.SendResponse, error)
+	upload         func(ctx context.Context, data []byte, kind whatsmeow.MediaType) (whatsmeow.UploadResponse, error)
+	download       func(ctx context.Context, msg *waE2E.Message) ([]byte, error)
 }
 
 // webhookPayload is what the webhook, its template and the WebSocket get. docs/webhooks.md says
@@ -159,6 +161,7 @@ func (d *device) handleEvent(evt interface{}) {
 	default:
 		if receipt, ok := evt.(*events.Receipt); ok {
 			d.receiptToChatwoot(receipt)
+			d.receiptToBroadcast(receipt)
 		}
 		d.handleOtherEvent(evt)
 		d.handleHistoryEvent(evt)

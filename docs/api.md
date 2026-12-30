@@ -502,7 +502,84 @@ Response: `{"forwarded": true}`
 
 ---
 
+### Broadcasts
+
+```
+POST /api/devices/{id}/broadcasts
+Content-Type: application/json
+
+{
+  "name": "October orders",
+  "message": "Hi {name}, order {order} is on its way.",
+  "recipients": [
+    {"phone": "6281234567890", "values": {"name": "Maya", "order": "A-102"}},
+    {"phone": "6289876543210", "values": {"name": "Adi", "order": "A-103"}}
+  ],
+  "min_delay": 5,
+  "max_delay": 15,
+  "daily_limit": 200,
+  "send_from": "08:00",
+  "send_until": "20:00",
+  "time_zone": "Asia/Jakarta"
+}
+```
+
+Starts a broadcast to up to 10,000 recipients and answers at once with status `201` and the broadcast. The messages go out [in the background](dashboard.md#broadcasts), also after a restart.
+
+| Field | Meaning |
+|-------|---------|
+| `message` | The text, or the caption of the file. `{tags}` are replaced by the `values` of each recipient; upper and lower case don't matter. A tag without a value is refused |
+| `recipients` | Who gets it. A number that is listed twice gets two messages. Without tags you can send `"phones": ["6281234567890"]` instead |
+| `url`, `filename` | Optional file for the server to download and send along, at most 50 MB |
+| `min_delay`, `max_delay` | Seconds between messages, at random between these two. 5 and 15 by default |
+| `daily_limit` | Messages a day for all broadcasts of the number together, 200 by default. `0` is no limit |
+| `send_from`, `send_until` | Only send between these times. At any time by default |
+| `time_zone` | For the hours and the daily limit. The server's by default |
+
+To upload the file, send a form with the JSON in `data` and the file in `file`:
+
+```bash
+curl -X POST http://localhost:8080/api/devices/{id}/broadcasts \
+  -H "X-API-Key: YOUR_API_KEY" \
+  -F 'data={"message":"Our new catalogue","phones":["6281234567890"]}' \
+  -F "file=@catalogue.pdf"
+```
+
+| Request | Does |
+|---------|------|
+| `GET /api/devices/{id}/broadcasts` | Lists the broadcasts, the newest first |
+| `GET /api/devices/{id}/broadcasts/{broadcast}` | One broadcast with its progress |
+| `POST /api/devices/{id}/broadcasts/{broadcast}/pause` | Also `/resume` and `/cancel` |
+| `GET /api/devices/{id}/broadcasts/{broadcast}/recipients` | What happened to each message. Optional: `status`, `limit` (100, at most 1000) and `offset` |
+| `GET /api/devices/{id}/broadcasts/{broadcast}/report` | The same as a CSV file |
+| `DELETE /api/devices/{id}/broadcasts/{broadcast}` | Deletes one that has ended |
+
+A broadcast looks like this:
+
+```json
+{
+  "id": "7d3c1c1e-55b3-4c0f-9f0b-6a2f4e1c9a11",
+  "name": "October orders",
+  "message": "Hi {name}, order {order} is on its way.",
+  "settings": {"min_delay": 5, "max_delay": 15, "daily_limit": 200, "send_from": "08:00", "send_until": "20:00", "time_zone": "Asia/Jakarta"},
+  "status": "running",
+  "waiting": "hours",
+  "next_at": "2026-01-16T01:00:00Z",
+  "total": 120,
+  "counts": {"pending": 75, "sent": 10, "delivered": 15, "read": 18, "failed": 0, "skipped": 2},
+  "created_at": "2026-01-15T08:45:00Z"
+}
+```
+
+- `status` is `running`, `paused`, `finished` or `cancelled`. `problem` says why Relix paused it by itself.
+- `waiting` says why a running one isn't sending: `offline`, `hours`, `daily_limit`, `queue` (another broadcast goes first) or `error` (WhatsApp didn't answer).
+- `counts` has each recipient once, under the latest status. `skipped` numbers aren't on WhatsApp.
+
+---
+
 ### Blast Messages
+
+For a few recipients, this sends the same text and waits until all are done. If the connection closes, the rest isn't sent, so use a [broadcast](#broadcasts) for longer lists.
 
 ```
 POST /api/devices/{id}/send/blast
