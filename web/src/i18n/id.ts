@@ -1227,8 +1227,7 @@ export default {
   "Start a broadcast": "Mulai broadcast",
   "Schedule a message": "Jadwalkan pesan",
   "Open the inbox": "Buka kotak masuk",
-  "Counts start from zero each time the server restarts.":
-    "Hitungan dimulai dari nol setiap kali server dijalankan ulang.",
+  "Since the server started": "Sejak server dinyalakan",
   "Numbers online": "Nomor online",
   "{count} of {total}": "{count} dari {total}",
   "Messages sent": "Pesan terkirim",

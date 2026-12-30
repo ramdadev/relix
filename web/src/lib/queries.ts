@@ -27,6 +27,7 @@ export const queryClient = new QueryClient({
 export const keys = {
   devices: ["devices"] as const,
   metrics: ["metrics"] as const,
+  messagesToday: ["messages-today"] as const,
   health: ["health"] as const,
   integrations: ["integrations"] as const,
   openApi: ["openapi"] as const,
@@ -60,6 +61,16 @@ export const useMetrics = () =>
     queryFn: api.metrics,
     select: parseMetrics,
     refetchInterval: 15_000,
+  })
+
+/** Counts from midnight where the browser is. */
+export const useMessagesToday = () =>
+  useQuery({
+    queryKey: keys.messagesToday,
+    queryFn: () => api.messageStats(new Date(new Date().setHours(0, 0, 0, 0))),
+    staleTime: 5_000,
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: true,
   })
 
 export const useAi = () =>

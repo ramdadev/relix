@@ -5,7 +5,7 @@ import "github.com/prometheus/client_golang/prometheus"
 var (
 	metricMessagesSent = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "relix_messages_sent_total",
-		Help: "Total messages sent",
+		Help: "Total messages sent through Relix",
 	}, []string{"device_id"})
 
 	metricMessagesReceived = prometheus.NewCounterVec(prometheus.CounterOpts{

@@ -17,6 +17,11 @@ The notes under a version become its GitHub release.
 
 - `/health` answers with the status `503` when the database doesn't work, instead of always `ok`.
 - The MCP tool `send_to_many` starts a broadcast instead of waiting until everything is sent. `min_delay` and `max_delay`, in seconds, replace `delay_ms`.
+- The overview shows the messages sent and received today, also from the phone, instead of since the last restart. Also in the [API](https://github.com/ramdadev/relix/blob/main/docs/api.md#count-messages) as `GET /api/stats`.
+
+### Fixed
+
+- The metric `relix_messages_sent_total` left out answers from the AI, videos, stickers, locations, contacts and polls.
 
 ## v1.3.0
 

@@ -324,6 +324,13 @@ export type StatusUpdate = {
 
 export type MessagePage = { messages: ChatMessage[]; has_more: boolean }
 
+export type MessageStats = {
+  sent: number
+  received: number
+  /** Whether messages are saved, so that the counts survive a restart. */
+  saved: boolean
+}
+
 export type HistorySettings = {
   save: boolean
   /** 0 keeps messages forever. */

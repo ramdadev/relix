@@ -64,6 +64,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("PUT /api/devices/{id}/chats/{jid}/ai", rl(h.auth(h.setChatAI)))
 
 	// message history
+	s.mux.HandleFunc("GET /api/stats", rl(h.auth(h.messageStats)))
 	s.mux.HandleFunc("GET /api/history", rl(h.auth(h.getHistory)))
 	s.mux.HandleFunc("PUT /api/history", rl(h.auth(h.setHistory)))
 	s.mux.HandleFunc("GET /api/labels", rl(h.auth(h.listLabels)))

@@ -32,7 +32,7 @@ The top bar shows the page you are on and the number you are working with, which
 
 | Page | Features |
 |------|----------|
-| Overview | Connection state, message and webhook counters, shortcuts to common tasks, recent messages |
+| Overview | Connection state, messages sent and received today, webhooks delivered since the server started, shortcuts to common tasks, recent messages |
 | Devices | Link a number by QR code or pairing code, label it, change its webhook URL, reconnect, remove |
 | Server health | Whether the database, numbers, webhook, Chatwoot, n8n and AI work, and what waits to be sent |
 | Inbox | Saved chats, updated live: reply, react, edit, delete, star, pin, forward, mark as read, download media, load older messages, name and label chats, set the AI per chat |

@@ -312,7 +312,6 @@ func (m *Manager) sendNext(ctx context.Context, d *device, b Broadcast) (pause t
 	pause = m.broadcastPause(b)
 	switch {
 	case sendErr == nil:
-		metricMessagesSent.WithLabelValues(d.id).Inc()
 		m.broadcasts.succeeded(b.ID)
 		_, err = m.db.ExecContext(stop, m.rewrite(`UPDATE relix_broadcast_recipients SET status = ?, message_id = ?, sent_at = ? WHERE broadcast_id = ? AND position = ?`),
 			recipientSent, resp.ID, time.Now().UnixMilli(), b.ID, position)

@@ -1379,6 +1379,21 @@ func buildOpenAPISpec() map[string]any {
 					},
 				},
 			},
+			"/api/stats": map[string]any{
+				"get": map[string]any{
+					"tags":        []any{"History"},
+					"summary":     "Count sent and received messages",
+					"description": "Counts the saved messages of all numbers, also those sent from the phone, without status updates. `saved` is `false` when messages are not saved; the counts then start with the server and go back a day at most.",
+					"parameters": []any{map[string]any{
+						"name": "since", "in": "query", "description": "Count from this time on, midnight on the server when left out",
+						"schema": map[string]any{"type": "string", "format": "date-time"},
+					}},
+					"responses": map[string]any{
+						"200": resp(map[string]any{"since": "2026-01-15T00:00:00+07:00", "sent": 42, "received": 87, "saved": true}),
+						"400": map[string]any{"description": "`since` is not a time"},
+					},
+				},
+			},
 			"/api/history": map[string]any{
 				"get": map[string]any{
 					"tags":      []any{"History"},

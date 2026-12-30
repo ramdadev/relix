@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/matramdans/relix/internal/whatsapp"
 )
@@ -37,6 +38,25 @@ func (h *handler) setHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonOK(w, settings)
+}
+
+// messageStats counts messages since a moment, or since midnight on the server.
+func (h *handler) messageStats(w http.ResponseWriter, r *http.Request) {
+	now := time.Now()
+	since := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	if value := r.URL.Query().Get("since"); value != "" {
+		var err error
+		if since, err = time.Parse(time.RFC3339, value); err != nil {
+			jsonError(w, "since must be a time such as 2026-01-15T00:00:00Z", http.StatusBadRequest)
+			return
+		}
+	}
+	count, err := h.mgr.CountMessages(r.Context(), since)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, count)
 }
 
 // knownDevice answers 404 and returns false when the device in the path doesn't exist.

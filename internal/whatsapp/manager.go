@@ -647,18 +647,12 @@ func (m *Manager) SendText(ctx context.Context, deviceID, phone, text, quotedID,
 				},
 			},
 		})
-		if err == nil {
-			metricMessagesSent.WithLabelValues(deviceID).Inc()
-		}
 		return resp.ID, err
 	}
 
 	resp, err := d.send(ctx, jid, &waE2E.Message{
 		Conversation: proto.String(text),
 	})
-	if err == nil {
-		metricMessagesSent.WithLabelValues(deviceID).Inc()
-	}
 	return resp.ID, err
 }
 
@@ -818,9 +812,6 @@ func (m *Manager) uploadAndSendAudio(ctx context.Context, d *device, phone strin
 			PTT:           proto.Bool(ptt),
 		},
 	})
-	if err == nil {
-		metricMessagesSent.WithLabelValues(d.id).Inc()
-	}
 	return resp.ID, err
 }
 
@@ -895,9 +886,6 @@ func (m *Manager) uploadAndSendDocument(ctx context.Context, d *device, phone st
 			Caption:       proto.String(caption),
 		},
 	})
-	if err == nil {
-		metricMessagesSent.WithLabelValues(d.id).Inc()
-	}
 	return resp.ID, err
 }
 
@@ -921,9 +909,6 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 				Caption:       proto.String(caption),
 			},
 		})
-		if err == nil {
-			metricMessagesSent.WithLabelValues(d.id).Inc()
-		}
 		return resp.ID, err
 	}
 
@@ -964,9 +949,6 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 				PTT:           proto.Bool(false),
 			},
 		})
-		if err == nil {
-			metricMessagesSent.WithLabelValues(d.id).Inc()
-		}
 		return resp.ID, err
 	}
 
@@ -995,9 +977,6 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 			Caption:       proto.String(caption),
 		},
 	})
-	if err == nil {
-		metricMessagesSent.WithLabelValues(d.id).Inc()
-	}
 	return resp.ID, err
 }
 
@@ -1569,8 +1548,6 @@ func (m *Manager) SendBlast(ctx context.Context, deviceID string, phones []strin
 		r := BlastResult{Phone: phone, Success: err == nil}
 		if err != nil {
 			r.Error = err.Error()
-		} else {
-			metricMessagesSent.WithLabelValues(deviceID).Inc()
 		}
 		results = append(results, r)
 	}
@@ -1828,9 +1805,6 @@ func (m *Manager) SendMention(ctx context.Context, deviceID, groupJID, message s
 			},
 		},
 	})
-	if err == nil {
-		metricMessagesSent.WithLabelValues(deviceID).Inc()
-	}
 	return err
 }
 
@@ -1861,9 +1835,6 @@ func (m *Manager) ForwardMessage(ctx context.Context, deviceID, messageID, to st
 				},
 			},
 		})
-		if err == nil {
-			metricMessagesSent.WithLabelValues(deviceID).Inc()
-		}
 		return err
 	}
 	if etm := orig.Message.GetExtendedTextMessage(); etm != nil && etm.Text != nil {
@@ -1876,17 +1847,11 @@ func (m *Manager) ForwardMessage(ctx context.Context, deviceID, messageID, to st
 				},
 			},
 		})
-		if err == nil {
-			metricMessagesSent.WithLabelValues(deviceID).Inc()
-		}
 		return err
 	}
 
 	// For media and other message types, re-send the original message as-is.
 	_, err := d.send(ctx, toJID, orig.Message)
-	if err == nil {
-		metricMessagesSent.WithLabelValues(deviceID).Inc()
-	}
 	return err
 }
 
@@ -1958,9 +1923,6 @@ func (m *Manager) SendButtons(ctx context.Context, deviceID, phone, body, footer
 			HeaderType:  waE2E.ButtonsMessage_EMPTY.Enum(),
 		},
 	})
-	if err == nil {
-		metricMessagesSent.WithLabelValues(deviceID).Inc()
-	}
 	return err
 }
 

@@ -96,7 +96,7 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 | Aspect | Relix | Baileys-based (Node.js) | Puppeteer-based |
 |--------|-------|------------------------|-----------------|
 | Runtime | None (single binary) | Node.js | Node.js + Chrome |
-| Memory per device (idle) | ~20–30 MB | ~100–200 MB | ~300–500 MB |
+| Memory (1 number, idle) | ~35–45 MB, measured on Linux | Node.js on top | Node.js and Chrome on top |
 | Startup time | < 1 second | 3–10 seconds | 15–30 seconds |
 | WA connection | Direct via WebSocket | Direct via WebSocket | Through headless browser |
 | Deploy-ready binary | Yes | No | No |

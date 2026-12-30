@@ -50,7 +50,7 @@ import {
   isGroupJid,
 } from "@/lib/format"
 import { messagePreview } from "@/lib/message-preview"
-import { useDevices, useMetrics } from "@/lib/queries"
+import { useDevices, useMessagesToday, useMetrics } from "@/lib/queries"
 import type { Tone } from "@/lib/tone"
 import type { Device } from "@/lib/types"
 
@@ -66,16 +66,16 @@ const QUICK_ACTIONS = [
 export default function OverviewPage() {
   const devices = useDevices()
   const metrics = useMetrics()
+  const today = useMessagesToday()
+  // Without saved messages, only the counters of the running server are left.
+  const messages = today.data?.saved === false ? metrics : today
+  const period = today.data?.saved ? t("Today") : t("Since the server started")
   const linked = devices.data?.filter((device) => device.phone)
   const sender = preferredDevice(devices.data ?? [])
   const online = linked?.filter((device) => device.connected).length
 
   return (
-    <Page
-      title={t("Overview")}
-      description={t("Counts start from zero each time the server restarts.")}
-      actions={<AddDeviceDialog />}
-    >
+    <Page title={t("Overview")} actions={<AddDeviceDialog />}>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat
           label={t("Numbers online")}
@@ -94,21 +94,24 @@ export default function OverviewPage() {
           label={t("Messages sent")}
           icon={ArrowUpRightIcon}
           tone="blue"
-          value={metrics.data && formatNumber(metrics.data.sent)}
-          failed={metrics.isError}
+          value={messages.data && formatNumber(messages.data.sent)}
+          period={today.data && period}
+          failed={messages.isError}
         />
         <Stat
           label={t("Messages received")}
           icon={ArrowDownLeftIcon}
           tone="violet"
-          value={metrics.data && formatNumber(metrics.data.received)}
-          failed={metrics.isError}
+          value={messages.data && formatNumber(messages.data.received)}
+          period={today.data && period}
+          failed={messages.isError}
         />
         <Stat
           label={t("Webhooks delivered")}
           icon={WebhookIcon}
           tone="orange"
           value={metrics.data && formatNumber(metrics.data.delivered)}
+          period={t("Since the server started")}
           note={
             metrics.data?.failed
               ? t("{count} failed", { count: metrics.data.failed })
@@ -203,6 +206,7 @@ function Stat({
   icon,
   tone,
   value,
+  period,
   note,
   failed,
 }: {
@@ -210,6 +214,8 @@ function Stat({
   icon: React.ComponentType<{ className?: string }>
   tone: Tone
   value?: string
+  /** What the value counts. */
+  period?: string
   note?: string
   failed: boolean
 }) {
@@ -234,6 +240,9 @@ function Stat({
             <TriangleAlertIcon data-icon="inline-start" />
             {note}
           </Badge>
+        )}
+        {period && (
+          <span className="w-full text-xs text-muted-foreground">{period}</span>
         )}
       </CardContent>
     </Card>

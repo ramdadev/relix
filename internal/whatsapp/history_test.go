@@ -149,6 +149,12 @@ func testHistory(t *testing.T, m *Manager) {
 		t.Errorf("unread after reading on the phone = %d", got)
 	}
 
+	for since, want := range map[time.Time][2]int{now: {1, 6}, now.Add(time.Second): {1, 0}, now.Add(time.Minute): {0, 0}} {
+		if got, err := m.CountMessages(ctx, since); err != nil || got.Sent != want[0] || got.Received != want[1] || !got.Saved {
+			t.Errorf("count since %v = %+v, %v; want %v", since, got, err, want)
+		}
+	}
+
 	// Reactions: one for each person.
 	for _, r := range []struct {
 		from  types.JID

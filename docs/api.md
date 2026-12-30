@@ -81,7 +81,7 @@ scrape_configs:
 
 | Metric | Description |
 |--------|-------------|
-| `relix_messages_sent_total` | Total messages sent via the API |
+| `relix_messages_sent_total` | Total messages sent through Relix, also by the AI, broadcasts and Chatwoot |
 | `relix_messages_received_total` | Total incoming messages received |
 | `relix_webhook_deliveries_total` | Webhook delivery attempts (label: `status=success\|failed`) |
 | `relix_devices_connected` | Current number of connected devices |
@@ -974,6 +974,18 @@ POST /api/devices/{id}/chats/{jid}/history
 Asks the phone for about 50 messages from before the oldest saved one. Returns `202` at once. The phone answers later, and only while it is online; the `history` event on the [WebSocket](#websocket-events) tells when. Returns `409` when the chat has no saved message to look back from. Messages older than the retention period are not saved.
 
 Phones usually only continue from messages they sent when the number was linked. For a number linked before version 1.2.0, `added` stays `0` until you remove it and link it again.
+
+### Count Messages
+
+```
+GET /api/stats?since=2026-01-15T00:00:00Z
+```
+
+```json
+{ "since": "2026-01-15T00:00:00Z", "sent": 42, "received": 87, "saved": true }
+```
+
+Needs the global key and counts the saved messages of all numbers, also those sent from the phone, without status updates. Without `since`, it counts from midnight on the server. `saved` is `false` when messages are not saved; the counts then start with the server and go back a day at most.
 
 ### Keep Messages Longer or Shorter
 

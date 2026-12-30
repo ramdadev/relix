@@ -19,6 +19,7 @@ import type {
   Group,
   Health,
   HistorySettings,
+  MessageStats,
   Label,
   MessagePage,
   Newsletter,
@@ -318,6 +319,11 @@ export const api = {
   deleteAiSkill: (id: string) =>
     request<unknown>("DELETE", `/api/ai/skills/${id}`),
   history: () => request<HistorySettings>("GET", "/api/history"),
+  messageStats: (since: Date) =>
+    request<MessageStats>(
+      "GET",
+      `/api/stats?since=${encodeURIComponent(since.toISOString())}`
+    ),
   labels: () =>
     request<{ labels: Label[] }>("GET", "/api/labels").then(
       ({ labels }) => labels

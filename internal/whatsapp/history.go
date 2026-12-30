@@ -276,6 +276,25 @@ func (m *Manager) UpdateHistorySettings(ctx context.Context, change func(*Histor
 	return s, nil
 }
 
+// MessageCount is how many of the kept messages were sent and received since a moment.
+type MessageCount struct {
+	Since    time.Time `json:"since"`
+	Sent     int       `json:"sent"`     // also from the phone and other linked devices
+	Received int       `json:"received"` // from groups too
+	Saved    bool      `json:"saved"`    // false when messages are only kept in memory, so a restart loses them
+}
+
+// CountMessages counts the messages of all numbers, without status updates.
+func (m *Manager) CountMessages(ctx context.Context, since time.Time) (MessageCount, error) {
+	m.history.mu.RLock()
+	defer m.history.mu.RUnlock()
+	db := m.history.db
+	count := MessageCount{Since: since, Saved: m.history.settings.Save}
+	err := db.QueryRowContext(ctx, db.sql(`SELECT COALESCE(SUM(from_me), 0), COALESCE(SUM(1 - from_me), 0)
+		FROM relix_messages WHERE pos >= ? AND chat <> 'status@broadcast'`), since.Unix()*posPerSecond).Scan(&count.Sent, &count.Received)
+	return count, err
+}
+
 // announce tells dashboards and other WebSocket clients about a change to the stored chats.
 func (m *Manager) announce(event, deviceID string, fields map[string]any) {
 	payload := map[string]any{"event": event}

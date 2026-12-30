@@ -69,8 +69,13 @@ func (d *device) send(ctx context.Context, to types.JID, msg *waE2E.Message) (wh
 	if evt.Info.Timestamp.IsZero() {
 		evt.Info.Timestamp = time.Now()
 	}
+	evt.UnwrapRaw()
+	// Reactions, edits, deletions, pins and statuses aren't messages to someone.
+	if kind, _, _, _ := describe(evt.Message); kind != "" && to != types.StatusBroadcastJID {
+		metricMessagesSent.WithLabelValues(d.id).Inc()
+	}
 	// The message is out, so storing it must finish even if the caller has gone.
-	d.record(context.WithoutCancel(ctx), evt.UnwrapRaw())
+	d.record(context.WithoutCancel(ctx), evt)
 	if ctx.Value(fromChatwoot{}) == nil {
 		d.toChatwoot(evt, false)
 	}
