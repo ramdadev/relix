@@ -2,7 +2,7 @@
 
 The notes under a version become its GitHub release.
 
-## Unreleased
+## v1.4.0
 
 ### Highlights
 
