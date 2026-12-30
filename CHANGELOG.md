@@ -8,6 +8,7 @@ The notes under a version become its GitHub release.
 - **Quick search:** press Ctrl K (⌘ K on a Mac) to jump to a page, a chat or a number.
 - **Contacts:** the Contacts page lists the people in the phone's address book, and lets you add your own in Relix with an encrypted name. Pick them, also by label, when you send a message or a broadcast. Available in the [API](https://github.com/ramdadev/relix/blob/main/docs/api.md#list-contacts) and as the MCP tool `list_contacts`. See [Contacts](https://github.com/ramdadev/relix/blob/main/docs/dashboard.md#contacts).
 - The top bar shows where you are, and keeps language, theme and password in one menu.
+- The Relix logo shows while a page opens.
 - Buttons are marked as experimental on the Send message page, because WhatsApp often hides them.
 - Dates and numbers in the dashboard follow the chosen language.
 

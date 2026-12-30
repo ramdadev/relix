@@ -9,6 +9,7 @@ import {
   passwordError,
 } from "@/components/password-fields"
 import { SubmitButton } from "@/components/submit-button"
+import { FullPagePreloader } from "@/components/preloader"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -18,7 +19,6 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { FieldGroup } from "@/components/ui/field"
-import { Spinner } from "@/components/ui/spinner"
 import { t } from "@/i18n"
 import { ApiError, auth } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
@@ -31,12 +31,13 @@ export function LoginPage() {
     return <Navigate to={location.state?.from ?? "/"} replace />
   }
 
+  if (state.status === "loading") return <FullPagePreloader />
+
   return (
     <main className="grid min-h-svh place-items-center bg-background p-4">
       <div className="absolute top-3 right-3">
         <LanguageMenu />
       </div>
-      {state.status === "loading" && <Spinner />}
       {state.status === "error" && (
         <AuthCard title={t("Can't open Relix")} description={state.message}>
           <Button onClick={auth.load}>{t("Try again")}</Button>

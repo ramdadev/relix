@@ -2,8 +2,8 @@ import { createBrowserRouter, Navigate } from "react-router"
 
 import { AppLayout } from "@/components/app-layout"
 import { DeviceLayout } from "@/components/device-layout"
+import { FullPagePreloader } from "@/components/preloader"
 import { RouteError } from "@/components/route-error"
-import { Spinner } from "@/components/ui/spinner"
 import { LoginPage } from "@/pages/login"
 import { NotFoundPage } from "@/pages/not-found"
 
@@ -16,11 +16,7 @@ const page = (load: () => Promise<PageModule>) => async () => ({
 export const router = createBrowserRouter([
   {
     ErrorBoundary: RouteError,
-    HydrateFallback: () => (
-      <div className="grid min-h-svh place-items-center">
-        <Spinner />
-      </div>
-    ),
+    HydrateFallback: FullPagePreloader,
     children: [
       { path: "/login", Component: LoginPage },
       {

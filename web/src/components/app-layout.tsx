@@ -3,9 +3,9 @@ import { Navigate, Outlet, useLocation } from "react-router"
 
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { AppSidebar } from "@/components/app-sidebar"
+import { FullPagePreloader, PagePreloader } from "@/components/preloader"
 import { TopBar } from "@/components/top-bar"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
-import { Spinner } from "@/components/ui/spinner"
 import { useAuth } from "@/lib/auth"
 import { clearLive, connectLive } from "@/lib/live"
 import { queryClient } from "@/lib/queries"
@@ -22,11 +22,7 @@ export function AppLayout() {
   }, [status])
 
   if (status === "loading") {
-    return (
-      <div className="grid min-h-svh place-items-center">
-        <Spinner />
-      </div>
-    )
+    return <FullPagePreloader />
   }
   if (status !== "signed-in") {
     const from = location.pathname + location.search
@@ -38,9 +34,12 @@ export function AppLayout() {
       <AppSidebar />
       <SidebarInset className="h-svh min-w-0 overflow-hidden">
         <TopBar />
-        <ScrollArea className="min-h-0 flex-1">
-          <Outlet />
-        </ScrollArea>
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <ScrollArea className="min-h-0 flex-1">
+            <Outlet />
+          </ScrollArea>
+          <PagePreloader />
+        </div>
       </SidebarInset>
     </SidebarProvider>
   )
