@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/input-group"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
+import { t } from "@/i18n"
 import { formData, tryRequest } from "@/lib/api"
 import { CODE_SAMPLES, type FormValue } from "@/lib/code-samples"
 import {
@@ -132,7 +133,7 @@ export function Playground({
   const jsonField = (
     <Field data-invalid={invalidBody || undefined}>
       <div className="flex min-h-7 items-center justify-between gap-2">
-        <FieldLabel htmlFor={`${id}-body`}>JSON body</FieldLabel>
+        <FieldLabel htmlFor={`${id}-body`}>{t("JSON body")}</FieldLabel>
         {typedBody !== undefined && (
           <Button
             type="button"
@@ -141,7 +142,7 @@ export function Playground({
             onClick={() => setTypedBody(undefined)}
           >
             <RotateCcwIcon data-icon="inline-start" />
-            Reset
+            {t("Reset")}
           </Button>
         )}
       </div>
@@ -161,8 +162,9 @@ export function Playground({
         phone &&
         exampleBody.includes(phone) && (
           <FieldDescription>
-            Filled with your own number, so a test doesn&apos;t reach someone
-            else.
+            {t(
+              "Filled with your own number, so a test doesn't reach someone else."
+            )}
           </FieldDescription>
         )
       )}
@@ -191,13 +193,13 @@ export function Playground({
             <MethodBadge endpoint={endpoint} />
           </InputGroupAddon>
           <InputGroupInput
-            aria-label="Request URL"
+            aria-label={t("Request URL")}
             className="font-mono text-xs md:text-xs"
             value={url}
             readOnly
           />
           <InputGroupAddon align="inline-end">
-            <CopyButton value={url} label="Copy URL" />
+            <CopyButton value={url} label={t("Copy URL")} />
           </InputGroupAddon>
         </InputGroup>
         <SubmitButton
@@ -207,16 +209,16 @@ export function Playground({
           pending={send.isPending}
           disabled={missing || invalidBody}
         >
-          Send request
+          {t("Send request")}
         </SubmitButton>
       </div>
 
       <div className="grid grid-cols-1 items-start gap-4 @3xl:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Request</CardTitle>
+            <CardTitle>{t("Request")}</CardTitle>
             <CardDescription>
-              Runs on this server for real, not in a sandbox.
+              {t("Runs on this server for real, not in a sandbox.")}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -241,7 +243,7 @@ export function Playground({
                 >
                   <TabsList>
                     <TabsTrigger value="json">JSON</TabsTrigger>
-                    <TabsTrigger value="upload">File upload</TabsTrigger>
+                    <TabsTrigger value="upload">{t("File upload")}</TabsTrigger>
                   </TabsList>
                   <TabsContent value="json" className="pt-2">
                     {jsonField}
@@ -269,7 +271,7 @@ export function Playground({
               )}
               <Field>
                 <FieldLabel htmlFor={`${id}-key`}>
-                  API key (optional)
+                  {t("API key (optional)")}
                 </FieldLabel>
                 <Input
                   id={`${id}-key`}
@@ -279,8 +281,9 @@ export function Playground({
                   onChange={(event) => onApiKeyChange(event.target.value)}
                 />
                 <FieldDescription>
-                  Tests what a key can do. Without one, your dashboard sign-in
-                  is used.
+                  {t(
+                    "Tests what a key can do. Without one, your dashboard sign-in is used."
+                  )}
                 </FieldDescription>
               </Field>
             </FieldGroup>
@@ -296,9 +299,9 @@ export function Playground({
           />
           <Card>
             <CardHeader>
-              <CardTitle>Code</CardTitle>
+              <CardTitle>{t("Code")}</CardTitle>
               <CardDescription>
-                The same request, ready for your own app.
+                {t("The same request, ready for your own app.")}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -324,9 +327,11 @@ export function Playground({
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title="Send this DELETE request?"
-        description={`${endpoint.summary}. This can't be undone.`}
-        action="Send request"
+        title={t("Send this DELETE request?")}
+        description={t("{action}. This can't be undone.", {
+          action: endpoint.summary,
+        })}
+        action={t("Send request")}
         // The response card shows a failure, so the dialog can close either way.
         onConfirm={() => send.mutateAsync().catch(() => undefined)}
       />

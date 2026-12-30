@@ -23,6 +23,7 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group"
+import { t } from "@/i18n"
 import { useDeviceId } from "@/lib/current-device"
 import { isGroupJid, recipientError } from "@/lib/format"
 import { useGroups } from "@/lib/queries"
@@ -38,7 +39,7 @@ type RecipientFieldProps = {
 export function RecipientField({
   value,
   onChange,
-  label = "To",
+  label = t("To"),
   only,
 }: RecipientFieldProps) {
   const id = useId()
@@ -50,7 +51,7 @@ export function RecipientField({
 
   const error =
     recipientError(value) ??
-    (only === "group" && !isGroupJid(value) ? "Pick a group." : undefined)
+    (only === "group" && !isGroupJid(value) ? t("Pick a group.") : undefined)
   const showError = touched && !!error
 
   return (
@@ -71,7 +72,7 @@ export function RecipientField({
           <InputGroupAddon align="inline-end">
             <InputGroupButton onClick={() => setPicking(true)}>
               <UsersIcon data-icon="inline-start" />
-              Groups
+              {t("Groups")}
             </InputGroupButton>
           </InputGroupAddon>
         )}
@@ -83,24 +84,24 @@ export function RecipientField({
           {group
             ? group.Name
             : only === "group"
-              ? "Pick one of the groups this number has joined."
-              : "Phone number with country code."}
+              ? t("Pick one of the groups this number has joined.")
+              : t("Phone number with country code.")}
         </FieldDescription>
       )}
       {only !== "person" && (
         <CommandDialog
           open={picking}
           onOpenChange={setPicking}
-          title="Pick a group"
-          description="Search the groups this number has joined."
+          title={t("Pick a group")}
+          description={t("Search the groups this number has joined.")}
         >
           <Command>
-            <CommandInput placeholder="Search groups…" />
+            <CommandInput placeholder={t("Search groups…")} />
             <CommandList>
               <QueryState query={groups}>
                 {(items) => (
                   <>
-                    <CommandEmpty>No groups found.</CommandEmpty>
+                    <CommandEmpty>{t("No groups found.")}</CommandEmpty>
                     <CommandGroup>
                       {items.map((item) => (
                         <CommandItem

@@ -2,6 +2,7 @@ import { ImageUpIcon } from "lucide-react"
 
 import { useFileDialog } from "@/components/file-field"
 import { SubmitButton } from "@/components/submit-button"
+import { t } from "@/i18n"
 
 export function PhotoButton({
   pending,
@@ -16,7 +17,7 @@ export function PhotoButton({
 }) {
   const dialog = useFileDialog({
     accept: "image/*",
-    label: "Choose a photo",
+    label: t("Choose a photo"),
     onPick,
   })
 

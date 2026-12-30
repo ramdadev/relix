@@ -15,6 +15,7 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar"
+import { t } from "@/i18n"
 import { devicePath } from "@/lib/current-device"
 import { useChats } from "@/lib/chats"
 import {
@@ -46,7 +47,7 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent className="gap-1 py-2">
-        <NavGroup label="Server">
+        <NavGroup label={t("Server")}>
           {SERVER_PAGES.map(({ path, label, icon }) => (
             <NavItem
               key={path}
@@ -144,7 +145,7 @@ function NavItem({
       {badge > 0 && (
         <SidebarMenuBadge
           className="bg-primary text-primary-foreground peer-hover/menu-button:text-primary-foreground peer-data-active/menu-button:text-primary-foreground"
-          aria-label={`${badge} unread`}
+          aria-label={t("{count} unread", { count: badge })}
         >
           {badge > 99 ? "99+" : badge}
         </SidebarMenuBadge>

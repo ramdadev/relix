@@ -10,17 +10,18 @@ import {
 } from "@/components/ui/input-group"
 import { isHexColor } from "@/lib/format"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { t } from "@/i18n"
 
 // Dark enough for the white text WhatsApp puts on top.
 const COLORS = [
-  { name: "Teal", hex: "0e7490" },
-  { name: "Green", hex: "15803d" },
-  { name: "Blue", hex: "1d4ed8" },
-  { name: "Violet", hex: "6d28d9" },
-  { name: "Pink", hex: "be185d" },
-  { name: "Orange", hex: "c2410c" },
-  { name: "Gray", hex: "334155" },
-  { name: "Black", hex: "111827" },
+  { name: t("Teal"), hex: "0e7490" },
+  { name: t("Green"), hex: "15803d" },
+  { name: t("Blue"), hex: "1d4ed8" },
+  { name: t("Violet"), hex: "6d28d9" },
+  { name: t("Pink"), hex: "be185d" },
+  { name: t("Orange"), hex: "c2410c" },
+  { name: t("Gray"), hex: "334155" },
+  { name: t("Black"), hex: "111827" },
 ]
 
 /** `value` is six hex digits without the leading #. */
@@ -38,7 +39,7 @@ export function ColorField({
     <Field>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <ToggleGroup
-        aria-label={`${label} presets`}
+        aria-label={t("{name} presets", { name: label })}
         className="flex-wrap"
         value={[value.toLowerCase()]}
         onValueChange={([next]) => next && onChange(next)}

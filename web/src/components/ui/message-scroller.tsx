@@ -10,6 +10,7 @@ import {
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
+import { t } from "@/i18n"
 import { ArrowDownIcon } from "lucide-react"
 
 function MessageScrollerProvider(
@@ -41,6 +42,7 @@ function MessageScrollerViewport({
   return (
     <MessageScrollerPrimitive.Viewport
       data-slot="message-scroller-viewport"
+      aria-label={t("Messages")}
       className={cn(
         "size-full min-h-0 min-w-0 scroll-fade-b scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content data-autoscrolling:scrollbar-thumb-transparent data-autoscrolling:scrollbar-track-transparent data-pending-scroll:invisible",
         className
@@ -109,7 +111,7 @@ function MessageScrollerButton({
         <>
           <ArrowDownIcon />
           <span className="sr-only">
-            {direction === "end" ? "Scroll to end" : "Scroll to start"}
+            {direction === "end" ? t("Scroll to end") : t("Scroll to start")}
           </span>
         </>
       )}

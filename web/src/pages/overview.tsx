@@ -39,6 +39,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
+import { t } from "@/i18n"
 import { useAllChats } from "@/lib/chats"
 import { devicePath, preferredDevice } from "@/lib/current-device"
 import {
@@ -56,10 +57,10 @@ import type { Device } from "@/lib/types"
 const RECENT_LIMIT = 8
 
 const QUICK_ACTIONS = [
-  { page: "send", label: "Send a message", icon: SendIcon },
-  { page: "broadcast", label: "Start a broadcast", icon: MegaphoneIcon },
-  { page: "outbox", label: "Schedule a message", icon: ClockIcon },
-  { page: "inbox", label: "Open the inbox", icon: InboxIcon },
+  { page: "send", label: t("Send a message"), icon: SendIcon },
+  { page: "broadcast", label: t("Start a broadcast"), icon: MegaphoneIcon },
+  { page: "outbox", label: t("Schedule a message"), icon: ClockIcon },
+  { page: "inbox", label: t("Open the inbox"), icon: InboxIcon },
 ]
 
 export default function OverviewPage() {
@@ -71,40 +72,46 @@ export default function OverviewPage() {
 
   return (
     <Page
-      title="Overview"
-      description="Counts start from zero each time the server restarts."
+      title={t("Overview")}
+      description={t("Counts start from zero each time the server restarts.")}
       actions={<AddDeviceDialog />}
     >
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat
-          label="Numbers online"
+          label={t("Numbers online")}
           icon={SmartphoneIcon}
           tone="teal"
-          value={linked && `${online} of ${linked.length}`}
+          value={
+            linked &&
+            t("{count} of {total}", {
+              count: online ?? 0,
+              total: linked.length,
+            })
+          }
           failed={devices.isError}
         />
         <Stat
-          label="Messages sent"
+          label={t("Messages sent")}
           icon={ArrowUpRightIcon}
           tone="blue"
           value={metrics.data && formatNumber(metrics.data.sent)}
           failed={metrics.isError}
         />
         <Stat
-          label="Messages received"
+          label={t("Messages received")}
           icon={ArrowDownLeftIcon}
           tone="violet"
           value={metrics.data && formatNumber(metrics.data.received)}
           failed={metrics.isError}
         />
         <Stat
-          label="Webhooks delivered"
+          label={t("Webhooks delivered")}
           icon={WebhookIcon}
           tone="orange"
           value={metrics.data && formatNumber(metrics.data.delivered)}
           note={
             metrics.data?.failed
-              ? `${formatNumber(metrics.data.failed)} failed`
+              ? t("{count} failed", { count: metrics.data.failed })
               : undefined
           }
           failed={metrics.isError}
@@ -116,9 +123,9 @@ export default function OverviewPage() {
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Numbers</CardTitle>
+            <CardTitle>{t("Numbers")}</CardTitle>
             <CardDescription>
-              WhatsApp accounts linked to this server.
+              {t("WhatsApp accounts linked to this server.")}
             </CardDescription>
             <CardAction>
               <Button
@@ -127,7 +134,7 @@ export default function OverviewPage() {
                 render={<Link to="/devices" />}
                 nativeButton={false}
               >
-                Manage
+                {t("Manage")}
               </Button>
             </CardAction>
           </CardHeader>
@@ -137,8 +144,10 @@ export default function OverviewPage() {
                 items.length === 0 ? (
                   <EmptyState
                     icon={SmartphoneIcon}
-                    title="No numbers yet"
-                    description="Link a WhatsApp account to start sending messages."
+                    title={t("No numbers yet")}
+                    description={t(
+                      "Link a WhatsApp account to start sending messages."
+                    )}
                   />
                 ) : (
                   <ItemGroup className="has-data-[size=sm]:gap-1">
@@ -235,9 +244,9 @@ function QuickActions({ device }: { device: Device }) {
   return (
     <Card size="sm">
       <CardHeader>
-        <CardTitle>Quick actions</CardTitle>
+        <CardTitle>{t("Quick actions")}</CardTitle>
         <CardDescription className="tabular-nums">
-          Using {deviceName(device)}
+          {t("Using {name}", { name: deviceName(device) })}
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
@@ -268,9 +277,9 @@ function RecentMessages({ devices }: { devices: Device[] }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Recent messages</CardTitle>
+        <CardTitle>{t("Recent messages")}</CardTitle>
         <CardDescription>
-          The latest message of each chat, from all your numbers.
+          {t("The latest message of each chat, from all your numbers.")}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -282,14 +291,14 @@ function RecentMessages({ devices }: { devices: Device[] }) {
         ) : recent.length === 0 ? (
           <EmptyState
             icon={ActivityIcon}
-            title="Nothing yet"
-            description="New messages show up here as they arrive."
+            title={t("Nothing yet")}
+            description={t("New messages show up here as they arrive.")}
           />
         ) : (
           <ItemGroup className="has-data-[size=sm]:gap-1">
             {recent.map(({ deviceId, chat, name, last_message: message }) => {
               const title =
-                name || (isGroupJid(chat) ? "Group" : formatPhone(chat))
+                name || (isGroupJid(chat) ? t("Group") : formatPhone(chat))
               return (
                 <Item
                   key={`${deviceId}-${chat}`}
@@ -323,11 +332,14 @@ function RecentMessages({ devices }: { devices: Device[] }) {
                   </ItemContent>
                   <ItemActions className="text-xs text-muted-foreground tabular-nums">
                     {message.from_me ? (
-                      <ArrowUpRightIcon className="size-4" aria-label="Sent" />
+                      <ArrowUpRightIcon
+                        className="size-4"
+                        aria-label={t("Sent")}
+                      />
                     ) : (
                       <ArrowDownLeftIcon
                         className="size-4"
-                        aria-label="Received"
+                        aria-label={t("Received")}
                       />
                     )}
                     {formatWhen(message.time)}

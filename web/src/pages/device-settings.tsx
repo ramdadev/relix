@@ -35,6 +35,7 @@ import {
   ItemGroup,
   ItemTitle,
 } from "@/components/ui/item"
+import { t } from "@/i18n"
 import { api } from "@/lib/api"
 import { useDeviceId } from "@/lib/current-device"
 import { formatDate, formatPhone } from "@/lib/format"
@@ -44,8 +45,8 @@ import type { DeviceKey } from "@/lib/types"
 export default function DeviceSettingsPage() {
   return (
     <Page
-      title="Device settings"
-      description="Connection and API access for this number."
+      title={t("Device settings")}
+      description={t("Connection and API access for this number.")}
     >
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <div className="flex flex-col gap-4">
@@ -87,7 +88,7 @@ function WebhookCard() {
       <CardHeader>
         <CardTitle>Webhook</CardTitle>
         <CardDescription>
-          Relix sends this number&apos;s incoming messages to this address.
+          {t("Relix sends this number's incoming messages to this address.")}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -114,9 +115,9 @@ function ProxyCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Proxy</CardTitle>
+        <CardTitle>{t("Proxy")}</CardTitle>
         <CardDescription>
-          Route this number&apos;s WhatsApp connection through a proxy.
+          {t("Route this number's WhatsApp connection through a proxy.")}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -134,7 +135,7 @@ function ProxyForm({ current }: { current: string }) {
   const device = useDeviceApi(deviceId)
   const [url, setUrl] = useState(current)
   const save = useAction((next: string) => device.setProxy(next), {
-    success: (_, next) => (next ? "Proxy saved" : "Proxy removed"),
+    success: (_, next) => (next ? t("Proxy saved") : t("Proxy removed")),
     invalidate: [keys.device(deviceId, "proxy")],
   })
 
@@ -147,19 +148,19 @@ function ProxyForm({ current }: { current: string }) {
     >
       <FieldGroup>
         <Field>
-          <FieldLabel htmlFor={id}>Proxy URL</FieldLabel>
+          <FieldLabel htmlFor={id}>{t("Proxy URL")}</FieldLabel>
           <Input
             id={id}
             value={url}
             placeholder="socks5://user:password@host:1080"
             pattern="(https?|socks5)://.+"
-            title="Starts with http://, https:// or socks5://"
+            title={t("Starts with http://, https:// or socks5://")}
             autoComplete="off"
             onChange={(event) => setUrl(event.target.value)}
             required
           />
           <FieldDescription>
-            HTTP, HTTPS or SOCKS5. Used from the next reconnect.
+            {t("HTTP, HTTPS or SOCKS5. Used from the next reconnect.")}
           </FieldDescription>
         </Field>
         <div className="flex gap-2">
@@ -167,7 +168,7 @@ function ProxyForm({ current }: { current: string }) {
             pending={save.isPending}
             disabled={!url.trim() || url.trim() === current}
           >
-            Save
+            {t("Save")}
           </SubmitButton>
           {current && (
             <Button
@@ -176,7 +177,7 @@ function ProxyForm({ current }: { current: string }) {
               disabled={save.isPending}
               onClick={() => save.mutate("")}
             >
-              Remove proxy
+              {t("Remove proxy")}
             </Button>
           )}
         </div>
@@ -193,7 +194,7 @@ function KeysCard() {
   const queryKey = keys.device(deviceId, "keys")
   const deviceKeys = useQuery({ queryKey, queryFn: device.keys })
   const create = useAction(() => device.createKey(label.trim()), {
-    success: "API key created",
+    success: t("API key created"),
     invalidate: [queryKey],
     onSuccess: () => setLabel(""),
   })
@@ -201,9 +202,11 @@ function KeysCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>API keys</CardTitle>
+        <CardTitle>{t("API keys")}</CardTitle>
         <CardDescription>
-          Each key only works for this number. Send it in the X-API-Key header.
+          {t(
+            "Each key only works for this number. Send it in the X-API-Key header."
+          )}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
@@ -215,10 +218,10 @@ function KeysCard() {
         >
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor={id}>Key label</FieldLabel>
+              <FieldLabel htmlFor={id}>{t("Key label")}</FieldLabel>
               <Input
                 id={id}
-                placeholder="Website checkout"
+                placeholder={t("Website checkout")}
                 value={label}
                 onChange={(event) => setLabel(event.target.value)}
                 required
@@ -230,7 +233,7 @@ function KeysCard() {
               pending={create.isPending}
               disabled={!label.trim()}
             >
-              Create key
+              {t("Create key")}
             </SubmitButton>
           </FieldGroup>
         </form>
@@ -239,8 +242,10 @@ function KeysCard() {
             items.length === 0 ? (
               <EmptyState
                 icon={KeyRoundIcon}
-                title="No keys yet"
-                description="Create one for each app that uses this number."
+                title={t("No keys yet")}
+                description={t(
+                  "Create one for each app that uses this number."
+                )}
               />
             ) : (
               <ItemGroup>
@@ -258,35 +263,39 @@ function KeysCard() {
 
 function KeyItem({ item }: { item: DeviceKey }) {
   const revoke = useAction(() => api.revokeKey(item.key), {
-    success: "API key revoked",
+    success: t("API key revoked"),
     invalidate: [keys.device(item.device_id, "keys")],
   })
-  const label = item.label || "Unnamed key"
+  const label = item.label || t("Unnamed key")
 
   return (
     <Item variant="outline">
       <ItemContent className="min-w-0">
         <ItemTitle>{label}</ItemTitle>
         <ItemDescription>
-          <span className="font-mono">{item.key.slice(0, 6)}…</span> · Created{" "}
-          {formatDate(item.created_at)}
+          <span className="font-mono">{item.key.slice(0, 6)}…</span>
+          {" · "}
+          {t("Created {date}", { date: formatDate(item.created_at) })}
         </ItemDescription>
       </ItemContent>
       <ItemActions>
-        <CopyButton value={item.key} label={`Copy ${label}`} />
+        <CopyButton
+          value={item.key}
+          label={t("Copy {name}", { name: label })}
+        />
         <ConfirmDialog
           trigger={
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={`Revoke ${label}`}
+              aria-label={t("Revoke {name}", { name: label })}
             >
               <Trash2Icon />
             </Button>
           }
-          title={`Revoke “${label}”?`}
-          description="Apps using this key stop working right away."
-          action="Revoke key"
+          title={t("Revoke “{name}”?", { name: label })}
+          description={t("Apps using this key stop working right away.")}
+          action={t("Revoke key")}
           onConfirm={() => revoke.mutateAsync()}
         />
       </ItemActions>
@@ -299,7 +308,7 @@ function RemoveCard() {
   const device = useDevice(deviceId)
   const navigate = useNavigate()
   const remove = useAction(() => api.removeDevice(deviceId), {
-    success: "Number removed",
+    success: t("Number removed"),
     invalidate: [keys.devices],
     onSuccess: () => navigate("/devices"),
   })
@@ -307,17 +316,22 @@ function RemoveCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Remove this number</CardTitle>
+        <CardTitle>{t("Remove this number")}</CardTitle>
         <CardDescription>
-          Signs the server out of the account and deletes its messages from
-          Relix.
+          {t(
+            "Signs the server out of the account and deletes its messages from Relix."
+          )}
         </CardDescription>
         <CardAction>
           <ConfirmDialog
-            trigger={<Button variant="destructive">Remove</Button>}
-            title={`Remove ${device?.label || formatPhone(deviceId)}?`}
-            description="This signs the server out of the account and deletes its messages from Relix. They stay on the phone. To use the number again, you'll have to link it again."
-            action="Remove"
+            trigger={<Button variant="destructive">{t("Remove")}</Button>}
+            title={t("Remove {name}?", {
+              name: device?.label || formatPhone(deviceId),
+            })}
+            description={t(
+              "This signs the server out of the account and deletes its messages from Relix. They stay on the phone. To use the number again, you'll have to link it again."
+            )}
+            action={t("Remove")}
             onConfirm={() => remove.mutateAsync()}
           />
         </CardAction>

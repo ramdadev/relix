@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { t } from "@/i18n"
 import { api } from "@/lib/api"
 import { keys, useAction } from "@/lib/queries"
 import type { Label, LabelColor } from "@/lib/types"
@@ -41,18 +42,18 @@ export function LabelForm({
     >
       <FieldGroup className="gap-4">
         <Field>
-          <FieldLabel htmlFor={`${id}-name`}>Label name</FieldLabel>
+          <FieldLabel htmlFor={`${id}-name`}>{t("Label name")}</FieldLabel>
           <Input
             id={`${id}-name`}
             value={name}
             maxLength={30}
-            placeholder="New order"
+            placeholder={t("New order")}
             autoFocus
             onChange={(event) => setName(event.target.value)}
           />
         </Field>
         <Field>
-          <FieldLabel id={`${id}-color`}>Color</FieldLabel>
+          <FieldLabel id={`${id}-color`}>{t("Color")}</FieldLabel>
           <ToggleGroup
             aria-labelledby={`${id}-color`}
             className="flex-wrap"
@@ -86,10 +87,10 @@ export function LabelForm({
             pending={save.isPending}
             disabled={!name.trim()}
           >
-            {label ? "Save label" : "Create label"}
+            {label ? t("Save label") : t("Create label")}
           </SubmitButton>
           <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
-            Cancel
+            {t("Cancel")}
           </Button>
           {name.trim() && (
             <ChatLabel

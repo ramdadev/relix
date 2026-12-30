@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { t } from "@/i18n"
 import { refreshChats } from "@/lib/chats"
 import { useAction, useDeviceApi, useLabels } from "@/lib/queries"
 import type { Chat } from "@/lib/types"
@@ -41,8 +42,8 @@ export function ChatDialog({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Name and labels"
-            title="Name and labels"
+            aria-label={t("Name and labels")}
+            title={t("Name and labels")}
           />
         }
       >
@@ -50,9 +51,9 @@ export function ChatDialog({
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Name and labels</DialogTitle>
+          <DialogTitle>{t("Name and labels")}</DialogTitle>
           <DialogDescription>
-            Only you see these, in Relix. Nothing changes on WhatsApp.
+            {t("Only you see these, in Relix. Nothing changes on WhatsApp.")}
           </DialogDescription>
         </DialogHeader>
         <ChatForm
@@ -89,7 +90,7 @@ function ChatForm({
         ),
       }),
     {
-      success: "Chat updated",
+      success: t("Chat updated"),
       onSuccess: () => {
         refreshChats(deviceId)
         onDone()
@@ -107,7 +108,7 @@ function ChatForm({
         }}
       >
         <Field>
-          <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
+          <FieldLabel htmlFor={`${id}-name`}>{t("Name")}</FieldLabel>
           <Input
             id={`${id}-name`}
             value={name}
@@ -115,12 +116,12 @@ function ChatForm({
             onChange={(event) => setName(event.target.value)}
           />
           <FieldDescription>
-            Leave empty to use the name from WhatsApp.
+            {t("Leave empty to use the name from WhatsApp.")}
           </FieldDescription>
         </Field>
       </form>
       <Field>
-        <FieldLabel id={`${id}-labels`}>Labels</FieldLabel>
+        <FieldLabel id={`${id}-labels`}>{t("Labels")}</FieldLabel>
         {labels && labels.length > 0 && (
           <ToggleGroup
             aria-labelledby={`${id}-labels`}
@@ -160,7 +161,7 @@ function ChatForm({
             onClick={() => setCreating(true)}
           >
             <PlusIcon data-icon="inline-start" />
-            New label
+            {t("New label")}
           </Button>
         )}
       </Field>
@@ -169,7 +170,7 @@ function ChatForm({
         pending={save.isPending}
         disabled={creating}
       >
-        Save
+        {t("Save")}
       </SubmitButton>
     </FieldGroup>
   )

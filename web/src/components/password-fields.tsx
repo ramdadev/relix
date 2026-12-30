@@ -7,16 +7,17 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { t } from "@/i18n"
 
 const MIN_LENGTH = 8
 const MAX_BYTES = 72
 
 export function passwordError(password: string, repeat: string) {
   if ([...password].length < MIN_LENGTH)
-    return `Use at least ${MIN_LENGTH} characters.`
+    return t("Use at least {count} characters.", { count: MIN_LENGTH })
   if (new TextEncoder().encode(password).length > MAX_BYTES)
-    return "That password is too long."
-  if (password !== repeat) return "The passwords don't match."
+    return t("That password is too long.")
+  if (password !== repeat) return t("The passwords don't match.")
 }
 
 export function PasswordField({
@@ -60,14 +61,14 @@ export function NewPasswordFields({
   return (
     <>
       <PasswordField
-        label="New password"
+        label={t("New password")}
         name="password"
         autoComplete="new-password"
-        description={`At least ${MIN_LENGTH} characters.`}
+        description={t("At least {count} characters.", { count: MIN_LENGTH })}
         autoFocus={autoFocus}
       />
       <PasswordField
-        label="Repeat password"
+        label={t("Repeat password")}
         name="repeat"
         autoComplete="new-password"
         error={error}

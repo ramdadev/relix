@@ -40,6 +40,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
+import { t, translateError } from "@/i18n"
 import { useDeviceId } from "@/lib/current-device"
 import { formatPhone, parsePhoneList } from "@/lib/format"
 import { useAction, useDeviceApi } from "@/lib/queries"
@@ -48,10 +49,10 @@ import type { BlastResult } from "@/lib/types"
 function formatDuration(seconds: number) {
   if (seconds < 60) {
     const rounded = Math.max(Math.ceil(seconds), 1)
-    return `${rounded} ${rounded === 1 ? "second" : "seconds"}`
+    return t("{count} seconds", { count: rounded })
   }
   const minutes = Math.ceil(seconds / 60)
-  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`
+  return t("{count} minutes", { count: minutes })
 }
 
 export default function BroadcastPage() {
@@ -80,29 +81,32 @@ export default function BroadcastPage() {
     { onSuccess: (data) => setResults(data.results) }
   )
 
-  const people = `${valid.length} ${valid.length === 1 ? "person" : "people"}`
   const duration = formatDuration(Math.max(valid.length - 1, 0) * seconds)
 
   return (
     <Page
-      title="Broadcast"
-      description="Send the same text to many people, one after another."
+      title={t("Broadcast")}
+      description={t("Send the same text to many people, one after another.")}
     >
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Message</CardTitle>
-            <CardDescription>Everyone gets the same text.</CardDescription>
+            <CardTitle>{t("Message")}</CardTitle>
+            <CardDescription>
+              {t("Everyone gets the same text.")}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <FieldGroup>
               <PhoneListField
-                label="Recipients"
+                label={t("Recipients")}
                 value={recipients}
                 onChange={setRecipients}
               />
               <Field>
-                <FieldLabel htmlFor={`${id}-message`}>Message</FieldLabel>
+                <FieldLabel htmlFor={`${id}-message`}>
+                  {t("Message")}
+                </FieldLabel>
                 <Textarea
                   id={`${id}-message`}
                   rows={5}
@@ -113,7 +117,7 @@ export default function BroadcastPage() {
               </Field>
               <Field>
                 <FieldLabel htmlFor={`${id}-delay`}>
-                  Seconds between messages
+                  {t("Seconds between messages")}
                 </FieldLabel>
                 <InputGroup className="max-w-36">
                   <InputGroupInput
@@ -127,7 +131,7 @@ export default function BroadcastPage() {
                   <InputGroupAddon align="inline-end">
                     <InputGroupButton
                       size="icon-xs"
-                      aria-label="One second less"
+                      aria-label={t("One second less")}
                       disabled={!(seconds >= 1)}
                       onClick={() => setDelay(String(seconds - 1))}
                     >
@@ -135,7 +139,7 @@ export default function BroadcastPage() {
                     </InputGroupButton>
                     <InputGroupButton
                       size="icon-xs"
-                      aria-label="One second more"
+                      aria-label={t("One second more")}
                       disabled={!(seconds >= 0)}
                       onClick={() => setDelay(String(seconds + 1))}
                     >
@@ -144,19 +148,24 @@ export default function BroadcastPage() {
                   </InputGroupAddon>
                 </InputGroup>
                 <FieldDescription>
-                  WhatsApp can ban numbers that send many messages quickly.
+                  {t(
+                    "WhatsApp can ban numbers that send many messages quickly."
+                  )}
                 </FieldDescription>
               </Field>
               <ConfirmDialog
                 trigger={
                   <Button className="self-start" disabled={!ready}>
                     <MegaphoneIcon data-icon="inline-start" />
-                    Send broadcast
+                    {t("Send broadcast")}
                   </Button>
                 }
-                title={`Send to ${people}?`}
-                description={`This takes about ${duration}. Keep this page open: closing it stops the broadcast.`}
-                action="Send"
+                title={t("Send to {count} people?", { count: valid.length })}
+                description={t(
+                  "This takes about {duration}. Keep this page open: closing it stops the broadcast.",
+                  { duration }
+                )}
+                action={t("Send")}
                 onConfirm={() => {
                   setResults(undefined)
                   return blast.mutateAsync()
@@ -177,11 +186,14 @@ function Results({ results }: { results?: BlastResult[] }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Results</CardTitle>
+        <CardTitle>{t("Results")}</CardTitle>
         <CardDescription>
           {results
-            ? `${sent} of ${results.length} sent`
-            : "What happened to each message."}
+            ? t("{sent} of {total} sent", {
+                sent: sent ?? 0,
+                total: results.length,
+              })
+            : t("What happened to each message.")}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -189,8 +201,8 @@ function Results({ results }: { results?: BlastResult[] }) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Number</TableHead>
-                <TableHead>Result</TableHead>
+                <TableHead>{t("Number")}</TableHead>
+                <TableHead>{t("Result")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -201,9 +213,11 @@ function Results({ results }: { results?: BlastResult[] }) {
                   </TableCell>
                   <TableCell className="whitespace-normal">
                     {result.success ? (
-                      <Badge variant="success">Sent</Badge>
+                      <Badge variant="success">{t("Sent")}</Badge>
                     ) : (
-                      <span className="text-destructive">{result.error}</span>
+                      <span className="text-destructive">
+                        {result.error && translateError(result.error)}
+                      </span>
                     )}
                   </TableCell>
                 </TableRow>
@@ -213,8 +227,10 @@ function Results({ results }: { results?: BlastResult[] }) {
         ) : (
           <EmptyState
             icon={ListChecksIcon}
-            title="No broadcast yet"
-            description="Results appear here once every message has been tried."
+            title={t("No broadcast yet")}
+            description={t(
+              "Results appear here once every message has been tried."
+            )}
           />
         )}
       </CardContent>

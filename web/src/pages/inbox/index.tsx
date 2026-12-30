@@ -2,6 +2,7 @@ import { MessagesSquareIcon } from "lucide-react"
 import { useParams } from "react-router"
 
 import { EmptyState } from "@/components/query-state"
+import { t } from "@/i18n"
 import { useDeviceId } from "@/lib/current-device"
 import { cn } from "@/lib/utils"
 import { ConversationList } from "@/pages/inbox/conversation-list"
@@ -13,7 +14,7 @@ export default function InboxPage() {
 
   return (
     <div className="flex h-full">
-      <title>Inbox · Relix</title>
+      <title>{`${t("Inbox")} · Relix`}</title>
       <div
         className={cn(
           "h-full w-full shrink-0 border-r bg-card md:w-72 lg:w-80",
@@ -22,14 +23,19 @@ export default function InboxPage() {
       >
         <ConversationList deviceId={deviceId} activeChat={chat} />
       </div>
-      <div className={cn("h-full min-w-0 flex-1", !chat && "hidden md:block")}>
+      <div
+        className={cn(
+          "flex h-full min-w-0 flex-1 flex-col",
+          !chat && "max-md:hidden"
+        )}
+      >
         {chat ? (
           <Thread key={chat} deviceId={deviceId} chat={chat} />
         ) : (
           <EmptyState
             icon={MessagesSquareIcon}
-            title="Pick a conversation"
-            description="Choose one on the left, or start a new chat."
+            title={t("Pick a conversation")}
+            description={t("Choose one on the left, or start a new chat.")}
           />
         )}
       </div>

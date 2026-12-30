@@ -6,6 +6,7 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group"
+import { t } from "@/i18n"
 
 export function SearchField({
   label,
@@ -34,7 +35,7 @@ export function SearchField({
         <InputGroupAddon align="inline-end">
           <InputGroupButton
             size="icon-xs"
-            aria-label="Clear search"
+            aria-label={t("Clear search")}
             onClick={() => onChange("")}
           >
             <XIcon />

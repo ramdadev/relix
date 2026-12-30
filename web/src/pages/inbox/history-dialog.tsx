@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/field"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { t } from "@/i18n"
 import { api } from "@/lib/api"
 import { keys, useAction, useHistorySettings } from "@/lib/queries"
 import type { HistorySettings } from "@/lib/types"
@@ -29,7 +30,7 @@ import type { HistorySettings } from "@/lib/types"
 const PERIODS = [7, 30, 90, 365]
 
 const periodLabel = (days: number) =>
-  days === 0 ? "Forever" : days === 1 ? "1 day" : `${days} days`
+  days === 0 ? t("Forever") : t("{count} days", { count: days })
 
 export function HistoryDialog() {
   const [open, setOpen] = useState(false)
@@ -42,7 +43,7 @@ export function HistoryDialog() {
           <Button
             variant="outline"
             size="icon-sm"
-            aria-label="Message history settings"
+            aria-label={t("Message history settings")}
           />
         }
       >
@@ -50,10 +51,11 @@ export function HistoryDialog() {
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Message history</DialogTitle>
+          <DialogTitle>{t("Message history")}</DialogTitle>
           <DialogDescription>
-            Applies to all your numbers. Messages on the phone are never
-            touched.
+            {t(
+              "Applies to all your numbers. Messages on the phone are never touched."
+            )}
           </DialogDescription>
         </DialogHeader>
         <QueryState query={settings}>
@@ -77,7 +79,7 @@ function HistoryForm({
   const [draft, setDraft] = useState(saved)
   const [confirming, setConfirming] = useState(false)
   const update = useAction(() => api.setHistory(draft), {
-    success: "Message history settings saved",
+    success: t("Message history settings saved"),
     invalidate: [keys.history],
     onSuccess: onDone,
   })
@@ -102,10 +104,11 @@ function HistoryForm({
       <FieldGroup>
         <Field orientation="horizontal">
           <FieldContent>
-            <FieldLabel htmlFor={`${id}-save`}>Save messages</FieldLabel>
+            <FieldLabel htmlFor={`${id}-save`}>{t("Save messages")}</FieldLabel>
             <FieldDescription>
-              Stored encrypted in the Relix database. When off, they are kept in
-              memory for a day at most and are gone after a restart.
+              {t(
+                "Stored encrypted in the Relix database. When off, they are kept in memory for a day at most and are gone after a restart."
+              )}
             </FieldDescription>
           </FieldContent>
           <Switch
@@ -116,7 +119,7 @@ function HistoryForm({
         </Field>
         {draft.save && (
           <Field>
-            <FieldLabel id={`${id}-days`}>Keep them for</FieldLabel>
+            <FieldLabel id={`${id}-days`}>{t("Keep them for")}</FieldLabel>
             <ToggleGroup
               aria-labelledby={`${id}-days`}
               variant="outline"
@@ -142,19 +145,26 @@ function HistoryForm({
           pending={update.isPending}
           disabled={draft.save === saved.save && draft.days === saved.days}
         >
-          Save
+          {t("Save")}
         </SubmitButton>
       </FieldGroup>
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={stops ? "Delete all saved messages?" : "Delete older messages?"}
+        title={
+          stops ? t("Delete all saved messages?") : t("Delete older messages?")
+        }
         description={
           stops
-            ? "Every message Relix has saved is deleted, for all your numbers. They stay on the phone."
-            : `Messages older than ${periodLabel(draft.days)} are deleted from Relix, for all your numbers. They stay on the phone.`
+            ? t(
+                "Every message Relix has saved is deleted, for all your numbers. They stay on the phone."
+              )
+            : t(
+                "Messages older than {period} are deleted from Relix, for all your numbers. They stay on the phone.",
+                { period: periodLabel(draft.days) }
+              )
         }
-        action="Delete and save"
+        action={t("Delete and save")}
         onConfirm={() => update.mutateAsync()}
       />
     </form>

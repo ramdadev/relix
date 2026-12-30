@@ -29,6 +29,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { t } from "@/i18n"
 import { useDeviceId } from "@/lib/current-device"
 import { formatPhone } from "@/lib/format"
 import { toProfileJpeg } from "@/lib/image"
@@ -38,8 +39,8 @@ import type { PrivacyKey, PrivacySettings } from "@/lib/types"
 export default function ProfilePage() {
   return (
     <Page
-      title="Profile & privacy"
-      description="What other people see about this number."
+      title={t("Profile & privacy")}
+      description={t("What other people see about this number.")}
     >
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <ProfileCard />
@@ -63,17 +64,17 @@ function ProfileCard() {
   })
   const setPhoto = useAction(
     async (file: File) => device.setAvatar(await toProfileJpeg(file)),
-    { success: "Photo updated", invalidate: [avatarKey] }
+    { success: t("Photo updated"), invalidate: [avatarKey] }
   )
   const saveAbout = useAction(() => device.setAbout(about.trim()), {
-    success: "About text updated",
+    success: t("About text updated"),
     onSuccess: () => setAbout(""),
   })
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Profile</CardTitle>
+        <CardTitle>{t("Profile")}</CardTitle>
       </CardHeader>
       <CardContent>
         <form
@@ -89,7 +90,7 @@ function ProfileCard() {
                 jid={deviceId}
                 name={label || deviceId}
                 src={avatar.data?.url || undefined}
-                alt="Current profile photo"
+                alt={t("Current profile photo")}
               />
               <div className="flex flex-col items-start gap-2">
                 <div className="tabular-nums">
@@ -106,12 +107,12 @@ function ProfileCard() {
                   pending={setPhoto.isPending}
                   onPick={(file) => setPhoto.mutate(file)}
                 >
-                  Change photo
+                  {t("Change photo")}
                 </PhotoButton>
               </div>
             </div>
             <Field>
-              <FieldLabel htmlFor={id}>New About text</FieldLabel>
+              <FieldLabel htmlFor={id}>{t("New About text")}</FieldLabel>
               <Input
                 id={id}
                 value={about}
@@ -120,7 +121,7 @@ function ProfileCard() {
                 required
               />
               <FieldDescription>
-                Replaces the current text, which can&apos;t be shown here.
+                {t("Replaces the current text, which can't be shown here.")}
               </FieldDescription>
             </Field>
             <SubmitButton
@@ -128,7 +129,7 @@ function ProfileCard() {
               pending={saveAbout.isPending}
               disabled={!about.trim()}
             >
-              Update About
+              {t("Update About")}
             </SubmitButton>
           </FieldGroup>
         </form>
@@ -138,12 +139,12 @@ function ProfileCard() {
 }
 
 const OPTION_LABELS: Record<string, string> = {
-  all: "Everyone",
-  contacts: "My contacts",
-  contact_blacklist: "My contacts except…",
-  none: "Nobody",
-  match_last_seen: "Same as last seen",
-  known: "People I know",
+  all: t("Everyone"),
+  contacts: t("My contacts"),
+  contact_blacklist: t("My contacts except…"),
+  none: t("Nobody"),
+  match_last_seen: t("Same as last seen"),
+  known: t("People I know"),
 }
 
 const AUDIENCE = ["all", "contacts", "contact_blacklist", "none"]
@@ -154,21 +155,21 @@ const PRIVACY_FIELDS: {
   description?: string
   options: string[]
 }[] = [
-  { key: "last_seen", label: "Last seen", options: AUDIENCE },
-  { key: "online", label: "Online", options: ["all", "match_last_seen"] },
-  { key: "profile", label: "Profile photo", options: AUDIENCE },
-  { key: "status", label: "About", options: AUDIENCE },
+  { key: "last_seen", label: t("Last seen"), options: AUDIENCE },
+  { key: "online", label: t("Online"), options: ["all", "match_last_seen"] },
+  { key: "profile", label: t("Profile photo"), options: AUDIENCE },
+  { key: "status", label: t("About"), options: AUDIENCE },
   {
     key: "read_receipts",
-    label: "Read receipts",
-    description: "Turning these off also hides other people's from you.",
+    label: t("Read receipts"),
+    description: t("Turning these off also hides other people's from you."),
     options: ["all", "none"],
   },
-  { key: "group_add", label: "Who can add me to groups", options: AUDIENCE },
-  { key: "call_add", label: "Who can call me", options: ["all", "known"] },
+  { key: "group_add", label: t("Who can add me to groups"), options: AUDIENCE },
+  { key: "call_add", label: t("Who can call me"), options: ["all", "known"] },
   {
     key: "messages",
-    label: "Who can message me",
+    label: t("Who can message me"),
     options: ["all", "contacts"],
   },
 ]
@@ -182,7 +183,7 @@ function PrivacyCard() {
   const save = useAction(
     (change: Partial<PrivacySettings>) => device.setPrivacy(change),
     {
-      success: "Privacy setting saved",
+      success: t("Privacy setting saved"),
       onSuccess: (settings) => client.setQueryData(queryKey, settings),
     }
   )
@@ -190,10 +191,11 @@ function PrivacyCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Privacy</CardTitle>
+        <CardTitle>{t("Privacy")}</CardTitle>
         <CardDescription>
-          Changes apply right away. Exceptions to “My contacts except…” are
-          managed on the phone.
+          {t(
+            "Changes apply right away. Exceptions to “My contacts except…” are managed on the phone."
+          )}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -257,7 +259,7 @@ function PrivacyField({
         onValueChange={(next) => next && next !== value && onChange(next)}
       >
         <SelectTrigger id={id} className="w-48">
-          <SelectValue placeholder="Not set" />
+          <SelectValue placeholder={t("Not set")} />
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>

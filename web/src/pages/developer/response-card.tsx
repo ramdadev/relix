@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { t } from "@/i18n"
 import type { ApiResponse } from "@/lib/api"
 import { formatBytes } from "@/lib/format"
 
@@ -44,17 +45,17 @@ export function ResponseCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Response</CardTitle>
+        <CardTitle>{t("Response")}</CardTitle>
         <CardDescription className="tabular-nums" aria-live="polite">
           {pending
-            ? "Waiting for the server…"
+            ? t("Waiting for the server…")
             : response
               ? `${Math.round(response.ms)} ms · ${formatBytes(response.size)}`
               : error
-                ? "The request failed."
+                ? t("The request failed.")
                 : example !== undefined
-                  ? "An example. Send the request to see the real one."
-                  : "Send the request to see it here."}
+                  ? t("An example. Send the request to see the real one.")
+                  : t("Send the request to see it here.")}
         </CardDescription>
         <CardAction>
           {pending ? (
@@ -72,14 +73,14 @@ export function ResponseCard({
         {error ? (
           <Alert variant="destructive">
             <CircleAlertIcon />
-            <AlertTitle>No response</AlertTitle>
+            <AlertTitle>{t("No response")}</AlertTitle>
             <AlertDescription>{error.message}</AlertDescription>
           </Alert>
         ) : response ? (
           <Tabs defaultValue="body">
             <TabsList>
-              <TabsTrigger value="body">Body</TabsTrigger>
-              <TabsTrigger value="headers">Headers</TabsTrigger>
+              <TabsTrigger value="body">{t("Body")}</TabsTrigger>
+              <TabsTrigger value="headers">{t("Headers")}</TabsTrigger>
             </TabsList>
             <TabsContent value="body">
               <ResponseBody response={response} />
@@ -122,7 +123,7 @@ function ResponseBody({ response }: { response: ApiResponse }) {
   if (size === 0) {
     return (
       <div className="text-sm text-muted-foreground">
-        The server sent an empty body.
+        {t("The server sent an empty body.")}
       </div>
     )
   }
@@ -143,7 +144,7 @@ function ResponseBody({ response }: { response: ApiResponse }) {
       {kind === "image" && (
         <img
           src={fileUrl}
-          alt="Response"
+          alt={t("Response")}
           className="max-h-96 max-w-full rounded-sm border bg-white object-contain"
         />
       )}
@@ -155,11 +156,11 @@ function ResponseBody({ response }: { response: ApiResponse }) {
           <FileIcon />
         </AttachmentMedia>
         <AttachmentContent>
-          <AttachmentTitle>{type || "File"}</AttachmentTitle>
+          <AttachmentTitle>{type || t("File")}</AttachmentTitle>
           <AttachmentDescription>{formatBytes(size)}</AttachmentDescription>
         </AttachmentContent>
         <AttachmentActions>
-          <AttachmentAction aria-label="Save response" onClick={save}>
+          <AttachmentAction aria-label={t("Save response")} onClick={save}>
             <DownloadIcon />
           </AttachmentAction>
         </AttachmentActions>

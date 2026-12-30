@@ -10,30 +10,35 @@ import {
 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
+import { t } from "@/i18n"
 import type { Device, OutboxStatus } from "@/lib/types"
 
 function deviceStatus(device: Device) {
   if (device.logged_in && device.connected) {
-    return { variant: "success", icon: WifiIcon, label: "Connected" } as const
+    return {
+      variant: "success",
+      icon: WifiIcon,
+      label: t("Connected"),
+    } as const
   }
   if (device.phone) {
     return {
       variant: "destructive",
       icon: WifiOffIcon,
-      label: "Offline",
+      label: t("Offline"),
     } as const
   }
   if (device.connected) {
     return {
       variant: "warning",
       icon: QrCodeIcon,
-      label: "Waiting to link",
+      label: t("Waiting to link"),
     } as const
   }
   return {
     variant: "outline",
     icon: TimerOffIcon,
-    label: "Link expired",
+    label: t("Link expired"),
   } as const
 }
 
@@ -48,18 +53,22 @@ export function DeviceStatusBadge({ device }: { device: Device }) {
 }
 
 const OUTBOX_STATUS = {
-  pending: { variant: "warning", icon: ClockIcon },
-  sent: { variant: "success", icon: CheckIcon },
-  failed: { variant: "destructive", icon: TriangleAlertIcon },
-  cancelled: { variant: "outline", icon: BanIcon },
+  pending: { variant: "warning", icon: ClockIcon, label: t("Pending") },
+  sent: { variant: "success", icon: CheckIcon, label: t("Sent") },
+  failed: {
+    variant: "destructive",
+    icon: TriangleAlertIcon,
+    label: t("Failed"),
+  },
+  cancelled: { variant: "outline", icon: BanIcon, label: t("Cancelled") },
 } as const
 
 export function OutboxStatusBadge({ status }: { status: OutboxStatus }) {
-  const { variant, icon: Icon } = OUTBOX_STATUS[status]
+  const { variant, icon: Icon, label } = OUTBOX_STATUS[status]
   return (
-    <Badge variant={variant} className="capitalize">
+    <Badge variant={variant}>
       <Icon data-icon="inline-start" />
-      {status}
+      {label}
     </Badge>
   )
 }

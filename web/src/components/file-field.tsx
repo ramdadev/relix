@@ -12,6 +12,7 @@ import {
   AttachmentTrigger,
 } from "@/components/ui/attachment"
 import { Input } from "@/components/ui/input"
+import { t } from "@/i18n"
 import { formatBytes } from "@/lib/format"
 
 /** The browser's file dialog without its own button: call `open` from any component. */
@@ -57,7 +58,7 @@ export function FileField({
 }) {
   const dialog = useFileDialog({
     accept,
-    label: "Choose a file",
+    label: t("Choose a file"),
     onPick: onChange,
   })
 
@@ -72,15 +73,15 @@ export function FileField({
           {file ? <FileIcon /> : <UploadIcon />}
         </AttachmentMedia>
         <AttachmentContent>
-          <AttachmentTitle>{file?.name ?? "Choose a file"}</AttachmentTitle>
+          <AttachmentTitle>{file?.name ?? t("Choose a file")}</AttachmentTitle>
           <AttachmentDescription>
-            {file ? formatBytes(file.size) : "From this device"}
+            {file ? formatBytes(file.size) : t("From this device")}
           </AttachmentDescription>
         </AttachmentContent>
         {file && (
           <AttachmentActions>
             <AttachmentAction
-              aria-label="Remove file"
+              aria-label={t("Remove file")}
               onClick={() => onChange(undefined)}
             >
               <XIcon />
@@ -88,7 +89,9 @@ export function FileField({
           </AttachmentActions>
         )}
         <AttachmentTrigger
-          aria-label={file ? `Replace ${file.name}` : "Choose a file"}
+          aria-label={
+            file ? t("Replace {name}", { name: file.name }) : t("Choose a file")
+          }
           onClick={dialog.open}
         />
       </Attachment>

@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { t } from "@/i18n"
 import type { FormValue } from "@/lib/code-samples"
 import type { FormFieldSpec, Parameter } from "@/lib/openapi"
 
@@ -27,7 +28,7 @@ function Name({ name, required }: { name: string; required?: boolean }) {
       <span className="font-mono">{name}</span>
       {required && (
         <span className="text-xs font-normal text-muted-foreground">
-          required
+          {t("required")}
         </span>
       )}
     </>
@@ -122,7 +123,7 @@ export function UploadField({
           onValueChange={(next) => onChange(next ?? undefined)}
         >
           <SelectTrigger id={id} className="font-mono">
-            <SelectValue placeholder="Not set" />
+            <SelectValue placeholder={t("Not set")} />
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>

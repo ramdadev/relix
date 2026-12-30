@@ -19,13 +19,9 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Switch } from "@/components/ui/switch"
+import { t, translateError } from "@/i18n"
 import { api } from "@/lib/api"
-import {
-  deviceName,
-  formatDateTime,
-  formatNumber,
-  formatPhone,
-} from "@/lib/format"
+import { deviceName, formatDateTime, formatPhone } from "@/lib/format"
 import { keys, queryClient, useAction, useAi, useDevices } from "@/lib/queries"
 import type { AiChange, AiState } from "@/lib/types"
 import { withDraft, withoutUndefined } from "@/pages/ai/draft"
@@ -40,8 +36,8 @@ export default function AiPage() {
 
   return (
     <Page
-      title="AI auto-reply"
-      description="Let an AI answer the messages your numbers receive."
+      title={t("AI auto-reply")}
+      description={t("Let an AI answer the messages your numbers receive.")}
     >
       <QueryState query={ai}>
         {(state) => <AiSettingsView state={state} />}
@@ -84,19 +80,22 @@ function StatusCard({ state }: { state: AiState }) {
   const ready = withDraft(state, {}).ready
   const toggle = useAction((enabled: boolean) => api.setAi({ enabled }), {
     success: (_, enabled) =>
-      enabled ? "Auto-reply is on" : "Auto-reply is off",
+      enabled ? t("Auto-reply is on") : t("Auto-reply is off"),
     onSuccess: showState,
   })
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Status</CardTitle>
+        <CardTitle>{t("Status")}</CardTitle>
         <CardDescription>
           {replies === 0
-            ? "No replies since the server started."
-            : `${formatNumber(replies)} ${replies === 1 ? "reply" : "replies"} since the server started.`}
-          {last_reply_at && ` Last one: ${formatDateTime(last_reply_at)}.`}
+            ? t("No replies since the server started.")
+            : t("{count} replies since the server started.", {
+                count: replies,
+              })}
+          {last_reply_at &&
+            ` ${t("Last one: {time}.", { time: formatDateTime(last_reply_at) })}`}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -105,11 +104,13 @@ function StatusCard({ state }: { state: AiState }) {
           data-disabled={(!ready && !state.enabled) || undefined}
         >
           <FieldContent>
-            <FieldLabel htmlFor={id}>Answer messages automatically</FieldLabel>
+            <FieldLabel htmlFor={id}>
+              {t("Answer messages automatically")}
+            </FieldLabel>
             <FieldDescription>
               {ready || state.enabled
-                ? "Takes effect right away for every number that is on."
-                : "Choose a provider and model below first."}
+                ? t("Takes effect right away for every number that is on.")
+                : t("Choose a provider and model below first.")}
             </FieldDescription>
           </FieldContent>
           <Switch
@@ -122,9 +123,9 @@ function StatusCard({ state }: { state: AiState }) {
         {last_error && (
           <Alert variant="destructive">
             <CircleAlertIcon />
-            <AlertTitle>The last message got no reply</AlertTitle>
+            <AlertTitle>{t("The last message got no reply")}</AlertTitle>
             <AlertDescription className="break-words">
-              {last_error}
+              {translateError(last_error)}
               {last_error_at && ` (${formatDateTime(last_error_at)})`}
             </AlertDescription>
           </Alert>
@@ -146,9 +147,9 @@ function NumbersCard({ state }: { state: AiState }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Numbers</CardTitle>
+        <CardTitle>{t("Numbers")}</CardTitle>
         <CardDescription>
-          Choose which numbers answer. New ones start switched on.
+          {t("Choose which numbers answer. New ones start switched on.")}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -157,7 +158,9 @@ function NumbersCard({ state }: { state: AiState }) {
             const linked = items.filter((device) => device.phone)
             if (linked.length === 0)
               return (
-                <FieldDescription>No numbers are linked yet.</FieldDescription>
+                <FieldDescription>
+                  {t("No numbers are linked yet.")}
+                </FieldDescription>
               )
             return (
               <FieldGroup>

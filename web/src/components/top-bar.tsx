@@ -1,49 +1,77 @@
-import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react"
-import { useNavigation } from "react-router"
+import { CloudOffIcon } from "lucide-react"
+import { Link, useNavigation } from "react-router"
 
 import { AccountMenu } from "@/components/account-menu"
 import { NumberSwitcher } from "@/components/number-switcher"
-import { useTheme } from "@/components/theme-provider"
-import { Button } from "@/components/ui/button"
+import { QuickSearch } from "@/components/quick-search"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
+import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
+import { t } from "@/i18n"
 import { useLive } from "@/lib/live"
-import { NUMBER_GROUPS, TOOL_GROUPS, useCurrentPlace } from "@/lib/navigation"
+import { useCurrentPlace } from "@/lib/navigation"
 
 export function TopBar() {
-  const { page, pathname } = useCurrentPlace()
   const navigation = useNavigation()
-  const section =
-    NUMBER_GROUPS.find((group) =>
-      group.pages.some((item) => item.page === page)
-    ) ??
-    TOOL_GROUPS.find((group) =>
-      group.pages.some((item) => item.path === pathname)
-    )
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-sidebar px-3 md:px-4">
-      <SidebarTrigger />
-      <span className="hidden text-sm text-muted-foreground md:block">
-        {section?.label ?? "Server"}
-      </span>
-      {navigation.state === "loading" && <Spinner />}
-      <div className="ml-auto flex min-w-0 items-center gap-1.5">
+      <div className="-ml-1 flex min-w-0 flex-1 items-center gap-2 overflow-hidden py-1 pl-1">
+        <SidebarTrigger className="shrink-0" />
+        <Separator
+          orientation="vertical"
+          className="mr-1 hidden sm:block data-vertical:h-5 data-vertical:self-center"
+        />
+        <CurrentPage />
+        {navigation.state === "loading" && <Spinner className="shrink-0" />}
+      </div>
+      <QuickSearch />
+      <div className="flex min-w-0 items-center justify-end gap-2 xl:flex-1">
         <ReconnectingNotice />
         <NumberSwitcher />
-        <ThemeMenu />
         <AccountMenu />
       </div>
     </header>
+  )
+}
+
+function CurrentPage() {
+  const { current, pathname } = useCurrentPlace()
+  if (!current) return null
+  const { section, label, path, icon: Icon } = current
+
+  return (
+    <Breadcrumb aria-label={t("Current page")} className="min-w-0">
+      <BreadcrumbList className="flex-nowrap gap-1.5 sm:gap-1.5">
+        <BreadcrumbItem className="hidden shrink-0 lg:inline-flex">
+          {section}
+        </BreadcrumbItem>
+        <BreadcrumbSeparator className="hidden lg:block" />
+        <BreadcrumbItem className="min-w-0 text-foreground">
+          <Icon className="size-4 shrink-0 text-primary" />
+          {pathname === path ? (
+            <BreadcrumbPage className="truncate font-medium">
+              {label}
+            </BreadcrumbPage>
+          ) : (
+            <BreadcrumbLink
+              className="truncate font-medium hover:underline"
+              render={<Link to={path} />}
+            >
+              {label}
+            </BreadcrumbLink>
+          )}
+        </BreadcrumbItem>
+      </BreadcrumbList>
+    </Breadcrumb>
   )
 }
 
@@ -51,41 +79,16 @@ export function TopBar() {
 function ReconnectingNotice() {
   const lost = useLive((live) => live.connection === "closed")
   return (
-    <span role="status" className="px-2 text-xs text-warning-foreground">
-      {lost && "Reconnecting…"}
+    <span
+      role="status"
+      className="flex shrink-0 items-center gap-1.5 text-xs text-warning-foreground empty:hidden"
+    >
+      {lost && (
+        <>
+          <CloudOffIcon className="size-4" />
+          <span className="sr-only 2xl:not-sr-only">{t("Reconnecting…")}</span>
+        </>
+      )}
     </span>
-  )
-}
-
-function ThemeMenu() {
-  const { theme, setTheme } = useTheme()
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon" aria-label="Theme" />}
-      >
-        <SunIcon className="dark:hidden" />
-        <MoonIcon className="hidden dark:block" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent className="min-w-40" align="end">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Theme</DropdownMenuLabel>
-          <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
-            <DropdownMenuRadioItem value="light">
-              <SunIcon />
-              Light
-            </DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="dark">
-              <MoonIcon />
-              Dark
-            </DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="system">
-              <MonitorIcon />
-              System
-            </DropdownMenuRadioItem>
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
   )
 }

@@ -33,16 +33,19 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item"
+import { t } from "@/i18n"
 import { useDeviceId } from "@/lib/current-device"
-import { formatNumber } from "@/lib/format"
+
 import { keys, useAction, useDeviceApi } from "@/lib/queries"
 import type { Newsletter } from "@/lib/types"
 
 const channelName = (channel: Newsletter) =>
-  channel.thread_metadata.name.text || "Unnamed channel"
+  channel.thread_metadata.name.text || t("Unnamed channel")
 
 const followers = (channel: Newsletter) =>
-  `${formatNumber(Number(channel.thread_metadata.subscribers_count))} followers`
+  t("{count} followers", {
+    count: Number(channel.thread_metadata.subscribers_count),
+  })
 
 export default function ChannelsPage() {
   const deviceId = useDeviceId()
@@ -54,8 +57,8 @@ export default function ChannelsPage() {
 
   return (
     <Page
-      title="Channels"
-      description="WhatsApp channels this number follows."
+      title={t("Channels")}
+      description={t("WhatsApp channels this number follows.")}
       actions={<FollowDialog />}
     >
       <QueryState query={channels}>
@@ -63,8 +66,8 @@ export default function ChannelsPage() {
           items.length === 0 ? (
             <EmptyState
               icon={RadioIcon}
-              title="Not following any channels"
-              description="Follow one with its channel ID."
+              title={t("Not following any channels")}
+              description={t("Follow one with its channel ID.")}
             />
           ) : (
             <ItemGroup className="grid grid-cols-1 xl:grid-cols-2">
@@ -86,11 +89,11 @@ function ChannelItem({ channel }: { channel: Newsletter }) {
   const muted = channel.viewer_metadata?.mute === "on"
 
   const mute = useAction(() => device.muteNewsletter(channel.id, !muted), {
-    success: muted ? "Channel unmuted" : "Channel muted",
+    success: muted ? t("Channel unmuted") : t("Channel muted"),
     invalidate,
   })
   const unfollow = useAction(() => device.followNewsletter(channel.id, false), {
-    success: "Channel unfollowed",
+    success: t("Channel unfollowed"),
     invalidate,
   })
 
@@ -107,7 +110,7 @@ function ChannelItem({ channel }: { channel: Newsletter }) {
         <ItemTitle>
           {channelName(channel)}
           {channel.thread_metadata.verification === "verified" && (
-            <Badge variant="info">Verified</Badge>
+            <Badge variant="info">{t("Verified")}</Badge>
           )}
         </ItemTitle>
         <ItemDescription className="line-clamp-2">
@@ -125,17 +128,17 @@ function ChannelItem({ channel }: { channel: Newsletter }) {
           pending={mute.isPending}
           onClick={() => mute.mutate()}
         >
-          {muted ? "Unmute" : "Mute"}
+          {muted ? t("Unmute") : t("Mute")}
         </SubmitButton>
         <ConfirmDialog
           trigger={
             <Button variant="outline" size="sm">
-              Unfollow
+              {t("Unfollow")}
             </Button>
           }
-          title={`Unfollow ${channelName(channel)}?`}
-          description="You'll stop getting its updates."
-          action="Unfollow"
+          title={t("Unfollow {name}?", { name: channelName(channel) })}
+          description={t("You'll stop getting its updates.")}
+          action={t("Unfollow")}
           onConfirm={() => unfollow.mutateAsync()}
         />
       </ItemActions>
@@ -155,7 +158,7 @@ function FollowDialog() {
     onSuccess: setChannel,
   })
   const follow = useAction(() => device.followNewsletter(jid.trim(), true), {
-    success: "Channel followed",
+    success: t("Channel followed"),
     invalidate: [keys.device(deviceId, "channels")],
     onSuccess: () => {
       setOpen(false)
@@ -168,13 +171,13 @@ function FollowDialog() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button />}>
         <PlusIcon data-icon="inline-start" />
-        Follow channel
+        {t("Follow channel")}
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Follow a channel</DialogTitle>
+          <DialogTitle>{t("Follow a channel")}</DialogTitle>
           <DialogDescription>
-            Look the channel up first to check it&apos;s the right one.
+            {t("Look the channel up first to check it's the right one.")}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -186,12 +189,12 @@ function FollowDialog() {
         >
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor={id}>Channel ID</FieldLabel>
+              <FieldLabel htmlFor={id}>{t("Channel ID")}</FieldLabel>
               <Input
                 id={id}
                 placeholder="120363000000000001@newsletter"
                 pattern="\d+@newsletter"
-                title="Digits followed by @newsletter"
+                title={t("Digits followed by @newsletter")}
                 value={jid}
                 onChange={(event) => {
                   setJid(event.target.value)
@@ -200,7 +203,7 @@ function FollowDialog() {
                 required
               />
               <FieldDescription>
-                It ends in @newsletter. Invite links don&apos;t work here.
+                {t("It ends in @newsletter. Invite links don't work here.")}
               </FieldDescription>
             </Field>
             {channel && (
@@ -212,7 +215,7 @@ function FollowDialog() {
               </Item>
             )}
             <SubmitButton pending={lookUp.isPending || follow.isPending}>
-              {channel ? "Follow" : "Look up"}
+              {channel ? t("Follow") : t("Look up")}
             </SubmitButton>
           </FieldGroup>
         </form>

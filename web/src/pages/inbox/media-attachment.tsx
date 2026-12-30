@@ -18,6 +18,7 @@ import {
   AttachmentTitle,
 } from "@/components/ui/attachment"
 import { MediaPlayer } from "@/components/media-player"
+import { t } from "@/i18n"
 import { TYPE_LABEL } from "@/lib/message-preview"
 import { useAction, useDeviceApi } from "@/lib/queries"
 import type { ChatMessage } from "@/lib/types"
@@ -104,8 +105,8 @@ export function MediaAttachment({
         <AttachmentAction
           aria-label={
             kind === "document"
-              ? "Download file"
-              : `Load ${label.toLowerCase()}`
+              ? t("Download file")
+              : t("Load {type}", { type: label.toLowerCase() })
           }
           disabled={load.isPending}
           onClick={() => load.mutate()}

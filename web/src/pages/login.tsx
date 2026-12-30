@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Navigate, useLocation } from "react-router"
 
+import { LanguageMenu } from "@/components/language-menu"
 import { Logo } from "@/components/logo"
 import {
   NewPasswordFields,
@@ -18,6 +19,7 @@ import {
 } from "@/components/ui/card"
 import { FieldGroup } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
+import { t } from "@/i18n"
 import { ApiError, auth } from "@/lib/api"
 import { useAuth } from "@/lib/auth"
 
@@ -31,10 +33,13 @@ export function LoginPage() {
 
   return (
     <main className="grid min-h-svh place-items-center bg-background p-4">
+      <div className="absolute top-3 right-3">
+        <LanguageMenu />
+      </div>
       {state.status === "loading" && <Spinner />}
       {state.status === "error" && (
-        <AuthCard title="Can't open Relix" description={state.message}>
-          <Button onClick={auth.load}>Try again</Button>
+        <AuthCard title={t("Can't open Relix")} description={state.message}>
+          <Button onClick={auth.load}>{t("Try again")}</Button>
         </AuthCard>
       )}
       {state.status === "setup" && <SetupForm />}
@@ -97,21 +102,23 @@ function SetupForm() {
 
   return (
     <AuthCard
-      title="Set a master password"
-      description="You'll enter it each time you open this dashboard."
+      title={t("Set a master password")}
+      description={t("You'll enter it each time you open this dashboard.")}
     >
       <form onSubmit={onSubmit}>
         <FieldGroup>
           <PasswordField
-            label="API key"
+            label={t("API key")}
             name="key"
             autoComplete="off"
-            description="Shows that this server is yours; you only need it this once. It is api_key in relix.yaml, or else in the file relix-api.key next to the database."
-            error={wrongKey ? "That key wasn't accepted." : undefined}
+            description={t(
+              "Shows that this server is yours; you only need it this once. It is api_key in relix.yaml, or else in the file relix-api.key next to the database."
+            )}
+            error={wrongKey ? t("That key wasn't accepted.") : undefined}
             autoFocus
           />
           <NewPasswordFields error={wrongKey ? undefined : error?.message} />
-          <SubmitButton pending={pending}>Set password</SubmitButton>
+          <SubmitButton pending={pending}>{t("Set password")}</SubmitButton>
         </FieldGroup>
       </form>
     </AuthCard>
@@ -124,24 +131,28 @@ function SignInForm() {
   )
   return (
     <AuthCard
-      title="Sign in to Relix"
-      description="Enter the master password for this dashboard."
+      title={t("Sign in to Relix")}
+      description={t("Enter the master password for this dashboard.")}
     >
       <form onSubmit={onSubmit}>
         <FieldGroup>
           <PasswordField
-            label="Master password"
+            label={t("Master password")}
             name="password"
             autoComplete="current-password"
-            description="Forgot it? Run relix reset-password on the server."
+            description={t(
+              "Forgot it? Run relix reset-password on the server."
+            )}
             error={
               error?.status === 401
-                ? "Wrong password. If you forgot it, run relix reset-password on the server."
+                ? t(
+                    "Wrong password. If you forgot it, run relix reset-password on the server."
+                  )
                 : error?.message
             }
             autoFocus
           />
-          <SubmitButton pending={pending}>Sign in</SubmitButton>
+          <SubmitButton pending={pending}>{t("Sign in")}</SubmitButton>
         </FieldGroup>
       </form>
     </AuthCard>

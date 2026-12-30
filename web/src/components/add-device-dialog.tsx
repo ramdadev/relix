@@ -31,6 +31,7 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/toast"
+import { t } from "@/i18n"
 import { api, ApiError } from "@/lib/api"
 import { devicePath } from "@/lib/current-device"
 import { formatPhone, normalizeRecipient, recipientError } from "@/lib/format"
@@ -60,13 +61,15 @@ export function AddDeviceDialog() {
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger render={<Button />}>
         <PlusIcon data-icon="inline-start" />
-        Add number
+        {t("Add number")}
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Add a WhatsApp number</DialogTitle>
+          <DialogTitle>{t("Add a WhatsApp number")}</DialogTitle>
           <DialogDescription>
-            On your phone, open WhatsApp, then Settings, then Linked devices.
+            {t(
+              "On your phone, open WhatsApp, then Settings, then Linked devices."
+            )}
           </DialogDescription>
         </DialogHeader>
         {link ? (
@@ -122,22 +125,22 @@ function LinkForm({ onStart }: { onStart: (link: Link) => void }) {
     <>
       <Field>
         <FieldLabel htmlFor={`${id}-${name}-label`}>
-          Label (optional)
+          {t("Label (optional)")}
         </FieldLabel>
         <Input
           id={`${id}-${name}-label`}
           value={label}
           maxLength={MAX_LABEL_LENGTH}
           onChange={(event) => setLabel(event.target.value)}
-          placeholder="Online store"
+          placeholder={t("Online store")}
         />
         <FieldDescription>
-          Shown in the dashboard instead of the number.
+          {t("Shown in the dashboard instead of the number.")}
         </FieldDescription>
       </Field>
       <Field>
         <FieldLabel htmlFor={`${id}-${name}`}>
-          Webhook URL (optional)
+          {t("Webhook URL (optional)")}
         </FieldLabel>
         <Input
           id={`${id}-${name}`}
@@ -147,7 +150,7 @@ function LinkForm({ onStart }: { onStart: (link: Link) => void }) {
           placeholder="https://example.com/webhook"
         />
         <FieldDescription>
-          Leave empty to use the one from Integrations.
+          {t("Leave empty to use the one from Integrations.")}
         </FieldDescription>
       </Field>
     </>
@@ -161,15 +164,15 @@ function LinkForm({ onStart }: { onStart: (link: Link) => void }) {
   return (
     <Tabs defaultValue="qr" className="gap-4">
       <TabsList className="w-full">
-        <TabsTrigger value="qr">QR code</TabsTrigger>
-        <TabsTrigger value="code">Pairing code</TabsTrigger>
+        <TabsTrigger value="qr">{t("QR code")}</TabsTrigger>
+        <TabsTrigger value="code">{t("Pairing code")}</TabsTrigger>
       </TabsList>
       <TabsContent value="qr">
         <form onSubmit={submit("qr")}>
           <FieldGroup>
             {optionFields("qr")}
             <SubmitButton pending={start.isPending} icon={QrCodeIcon}>
-              Show QR code
+              {t("Show QR code")}
             </SubmitButton>
           </FieldGroup>
         </form>
@@ -178,7 +181,9 @@ function LinkForm({ onStart }: { onStart: (link: Link) => void }) {
         <form onSubmit={submit("code")}>
           <FieldGroup>
             <Field data-invalid={!!phoneError || undefined}>
-              <FieldLabel htmlFor={`${id}-phone`}>Phone number</FieldLabel>
+              <FieldLabel htmlFor={`${id}-phone`}>
+                {t("Phone number")}
+              </FieldLabel>
               <Input
                 id={`${id}-phone`}
                 inputMode="tel"
@@ -189,7 +194,8 @@ function LinkForm({ onStart }: { onStart: (link: Link) => void }) {
                 required
               />
               <FieldDescription>
-                {phoneError ?? "The number you're linking, with country code."}
+                {phoneError ??
+                  t("The number you're linking, with country code.")}
               </FieldDescription>
             </Field>
             {optionFields("code")}
@@ -197,7 +203,7 @@ function LinkForm({ onStart }: { onStart: (link: Link) => void }) {
               pending={start.isPending}
               disabled={!!recipientError(phone)}
             >
-              Get pairing code
+              {t("Get pairing code")}
             </SubmitButton>
           </FieldGroup>
         </form>
@@ -249,8 +255,8 @@ function LinkProgress({
       toast.add({
         type: "success",
         title: linkedId
-          ? `${link.label || formatPhone(linkedId)} is linked`
-          : "Number linked",
+          ? t("{name} is linked", { name: link.label || formatPhone(linkedId) })
+          : t("Number linked"),
       })
       onLinked()
       navigate(linkedId ? devicePath(linkedId) : "/devices")
@@ -263,13 +269,13 @@ function LinkProgress({
     return (
       <Alert variant="destructive">
         <CircleAlertIcon />
-        <AlertTitle>This link expired</AlertTitle>
+        <AlertTitle>{t("This link expired")}</AlertTitle>
         <AlertDescription>
-          WhatsApp closes it after a few minutes.
+          {t("WhatsApp closes it after a few minutes.")}
         </AlertDescription>
         <AlertAction>
           <Button size="xs" variant="outline" onClick={onRestart}>
-            Start again
+            {t("Start again")}
           </Button>
         </AlertAction>
       </Alert>
@@ -283,11 +289,12 @@ function LinkProgress({
           <span className="font-mono text-3xl font-semibold tracking-widest">
             {link.code}
           </span>
-          <CopyButton value={link.code} label="Copy pairing code" />
+          <CopyButton value={link.code} label={t("Copy pairing code")} />
         </div>
         <FieldDescription className="max-w-xs text-center">
-          Choose “Link with phone number instead” in WhatsApp and enter this
-          code.
+          {t(
+            "Choose “Link with phone number instead” in WhatsApp and enter this code."
+          )}
         </FieldDescription>
       </div>
     )
@@ -321,14 +328,14 @@ function QrCode({ deviceId }: { deviceId: string }) {
       {src ? (
         <img
           src={src}
-          alt="WhatsApp QR code"
+          alt={t("WhatsApp QR code")}
           className="size-64 rounded-xl border"
         />
       ) : (
         <Skeleton className="size-64" />
       )}
       <FieldDescription className="max-w-xs text-center">
-        Tap “Link a device” and scan this code. It refreshes by itself.
+        {t("Tap “Link a device” and scan this code. It refreshes by itself.")}
       </FieldDescription>
     </div>
   )

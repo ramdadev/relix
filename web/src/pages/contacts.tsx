@@ -43,6 +43,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { t } from "@/i18n"
 import { devicePath, useDeviceId } from "@/lib/current-device"
 import {
   formatPhone,
@@ -58,8 +59,10 @@ import { keys, useAction, useDeviceApi } from "@/lib/queries"
 export default function ContactsPage() {
   return (
     <Page
-      title="Contacts"
-      description="Check who's on WhatsApp, look someone up, or manage blocked numbers."
+      title={t("Contacts")}
+      description={t(
+        "Check who's on WhatsApp, look someone up, or manage blocked numbers."
+      )}
     >
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         <CheckNumbers />
@@ -79,8 +82,10 @@ function CheckNumbers() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Check numbers</CardTitle>
-        <CardDescription>See which numbers are on WhatsApp.</CardDescription>
+        <CardTitle>{t("Check numbers")}</CardTitle>
+        <CardDescription>
+          {t("See which numbers are on WhatsApp.")}
+        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         <form
@@ -91,7 +96,7 @@ function CheckNumbers() {
         >
           <FieldGroup>
             <PhoneListField
-              label="Phone numbers"
+              label={t("Phone numbers")}
               value={phones}
               onChange={setPhones}
             />
@@ -101,7 +106,7 @@ function CheckNumbers() {
               pending={check.isPending}
               disabled={valid.length === 0 || invalid.length > 0}
             >
-              Check
+              {t("Check")}
             </SubmitButton>
           </FieldGroup>
         </form>
@@ -109,8 +114,8 @@ function CheckNumbers() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Number</TableHead>
-                <TableHead>On WhatsApp</TableHead>
+                <TableHead>{t("Number")}</TableHead>
+                <TableHead>{t("On WhatsApp")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -121,9 +126,9 @@ function CheckNumbers() {
                   </TableCell>
                   <TableCell>
                     {result.is_on_whatsapp ? (
-                      <Badge variant="success">Yes</Badge>
+                      <Badge variant="success">{t("Yes")}</Badge>
                     ) : (
-                      <Badge variant="outline">No</Badge>
+                      <Badge variant="outline">{t("No")}</Badge>
                     )}
                   </TableCell>
                 </TableRow>
@@ -145,9 +150,9 @@ function LookUp() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Look up</CardTitle>
+        <CardTitle>{t("Look up")}</CardTitle>
         <CardDescription>
-          Photo and online status of one person.
+          {t("Photo and online status of one person.")}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
@@ -159,7 +164,7 @@ function LookUp() {
         >
           <FieldGroup>
             <RecipientField
-              label="Phone number"
+              label={t("Phone number")}
               only="person"
               value={phone}
               onChange={setPhone}
@@ -170,7 +175,7 @@ function LookUp() {
               pending={lookUp.isPending}
               disabled={!!recipientError(phone)}
             >
-              Look up
+              {t("Look up")}
             </SubmitButton>
           </FieldGroup>
         </form>
@@ -191,18 +196,20 @@ function ContactItem({ phone, picture }: { phone: string; picture?: string }) {
   const device = useDeviceApi(deviceId)
   const presence = useLive((live) => live.presence[deviceId]?.[phone])
   const watch = useAction(() => device.subscribePresence(phone), {
-    success: "Watching for online status",
+    success: t("Watching for online status"),
   })
   const block = useAction(() => device.setBlocked(phone, true), {
-    success: "Number blocked",
+    success: t("Number blocked"),
     invalidate: [keys.device(deviceId, "blocklist")],
   })
 
   const status = presence
-    ? `${presence.available ? "Online" : "Offline"} since ${formatTime(presence.time)}`
+    ? t(presence.available ? "Online since {time}" : "Offline since {time}", {
+        time: formatTime(presence.time),
+      })
     : watch.isSuccess
-      ? "Waiting for an update. Some people hide this."
-      : "Online status unknown"
+      ? t("Waiting for an update. Some people hide this.")
+      : t("Online status unknown")
 
   return (
     <Item variant="muted">
@@ -222,7 +229,7 @@ function ContactItem({ phone, picture }: { phone: string; picture?: string }) {
           pending={watch.isPending}
           onClick={() => watch.mutate()}
         >
-          Watch status
+          {t("Watch status")}
         </SubmitButton>
         <Button
           variant="outline"
@@ -238,18 +245,18 @@ function ContactItem({ phone, picture }: { phone: string; picture?: string }) {
           nativeButton={false}
         >
           <MessageSquareIcon data-icon="inline-start" />
-          Message
+          {t("Send message")}
         </Button>
         <ConfirmDialog
           trigger={
             <Button variant="destructive" size="sm">
               <BanIcon data-icon="inline-start" />
-              Block
+              {t("Block")}
             </Button>
           }
-          title={`Block ${formatPhone(phone)}?`}
-          description="They won't be able to message or call this number."
-          action="Block"
+          title={t("Block {name}?", { name: formatPhone(phone) })}
+          description={t("They won't be able to message or call this number.")}
+          action={t("Block")}
           onConfirm={() => block.mutateAsync()}
         />
       </ItemActions>
@@ -268,15 +275,15 @@ function Blocked() {
   })
   const unblock = useAction(
     (phone: string) => device.setBlocked(phone, false),
-    { success: "Number unblocked", invalidate: [queryKey] }
+    { success: t("Number unblocked"), invalidate: [queryKey] }
   )
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Blocked</CardTitle>
+        <CardTitle>{t("Blocked")}</CardTitle>
         <CardDescription>
-          These numbers can&apos;t message or call you.
+          {t("These numbers can't message or call you.")}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -285,8 +292,8 @@ function Blocked() {
             phones.length === 0 ? (
               <EmptyState
                 icon={ShieldCheckIcon}
-                title="No blocked numbers"
-                description="Look someone up to block them."
+                title={t("No blocked numbers")}
+                description={t("Look someone up to block them.")}
               />
             ) : (
               <ItemGroup>
@@ -307,7 +314,7 @@ function Blocked() {
                         }
                         onClick={() => unblock.mutate(phone)}
                       >
-                        Unblock
+                        {t("Unblock")}
                       </SubmitButton>
                     </ItemActions>
                   </Item>

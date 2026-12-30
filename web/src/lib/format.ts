@@ -1,3 +1,4 @@
+import { locale, numberFormat, t } from "@/i18n"
 import type { Device } from "@/lib/types"
 
 const GROUP_SUFFIX = "@g.us"
@@ -16,13 +17,13 @@ export const toJid = (recipient: string) =>
 
 export function formatPhone(value: string) {
   const user = jidUser(value)
-  if (value.endsWith("@lid")) return "Hidden number"
+  if (value.endsWith("@lid")) return t("Hidden number")
   return /^\d{7,15}$/.test(user) ? `+${user}` : user
 }
 
 /** What to call a linked number: its label, or the number itself. */
 export const deviceName = (device: Pick<Device, "label" | "phone">) =>
-  device.label || (device.phone ? formatPhone(device.phone) : "New number")
+  device.label || (device.phone ? formatPhone(device.phone) : t("New number"))
 
 /** Strips separators from a phone number. JIDs pass through untouched. */
 export function normalizeRecipient(value: string) {
@@ -32,16 +33,18 @@ export function normalizeRecipient(value: string) {
 
 export function recipientError(value: string) {
   const recipient = normalizeRecipient(value)
-  if (!recipient) return "Enter a phone number or pick a group."
+  if (!recipient) return t("Enter a phone number or pick a group.")
   if (recipient.includes("@")) {
-    return canSendTo(recipient) ? undefined : "That isn't a valid WhatsApp ID."
+    return canSendTo(recipient)
+      ? undefined
+      : t("That isn't a valid WhatsApp ID.")
   }
-  if (!/^\d+$/.test(recipient)) return "Use digits only."
+  if (!/^\d+$/.test(recipient)) return t("Use digits only.")
   if (recipient.startsWith("0")) {
-    return "Start with the country code, for example 62812…"
+    return t("Start with the country code, for example 62812…")
   }
   if (recipient.length < 7 || recipient.length > 15) {
-    return "That doesn't look like a full phone number."
+    return t("That doesn't look like a full phone number.")
   }
   return undefined
 }
@@ -58,9 +61,9 @@ export function parsePhoneList(value: string) {
   }
 }
 
-const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "short" })
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" })
-const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
+const timeFormat = new Intl.DateTimeFormat(locale, { timeStyle: "short" })
+const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium" })
+const dateTimeFormat = new Intl.DateTimeFormat(locale, {
   dateStyle: "medium",
   timeStyle: "short",
 })
@@ -73,11 +76,11 @@ export const formatDateTime = (iso: string) =>
 export function formatDay(iso: string) {
   const day = new Date(iso)
   return day.toDateString() === new Date().toDateString()
-    ? "Today"
+    ? t("Today")
     : dateFormat.format(day)
 }
 
-const shortDateFormat = new Intl.DateTimeFormat(undefined, {
+const shortDateFormat = new Intl.DateTimeFormat(locale, {
   dateStyle: "short",
 })
 
@@ -89,8 +92,7 @@ export function formatWhen(iso: string) {
     : shortDateFormat.format(date)
 }
 
-export const formatNumber = (value: number) =>
-  new Intl.NumberFormat().format(value)
+export const formatNumber = (value: number) => numberFormat.format(value)
 
 export const isHexColor = (value: string) => /^[\da-f]{6}$/i.test(value)
 
@@ -99,7 +101,7 @@ export function formatBytes(bytes: number) {
   const step = bytes
     ? Math.min(Math.floor(Math.log10(bytes) / 3), units.length - 1)
     : 0
-  return `${Number((bytes / 1000 ** step).toFixed(1))} ${units[step]}`
+  return `${formatNumber(Number((bytes / 1000 ** step).toFixed(1)))} ${units[step]}`
 }
 
 /** Seconds as 1:05. */

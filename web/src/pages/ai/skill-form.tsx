@@ -11,6 +11,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
+import { t } from "@/i18n"
 import { api } from "@/lib/api"
 import { keys, useAction } from "@/lib/queries"
 import type { AiSkill } from "@/lib/types"
@@ -36,7 +37,7 @@ export function SkillForm({
         all_chats: allChats,
       }),
     {
-      success: "Skill saved",
+      success: t("Skill saved"),
       invalidate: [keys.aiSkills],
       onSuccess: onSaved,
     }
@@ -51,19 +52,19 @@ export function SkillForm({
     >
       <FieldGroup>
         <Field>
-          <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
+          <FieldLabel htmlFor={`${id}-name`}>{t("Name")}</FieldLabel>
           <Input
             id={`${id}-name`}
             value={name}
             maxLength={60}
-            placeholder="Returns"
+            placeholder={t("Returns")}
             autoComplete="off"
             onChange={(event) => setName(event.target.value)}
           />
         </Field>
         <Field>
           <FieldLabel htmlFor={`${id}-text`}>
-            What the AI should know or do
+            {t("What the AI should know or do")}
           </FieldLabel>
           <Textarea
             id={`${id}-text`}
@@ -71,21 +72,28 @@ export function SkillForm({
             maxLength={20_000}
             className="max-h-[40vh]"
             value={instructions}
-            placeholder="Shoes can be returned within 7 days if they weren't worn outside. Ask for the order number first."
+            placeholder={t(
+              "Shoes can be returned within 7 days if they weren't worn outside. Ask for the order number first."
+            )}
             onChange={(event) => setInstructions(event.target.value)}
           />
           <FieldDescription>
-            The AI may repeat this to the people it answers, so leave out
-            passwords and other secrets.
+            {t(
+              "The AI may repeat this to the people it answers, so leave out passwords and other secrets."
+            )}
           </FieldDescription>
         </Field>
         <Field orientation="horizontal">
           <FieldContent>
-            <FieldLabel htmlFor={`${id}-all`}>Use in all chats</FieldLabel>
+            <FieldLabel htmlFor={`${id}-all`}>
+              {t("Use in all chats")}
+            </FieldLabel>
             <FieldDescription>
               {allChats
-                ? "Every reply takes this into account."
-                : "Only in chats where you choose it, with the robot button in the inbox."}
+                ? t("Every reply takes this into account.")
+                : t(
+                    "Only in chats where you choose it, with the robot button in the inbox."
+                  )}
             </FieldDescription>
           </FieldContent>
           <Switch
@@ -98,7 +106,7 @@ export function SkillForm({
           pending={save.isPending}
           disabled={!name.trim() || !instructions.trim()}
         >
-          Save skill
+          {t("Save skill")}
         </SubmitButton>
       </FieldGroup>
     </form>

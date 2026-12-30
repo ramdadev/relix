@@ -59,6 +59,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
+import { t } from "@/i18n"
 import { devicePath, useDeviceId } from "@/lib/current-device"
 import { formatPhone, jidUser, parsePhoneList } from "@/lib/format"
 import { toProfileJpeg } from "@/lib/image"
@@ -84,7 +85,7 @@ export default function GroupDetailPage() {
     queryFn: () => device.group(jid),
   })
   const leave = useAction(() => device.leaveGroup(jid), {
-    success: "Left the group",
+    success: t("Left the group"),
     invalidate: [keys.device(deviceId, "groups")],
     onSuccess: () => navigate(devicePath(deviceId, "groups")),
   })
@@ -98,10 +99,10 @@ export default function GroupDetailPage() {
 
   return (
     <Page
-      title={group.data?.Name || "Group"}
+      title={group.data?.Name || t("Group")}
       description={
         group.data && !isAdmin
-          ? "This number isn't an admin here, so some settings are locked."
+          ? t("This number isn't an admin here, so some settings are locked.")
           : undefined
       }
       actions={
@@ -116,18 +117,18 @@ export default function GroupDetailPage() {
             nativeButton={false}
           >
             <MessageSquareIcon data-icon="inline-start" />
-            Open chat
+            {t("Open chat")}
           </Button>
           <ConfirmDialog
             trigger={
               <Button variant="destructive">
                 <LogOutIcon data-icon="inline-start" />
-                Leave
+                {t("Leave")}
               </Button>
             }
-            title="Leave this group?"
-            description="You'll need an invite to come back."
-            action="Leave group"
+            title={t("Leave this group?")}
+            description={t("You'll need an invite to come back.")}
+            action={t("Leave group")}
             onConfirm={() => leave.mutateAsync()}
           />
         </>
@@ -171,25 +172,25 @@ function InfoCard({ group, isAdmin }: SectionProps) {
         await device.setGroupDescription(group.JID, topic)
       }
     },
-    { success: "Group updated", invalidate }
+    { success: t("Group updated"), invalidate }
   )
   const icon = useAction(
     async (file: File) =>
       device.setGroupIcon(group.JID, await toProfileJpeg(file)),
-    { success: "Group photo updated" }
+    { success: t("Group photo updated") }
   )
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Details</CardTitle>
+        <CardTitle>{t("Details")}</CardTitle>
         <CardAction>
           <PhotoButton
             pending={icon.isPending}
             disabled={!canEdit}
             onPick={(file) => icon.mutate(file)}
           >
-            Change photo
+            {t("Change photo")}
           </PhotoButton>
         </CardAction>
       </CardHeader>
@@ -202,7 +203,7 @@ function InfoCard({ group, isAdmin }: SectionProps) {
         >
           <FieldGroup>
             <Field data-disabled={!canEdit || undefined}>
-              <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
+              <FieldLabel htmlFor={`${id}-name`}>{t("Name")}</FieldLabel>
               <Input
                 id={`${id}-name`}
                 value={name}
@@ -213,7 +214,9 @@ function InfoCard({ group, isAdmin }: SectionProps) {
               />
             </Field>
             <Field data-disabled={!canEdit || undefined}>
-              <FieldLabel htmlFor={`${id}-topic`}>Description</FieldLabel>
+              <FieldLabel htmlFor={`${id}-topic`}>
+                {t("Description")}
+              </FieldLabel>
               <Textarea
                 id={`${id}-topic`}
                 className="max-h-60"
@@ -227,7 +230,7 @@ function InfoCard({ group, isAdmin }: SectionProps) {
               pending={save.isPending}
               disabled={!canEdit || !changed || !name.trim()}
             >
-              Save
+              {t("Save")}
             </SubmitButton>
           </FieldGroup>
         </form>
@@ -242,20 +245,20 @@ function SettingsCard({ group, isAdmin }: SectionProps) {
   const update = useAction(
     (settings: { announce?: boolean; locked?: boolean }) =>
       device.setGroupSettings(group.JID, settings),
-    { success: "Setting saved", invalidate: useGroupKeys(group.JID) }
+    { success: t("Setting saved"), invalidate: useGroupKeys(group.JID) }
   )
   const disabled = !isAdmin || update.isPending
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Permissions</CardTitle>
+        <CardTitle>{t("Permissions")}</CardTitle>
       </CardHeader>
       <CardContent>
         <FieldGroup>
           <Field orientation="horizontal" data-disabled={disabled || undefined}>
             <FieldLabel htmlFor={`${id}-announce`}>
-              Only admins can send messages
+              {t("Only admins can send messages")}
             </FieldLabel>
             <Switch
               id={`${id}-announce`}
@@ -267,9 +270,11 @@ function SettingsCard({ group, isAdmin }: SectionProps) {
           <Field orientation="horizontal" data-disabled={disabled || undefined}>
             <FieldContent>
               <FieldLabel htmlFor={`${id}-locked`}>
-                Only admins can edit group details
+                {t("Only admins can edit group details")}
               </FieldLabel>
-              <FieldDescription>Name, photo and description.</FieldDescription>
+              <FieldDescription>
+                {t("Name, photo and description.")}
+              </FieldDescription>
             </FieldContent>
             <Switch
               id={`${id}-locked`}
@@ -293,26 +298,28 @@ function InviteCard({ group }: { group: Group }) {
     queryFn: () => device.inviteLink(group.JID),
   })
   const reset = useAction(() => device.inviteLink(group.JID, true), {
-    success: "New invite link created",
+    success: t("New invite link created"),
     invalidate: [queryKey],
   })
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Invite link</CardTitle>
-        <CardDescription>Anyone with this link can join.</CardDescription>
+        <CardTitle>{t("Invite link")}</CardTitle>
+        <CardDescription>
+          {t("Anyone with this link can join.")}
+        </CardDescription>
         <CardAction>
           <ConfirmDialog
             trigger={
               <Button variant="outline" size="sm">
                 <RefreshCwIcon data-icon="inline-start" />
-                Reset
+                {t("Reset link")}
               </Button>
             }
-            title="Reset the invite link?"
-            description="The current link stops working right away."
-            action="Reset link"
+            title={t("Reset the invite link?")}
+            description={t("The current link stops working right away.")}
+            action={t("Reset link")}
             onConfirm={() => reset.mutateAsync()}
           />
         </CardAction>
@@ -321,9 +328,13 @@ function InviteCard({ group }: { group: Group }) {
         <QueryState query={invite} rows={1}>
           {({ link }) => (
             <InputGroup>
-              <InputGroupInput aria-label="Invite link" value={link} readOnly />
+              <InputGroupInput
+                aria-label={t("Invite link")}
+                value={link}
+                readOnly
+              />
               <InputGroupAddon align="inline-end">
-                <CopyButton value={link} label="Copy invite link" />
+                <CopyButton value={link} label={t("Copy invite link")} />
               </InputGroupAddon>
             </InputGroup>
           )}
@@ -339,9 +350,9 @@ function MembersCard({ group, isAdmin }: SectionProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Members</CardTitle>
+        <CardTitle>{t("Members")}</CardTitle>
         <CardDescription>
-          {people.length} {people.length === 1 ? "person" : "people"}
+          {t("{count} members", { count: people.length })}
         </CardDescription>
         {isAdmin && (
           <CardAction>
@@ -378,7 +389,7 @@ function MemberRow({
   const update = useAction(
     (action: "remove" | "promote" | "demote") =>
       device.updateParticipants(group.JID, action, [person.JID]),
-    { success: "Member updated", invalidate: useGroupKeys(group.JID) }
+    { success: t("Member updated"), invalidate: useGroupKeys(group.JID) }
   )
 
   const phone = personId(person)
@@ -398,15 +409,17 @@ function MemberRow({
           />
           <span>
             {name}
-            {isSelf && <span className="text-muted-foreground"> (you)</span>}
+            {isSelf && (
+              <span className="text-muted-foreground"> {t("(you)")}</span>
+            )}
           </span>
         </div>
       </TableCell>
       <TableCell className="text-right">
         {person.IsSuperAdmin ? (
-          <Badge variant="success">Owner</Badge>
+          <Badge variant="success">{t("Owner")}</Badge>
         ) : (
-          person.IsAdmin && <Badge variant="info">Admin</Badge>
+          person.IsAdmin && <Badge variant="info">{t("Admin")}</Badge>
         )}
       </TableCell>
       <TableCell className="w-0">
@@ -418,7 +431,7 @@ function MemberRow({
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={`Actions for ${name}`}
+                    aria-label={t("Actions for {name}", { name })}
                     disabled={update.isPending}
                   />
                 }
@@ -432,13 +445,13 @@ function MemberRow({
                       update.mutate(personIsAdmin ? "demote" : "promote")
                     }
                   >
-                    {personIsAdmin ? "Remove as admin" : "Make admin"}
+                    {personIsAdmin ? t("Remove as admin") : t("Make admin")}
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     variant="destructive"
                     onClick={() => setConfirming(true)}
                   >
-                    Remove from group
+                    {t("Remove from group")}
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
               </DropdownMenuContent>
@@ -446,9 +459,11 @@ function MemberRow({
             <ConfirmDialog
               open={confirming}
               onOpenChange={setConfirming}
-              title={`Remove ${name}?`}
-              description="They'll see that they were removed from the group."
-              action="Remove"
+              title={t("Remove {name}?", { name })}
+              description={t(
+                "They'll see that they were removed from the group."
+              )}
+              action={t("Remove")}
               onConfirm={() => update.mutateAsync("remove")}
             />
           </>
@@ -466,7 +481,7 @@ function AddMembersDialog({ group }: { group: Group }) {
   const add = useAction(
     () => device.updateParticipants(group.JID, "add", valid),
     {
-      success: "Request sent to WhatsApp",
+      success: t("Request sent to WhatsApp"),
       invalidate: useGroupKeys(group.JID),
       onSuccess: () => {
         setOpen(false)
@@ -479,14 +494,15 @@ function AddMembersDialog({ group }: { group: Group }) {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button variant="outline" size="sm" />}>
         <UserPlusIcon data-icon="inline-start" />
-        Add
+        {t("Add")}
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Add members</DialogTitle>
+          <DialogTitle>{t("Add members")}</DialogTitle>
           <DialogDescription>
-            People whose privacy settings block group adds won&apos;t be added.
-            Send them the invite link.
+            {t(
+              "People whose privacy settings block group adds won't be added. Send them the invite link."
+            )}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -497,7 +513,7 @@ function AddMembersDialog({ group }: { group: Group }) {
         >
           <FieldGroup>
             <PhoneListField
-              label="Phone numbers"
+              label={t("Phone numbers")}
               value={people}
               onChange={setPeople}
             />
@@ -505,7 +521,7 @@ function AddMembersDialog({ group }: { group: Group }) {
               pending={add.isPending}
               disabled={valid.length === 0 || invalid.length > 0}
             >
-              Add members
+              {t("Add members")}
             </SubmitButton>
           </FieldGroup>
         </form>

@@ -51,6 +51,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { t } from "@/i18n"
 import { api, deviceApi } from "@/lib/api"
 import { devicePath } from "@/lib/current-device"
 import { deviceName, formatPhone } from "@/lib/format"
@@ -62,8 +63,10 @@ export default function DevicesPage() {
 
   return (
     <Page
-      title="Devices"
-      description="Each number is a WhatsApp account linked to this server."
+      title={t("Devices")}
+      description={t(
+        "Each number is a WhatsApp account linked to this server."
+      )}
       actions={<AddDeviceDialog />}
     >
       <QueryState query={devices}>
@@ -71,8 +74,10 @@ export default function DevicesPage() {
           items.length === 0 ? (
             <EmptyState
               icon={SmartphoneIcon}
-              title="No numbers yet"
-              description="Link a WhatsApp account with a QR code or a pairing code."
+              title={t("No numbers yet")}
+              description={t(
+                "Link a WhatsApp account with a QR code or a pairing code."
+              )}
             />
           ) : (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] gap-4">
@@ -93,11 +98,11 @@ function DeviceCard({ device }: { device: Device }) {
   const [renaming, setRenaming] = useState(false)
   const [editingWebhook, setEditingWebhook] = useState(false)
   const reconnect = useAction(deviceApi(device.id).reconnect, {
-    success: "Reconnecting",
+    success: t("Reconnecting"),
     invalidate: [keys.devices],
   })
   const remove = useAction(() => api.removeDevice(device.id), {
-    success: "Number removed",
+    success: t("Number removed"),
     invalidate: [keys.devices],
   })
 
@@ -115,10 +120,10 @@ function DeviceCard({ device }: { device: Device }) {
             <CardTitle className="wrap-anywhere">{name}</CardTitle>
             <CardDescription>
               {!device.phone
-                ? "Not linked yet"
+                ? t("Not linked yet")
                 : device.label
                   ? formatPhone(device.phone)
-                  : "No label"}
+                  : t("No label")}
             </CardDescription>
           </div>
         </div>
@@ -138,7 +143,7 @@ function DeviceCard({ device }: { device: Device }) {
             </TooltipContent>
           </Tooltip>
         ) : (
-          "No webhook"
+          t("No webhook")
         )}
       </CardContent>
       <CardFooter className="gap-2 border-t bg-muted/50 py-3 [.border-t]:pt-3">
@@ -151,7 +156,7 @@ function DeviceCard({ device }: { device: Device }) {
                 nativeButton={false}
               >
                 <InboxIcon data-icon="inline-start" />
-                Inbox
+                {t("Inbox")}
               </Button>
               <Button
                 variant="outline"
@@ -160,7 +165,7 @@ function DeviceCard({ device }: { device: Device }) {
                 nativeButton={false}
               >
                 <SendIcon data-icon="inline-start" />
-                Send
+                {t("Send")}
               </Button>
             </>
           ) : (
@@ -171,7 +176,7 @@ function DeviceCard({ device }: { device: Device }) {
               pending={reconnect.isPending}
               onClick={() => reconnect.mutate()}
             >
-              Reconnect
+              {t("Reconnect")}
             </SubmitButton>
           ))}
         <DropdownMenu>
@@ -181,7 +186,7 @@ function DeviceCard({ device }: { device: Device }) {
                 variant="ghost"
                 size="icon-sm"
                 className="ml-auto"
-                aria-label={`Actions for ${name}`}
+                aria-label={t("Actions for {name}", { name })}
               />
             }
           >
@@ -193,17 +198,17 @@ function DeviceCard({ device }: { device: Device }) {
                 <DropdownMenuGroup>
                   <DropdownMenuItem onClick={() => setRenaming(true)}>
                     <TagIcon />
-                    Edit label
+                    {t("Edit label")}
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => setEditingWebhook(true)}>
                     <WebhookIcon />
-                    Edit webhook
+                    {t("Edit webhook")}
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     render={<Link to={devicePath(device.id, "settings")} />}
                   >
                     <SettingsIcon />
-                    Settings
+                    {t("Settings")}
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
@@ -215,7 +220,7 @@ function DeviceCard({ device }: { device: Device }) {
                 onClick={() => setConfirming(true)}
               >
                 <Trash2Icon />
-                Remove
+                {t("Remove")}
               </DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>
@@ -223,9 +228,9 @@ function DeviceCard({ device }: { device: Device }) {
         <Dialog open={renaming} onOpenChange={setRenaming}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Edit label</DialogTitle>
+              <DialogTitle>{t("Edit label")}</DialogTitle>
               <DialogDescription>
-                Leave it empty to show the number again.
+                {t("Leave it empty to show the number again.")}
               </DialogDescription>
             </DialogHeader>
             <DeviceLabelForm
@@ -237,9 +242,11 @@ function DeviceCard({ device }: { device: Device }) {
         <Dialog open={editingWebhook} onOpenChange={setEditingWebhook}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Edit webhook</DialogTitle>
+              <DialogTitle>{t("Edit webhook")}</DialogTitle>
               <DialogDescription>
-                Relix sends incoming messages of {name} to this address.
+                {t("Relix sends incoming messages of {name} to this address.", {
+                  name,
+                })}
               </DialogDescription>
             </DialogHeader>
             <DeviceWebhookForm
@@ -252,14 +259,18 @@ function DeviceCard({ device }: { device: Device }) {
           open={confirming}
           onOpenChange={setConfirming}
           title={
-            device.phone ? `Remove ${name}?` : "Remove this unfinished link?"
+            device.phone
+              ? t("Remove {name}?", { name })
+              : t("Remove this unfinished link?")
           }
           description={
             device.phone
-              ? "This signs the server out of the account. To use the number again, you'll have to link it again."
-              : "Nothing was linked, so no account is affected."
+              ? t(
+                  "This signs the server out of the account. To use the number again, you'll have to link it again."
+                )
+              : t("Nothing was linked, so no account is affected.")
           }
-          action="Remove"
+          action={t("Remove")}
           onConfirm={() => remove.mutateAsync()}
         />
       </CardFooter>

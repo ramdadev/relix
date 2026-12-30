@@ -8,6 +8,7 @@ import {
 import { useMemo } from "react"
 
 import { toast } from "@/components/ui/toast"
+import { t } from "@/i18n"
 import { api, ApiError, deviceApi } from "@/lib/api"
 import { deviceName } from "@/lib/format"
 import { parseMetrics } from "@/lib/metrics"
@@ -115,7 +116,7 @@ export function useAction<Vars = void, Data = unknown>(
     onError: (error) =>
       toast.add({
         type: "error",
-        title: "That didn't work",
+        title: t("That didn't work"),
         description: error.message,
       }),
   })

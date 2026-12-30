@@ -547,7 +547,7 @@ Content-Type: application/json
 }
 ```
 
-May not display on all WhatsApp client versions.
+WhatsApp often rejects these messages or hides the buttons, even when the request succeeds. Use a [poll](#send-poll) or a numbered list if the message matters.
 
 ---
 

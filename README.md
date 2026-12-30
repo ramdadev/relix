@@ -36,6 +36,7 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 ## Features
 
 - **Web dashboard** — manage numbers, chats, groups and settings in the browser; built into the binary
+- **English and Indonesian** — the dashboard follows your browser's language, or the one you choose
 - **Master password** — chosen the first time you open the dashboard, then asked for at every sign-in
 - **Multi-device** — manage multiple WhatsApp numbers from one instance, each with its own label
 - **Send text** — plain messages or as a reply to a specific message

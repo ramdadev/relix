@@ -9,6 +9,7 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { t, tx } from "@/i18n"
 import { keys, useAction, useDeviceApi } from "@/lib/queries"
 import type { Device } from "@/lib/types"
 
@@ -26,7 +27,7 @@ export function DeviceWebhookForm({
   const next = url.trim()
 
   const save = useAction(() => api.setWebhook(next), {
-    success: next ? "Webhook saved" : "Webhook removed",
+    success: next ? t("Webhook saved") : t("Webhook removed"),
     invalidate: [keys.devices],
     onSuccess: onDone,
   })
@@ -40,30 +41,30 @@ export function DeviceWebhookForm({
     >
       <FieldGroup>
         <Field>
-          <FieldLabel htmlFor={id}>Webhook URL</FieldLabel>
+          <FieldLabel htmlFor={id}>{t("Webhook URL")}</FieldLabel>
           <Input
             id={id}
             type="url"
             value={url}
             placeholder="https://example.com/webhook"
             pattern="https?://.+"
-            title="Starts with http:// or https://"
+            title={t("Starts with http:// or https://")}
             autoComplete="off"
             onChange={(event) => setUrl(event.target.value)}
           />
           <FieldDescription className="wrap-anywhere">
-            {device.webhook_default && device.webhook_url ? (
-              <>
-                Empty, so this number uses the webhook from{" "}
-                <Link to="/integrations">Integrations</Link>:{" "}
-                {device.webhook_url}
-              </>
-            ) : (
-              <>
-                Leave empty to use the webhook from{" "}
-                <Link to="/integrations">Integrations</Link>, if there is one.
-              </>
-            )}
+            {device.webhook_default && device.webhook_url
+              ? tx(
+                  "Empty, so this number uses the webhook from {link}: {url}",
+                  {
+                    link: <Link to="/integrations">{t("Integrations")}</Link>,
+                    url: device.webhook_url,
+                  }
+                )
+              : tx(
+                  "Leave empty to use the webhook from {link}, if there is one.",
+                  { link: <Link to="/integrations">{t("Integrations")}</Link> }
+                )}
           </FieldDescription>
         </Field>
         <SubmitButton
@@ -71,7 +72,7 @@ export function DeviceWebhookForm({
           pending={save.isPending}
           disabled={next === current}
         >
-          Save webhook
+          {t("Save webhook")}
         </SubmitButton>
       </FieldGroup>
     </form>

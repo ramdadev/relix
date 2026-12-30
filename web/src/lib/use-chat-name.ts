@@ -1,3 +1,4 @@
+import { t } from "@/i18n"
 import { useChats } from "@/lib/chats"
 import { formatPhone, isGroupJid } from "@/lib/format"
 import { useGroups } from "@/lib/queries"
@@ -12,7 +13,7 @@ export function useChatName(deviceId: string) {
     const known = chats.find(({ chat }) => chat === jid)
     if (known?.custom_name) return known.custom_name
     if (isGroupJid(jid)) {
-      return groups.data?.find((group) => group.JID === jid)?.Name ?? "Group"
+      return groups.data?.find((group) => group.JID === jid)?.Name ?? t("Group")
     }
     return known?.name || formatPhone(jid)
   }

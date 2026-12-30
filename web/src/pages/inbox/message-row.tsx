@@ -48,6 +48,7 @@ import {
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Message, MessageContent } from "@/components/ui/message"
 import { Textarea } from "@/components/ui/textarea"
+import { t } from "@/i18n"
 import { copyText } from "@/lib/clipboard"
 import {
   canSendTo,
@@ -67,18 +68,18 @@ import { isMedia, MediaAttachment } from "@/pages/inbox/media-attachment"
 
 /** Emoji and the name screen readers announce. */
 const REACTIONS: Record<string, string> = {
-  "👍": "thumbs up",
+  "👍": t("thumbs up"),
   "❤️": "heart",
   "😂": "laughing",
   "😮": "surprised",
   "😢": "crying",
-  "🙏": "folded hands",
+  "🙏": t("folded hands"),
 }
 
 const PIN_DURATIONS = [
-  { label: "24 hours", seconds: 86_400 },
-  { label: "7 days", seconds: 604_800 },
-  { label: "30 days", seconds: 2_592_000 },
+  { label: t("24 hours"), seconds: 86_400 },
+  { label: t("7 days"), seconds: 604_800 },
+  { label: t("30 days"), seconds: 2_592_000 },
 ]
 
 /** Longer texts start folded, so one message can't fill the screen. */
@@ -145,7 +146,7 @@ function MessageBubble({
         <BubbleContent className="flex flex-col gap-1 px-2.5 py-1.5">
           {sender}
           <WithDetails message={message}>
-            <span className="italic">This message was deleted</span>
+            <span className="italic">{t("This message was deleted")}</span>
           </WithDetails>
         </BubbleContent>
       </Bubble>
@@ -182,7 +183,9 @@ function MessageBubble({
         <BubbleReactions
           align={fromMe ? "start" : "end"}
           role="img"
-          aria-label={`Reactions: ${emoji.map((item) => REACTIONS[item] ?? item).join(", ")}`}
+          aria-label={t("Reactions: {names}", {
+            names: emoji.map((item) => REACTIONS[item] ?? item).join(", "),
+          })}
         >
           <span>
             {emoji.join(" ")}
@@ -217,9 +220,9 @@ function WithDetails({
   children?: React.ReactNode
 }) {
   const details = [
-    message.starred && "Starred",
-    message.pinned && "Pinned",
-    message.edited && "Edited",
+    message.starred && t("Starred"),
+    message.pinned && t("Pinned"),
+    message.edited && t("Edited"),
     formatTime(message.time),
   ].filter(Boolean)
 
@@ -259,7 +262,7 @@ function MessageText({ text }: { text: string }) {
           />
         }
       >
-        {open ? "Show less" : "Show more"}
+        {open ? t("Show less") : t("Show more")}
         <ChevronDownIcon
           data-icon="inline-end"
           className="group-data-panel-open/button:rotate-180"
@@ -288,7 +291,7 @@ function MessageMenu({ deviceId, message, onReply }: BubbleProps) {
       device.pin(chat, id, pinned, seconds)
   )
   const markRead = useAction(() => device.markRead(chat, id, sender), {
-    success: "Read receipt sent",
+    success: t("Read receipt sent"),
   })
   const revoke = useAction(() => device.revoke(chat, id))
 
@@ -300,7 +303,7 @@ function MessageMenu({ deviceId, message, onReply }: BubbleProps) {
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label="Message actions"
+              aria-label={t("Message actions")}
             />
           }
         >
@@ -316,12 +319,12 @@ function MessageMenu({ deviceId, message, onReply }: BubbleProps) {
             </DropdownMenuLabel>
             <DropdownMenuItem onClick={onReply}>
               <ReplyIcon />
-              Reply
+              {t("Reply")}
             </DropdownMenuItem>
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <SmileIcon />
-                React
+                {t("React")}
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
                 <DropdownMenuGroup className="flex">
@@ -338,7 +341,7 @@ function MessageMenu({ deviceId, message, onReply }: BubbleProps) {
                 {reacted && (
                   <DropdownMenuGroup>
                     <DropdownMenuItem onClick={() => react.mutate("")}>
-                      Remove reaction
+                      {t("Remove reaction")}
                     </DropdownMenuItem>
                   </DropdownMenuGroup>
                 )}
@@ -346,12 +349,12 @@ function MessageMenu({ deviceId, message, onReply }: BubbleProps) {
             </DropdownMenuSub>
             <DropdownMenuItem onClick={() => setDialog("forward")}>
               <ForwardIcon />
-              Forward
+              {t("Forward")}
             </DropdownMenuItem>
             {!message.from_me && (
               <DropdownMenuItem onClick={() => markRead.mutate()}>
                 <CheckCheckIcon />
-                Mark as read
+                {t("Mark as read")}
               </DropdownMenuItem>
             )}
           </DropdownMenuGroup>
@@ -359,18 +362,18 @@ function MessageMenu({ deviceId, message, onReply }: BubbleProps) {
           <DropdownMenuGroup>
             <DropdownMenuItem onClick={() => star.mutate(!message.starred)}>
               {message.starred ? <StarOffIcon /> : <StarIcon />}
-              {message.starred ? "Unstar" : "Star"}
+              {message.starred ? t("Unstar") : t("Star")}
             </DropdownMenuItem>
             {message.pinned ? (
               <DropdownMenuItem onClick={() => pin.mutate({ pinned: false })}>
                 <PinOffIcon />
-                Unpin
+                {t("Unpin")}
               </DropdownMenuItem>
             ) : (
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
                   <PinIcon />
-                  Pin for
+                  {t("Pin for")}
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent>
                   <DropdownMenuGroup>
@@ -388,7 +391,7 @@ function MessageMenu({ deviceId, message, onReply }: BubbleProps) {
             )}
             <DropdownMenuItem onClick={() => copyText(id)}>
               <CopyIcon />
-              Copy message ID
+              {t("Copy message ID")}
             </DropdownMenuItem>
           </DropdownMenuGroup>
           {message.from_me && (
@@ -398,7 +401,7 @@ function MessageMenu({ deviceId, message, onReply }: BubbleProps) {
                 {message.type === "text" && (
                   <DropdownMenuItem onClick={() => setDialog("edit")}>
                     <PencilIcon />
-                    Edit
+                    {t("Edit")}
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuItem
@@ -406,7 +409,7 @@ function MessageMenu({ deviceId, message, onReply }: BubbleProps) {
                   onClick={() => setDialog("delete")}
                 >
                   <Trash2Icon />
-                  Delete for everyone
+                  {t("Delete for everyone")}
                 </DropdownMenuItem>
               </DropdownMenuGroup>
             </>
@@ -417,9 +420,11 @@ function MessageMenu({ deviceId, message, onReply }: BubbleProps) {
       <ConfirmDialog
         open={dialog === "delete"}
         onOpenChange={closeDialog}
-        title="Delete this message for everyone?"
-        description="People in the chat will see that a message was deleted."
-        action="Delete"
+        title={t("Delete this message for everyone?")}
+        description={t(
+          "People in the chat will see that a message was deleted."
+        )}
+        action={t("Delete")}
         onConfirm={() => revoke.mutateAsync()}
       />
       <Dialog open={dialog === "edit"} onOpenChange={closeDialog}>
@@ -466,14 +471,14 @@ function EditForm({ deviceId, message, onDone }: DialogFormProps) {
       }}
     >
       <DialogHeader>
-        <DialogTitle>Edit message</DialogTitle>
+        <DialogTitle>{t("Edit message")}</DialogTitle>
         <DialogDescription>
-          WhatsApp allows edits for about 15 minutes after sending.
+          {t("WhatsApp allows edits for about 15 minutes after sending.")}
         </DialogDescription>
       </DialogHeader>
       <FieldGroup>
         <Field>
-          <FieldLabel htmlFor="edit-text">Message</FieldLabel>
+          <FieldLabel htmlFor="edit-text">{t("Message")}</FieldLabel>
           <Textarea
             id="edit-text"
             value={text}
@@ -485,7 +490,7 @@ function EditForm({ deviceId, message, onDone }: DialogFormProps) {
           pending={edit.isPending}
           disabled={!text.trim() || text === message.text}
         >
-          Save
+          {t("Save")}
         </SubmitButton>
       </FieldGroup>
     </form>
@@ -497,7 +502,7 @@ function ForwardForm({ deviceId, message, onDone }: DialogFormProps) {
   const [to, setTo] = useState("")
   const forward = useAction(
     () => device.forward(message.id, normalizeRecipient(to)),
-    { success: "Message forwarded", onSuccess: onDone }
+    { success: t("Message forwarded"), onSuccess: onDone }
   )
 
   return (
@@ -509,9 +514,9 @@ function ForwardForm({ deviceId, message, onDone }: DialogFormProps) {
       }}
     >
       <DialogHeader>
-        <DialogTitle>Forward message</DialogTitle>
+        <DialogTitle>{t("Forward message")}</DialogTitle>
         <DialogDescription>
-          Sends a copy to another person or group.
+          {t("Sends a copy to another person or group.")}
         </DialogDescription>
       </DialogHeader>
       <FieldGroup>
@@ -520,7 +525,7 @@ function ForwardForm({ deviceId, message, onDone }: DialogFormProps) {
           pending={forward.isPending}
           disabled={!!recipientError(to)}
         >
-          Forward
+          {t("Forward")}
         </SubmitButton>
       </FieldGroup>
     </form>

@@ -20,6 +20,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import { t } from "@/i18n"
 import { api } from "@/lib/api"
 import { keys, useAction, useAiSkills } from "@/lib/queries"
 import type { AiSkill } from "@/lib/types"
@@ -30,10 +31,11 @@ export function SkillsCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Skills</CardTitle>
+        <CardTitle>{t("Skills")}</CardTitle>
         <CardDescription>
-          What the AI knows, such as prices or how returns work. Use a skill in
-          all chats, or only for some people and groups.
+          {t(
+            "What the AI knows, such as prices or how returns work. Use a skill in all chats, or only for some people and groups."
+          )}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -47,7 +49,7 @@ export function SkillsCard() {
                 trigger={
                   <Button variant="outline" className="self-start">
                     <PlusIcon data-icon="inline-start" />
-                    New skill
+                    {t("New skill")}
                   </Button>
                 }
               />
@@ -61,7 +63,7 @@ export function SkillsCard() {
 
 function SkillRow({ skill }: { skill: AiSkill }) {
   const remove = useAction(() => api.deleteAiSkill(skill.id), {
-    success: "Skill deleted",
+    success: t("Skill deleted"),
     invalidate: [keys.aiSkills],
   })
   return (
@@ -70,7 +72,7 @@ function SkillRow({ skill }: { skill: AiSkill }) {
         <div className="flex items-center gap-2">
           <span className="truncate text-sm font-medium">{skill.name}</span>
           <Badge variant={skill.all_chats ? "secondary" : "outline"}>
-            {skill.all_chats ? "All chats" : "Chosen chats"}
+            {skill.all_chats ? t("All chats") : t("Chosen chats")}
           </Badge>
         </div>
         <p className="truncate text-sm text-muted-foreground">
@@ -83,22 +85,24 @@ function SkillRow({ skill }: { skill: AiSkill }) {
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={`Edit ${skill.name}`}
+            aria-label={t("Edit {name}", { name: skill.name })}
           >
             <PencilIcon />
           </Button>
         }
       />
       <ConfirmDialog
-        title={`Delete “${skill.name}”?`}
-        description="The AI no longer uses it, also in the chats that chose it."
-        action="Delete skill"
+        title={t("Delete “{name}”?", { name: skill.name })}
+        description={t(
+          "The AI no longer uses it, also in the chats that chose it."
+        )}
+        action={t("Delete skill")}
         onConfirm={() => remove.mutateAsync()}
         trigger={
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={`Delete ${skill.name}`}
+            aria-label={t("Delete {name}", { name: skill.name })}
           >
             <Trash2Icon />
           </Button>
@@ -121,9 +125,9 @@ function SkillDialog({
       <DialogTrigger render={trigger} />
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{skill ? "Edit skill" : "New skill"}</DialogTitle>
+          <DialogTitle>{skill ? t("Edit skill") : t("New skill")}</DialogTitle>
           <DialogDescription>
-            Takes effect from the next message.
+            {t("Takes effect from the next message.")}
           </DialogDescription>
         </DialogHeader>
         <SkillForm skill={skill} onSaved={() => setOpen(false)} />

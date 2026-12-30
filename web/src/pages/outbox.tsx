@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
+import { t, translateError } from "@/i18n"
 import { api } from "@/lib/api"
 import { useDeviceId } from "@/lib/current-device"
 import {
@@ -90,26 +91,28 @@ export default function OutboxPage() {
           when: item.created_at,
           note:
             item.status === "pending" && item.retry_count > 0
-              ? `Tried ${item.retry_count} of ${item.max_retries} times. Next try ${formatDateTime(item.next_retry)}. ${item.error ?? ""}`
+              ? `${t("Tried {count} of {total} times. Next try {time}.", { count: item.retry_count, total: item.max_retries, time: formatDateTime(item.next_retry) })} ${translateError(item.error ?? "")}`
               : item.status === "failed"
-                ? item.error
+                ? translateError(item.error ?? "")
                 : undefined,
         })),
   })
 
   const cancelScheduled = useAction(api.cancelScheduled, {
-    success: "Scheduled message cancelled",
+    success: t("Scheduled message cancelled"),
     invalidate: [scheduledKey],
   })
   const cancelQueued = useAction(api.cancelQueued, {
-    success: "Queued message cancelled",
+    success: t("Queued message cancelled"),
     invalidate: [queueKey],
   })
 
   return (
     <Page
-      title="Scheduled & queue"
-      description="Schedule a text for later, or queue one that keeps retrying until this number is online."
+      title={t("Scheduled & queue")}
+      description={t(
+        "Schedule a text for later, or queue one that keeps retrying until this number is online."
+      )}
       actions={
         tab === "scheduled" ? (
           <ComposeDialog key="scheduled" mode="schedule" />
@@ -124,8 +127,8 @@ export default function OutboxPage() {
         className="gap-4"
       >
         <TabsList>
-          <TabsTrigger value="scheduled">Scheduled</TabsTrigger>
-          <TabsTrigger value="queue">Queue</TabsTrigger>
+          <TabsTrigger value="scheduled">{t("Scheduled")}</TabsTrigger>
+          <TabsTrigger value="queue">{t("Queue")}</TabsTrigger>
         </TabsList>
         <TabsContent value="scheduled">
           <QueryState query={scheduled}>
@@ -133,13 +136,15 @@ export default function OutboxPage() {
               rows.length === 0 ? (
                 <EmptyState
                   icon={CalendarClockIcon}
-                  title="Nothing scheduled"
-                  description="Scheduled messages stay here after they're sent."
+                  title={t("Nothing scheduled")}
+                  description={t(
+                    "Scheduled messages stay here after they're sent."
+                  )}
                 />
               ) : (
                 <OutboxTable
                   rows={rows}
-                  whenLabel="Send at"
+                  whenLabel={t("Send at")}
                   onCancel={(id) => cancelScheduled.mutateAsync(id)}
                 />
               )
@@ -152,13 +157,13 @@ export default function OutboxPage() {
               rows.length === 0 ? (
                 <EmptyState
                   icon={ListOrderedIcon}
-                  title="The queue is empty"
-                  description="Queued messages are retried up to 5 times."
+                  title={t("The queue is empty")}
+                  description={t("Queued messages are retried up to 5 times.")}
                 />
               ) : (
                 <OutboxTable
                   rows={rows}
-                  whenLabel="Added"
+                  whenLabel={t("Added")}
                   onCancel={(id) => cancelQueued.mutateAsync(id)}
                 />
               )
@@ -184,12 +189,14 @@ function OutboxTable({
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>To</TableHead>
-            <TableHead className="hidden lg:table-cell">Message</TableHead>
+            <TableHead>{t("To")}</TableHead>
+            <TableHead className="hidden lg:table-cell">
+              {t("Message")}
+            </TableHead>
             <TableHead className="hidden lg:table-cell">{whenLabel}</TableHead>
-            <TableHead>State</TableHead>
+            <TableHead>{t("State")}</TableHead>
             <TableHead className="w-0">
-              <span className="sr-only">Actions</span>
+              <span className="sr-only">{t("Actions")}</span>
             </TableHead>
           </TableRow>
         </TableHeader>
@@ -198,7 +205,7 @@ function OutboxTable({
             <TableRow key={row.id}>
               <TableCell className="whitespace-normal">
                 <div className="font-medium tabular-nums">
-                  {isGroupJid(row.phone) ? "Group" : formatPhone(row.phone)}
+                  {isGroupJid(row.phone) ? t("Group") : formatPhone(row.phone)}
                 </div>
                 {/* Small screens fold the message and time into this cell. */}
                 <div className="flex flex-col gap-0.5 lg:hidden">
@@ -222,12 +229,12 @@ function OutboxTable({
                   <ConfirmDialog
                     trigger={
                       <Button variant="ghost" size="sm">
-                        Cancel
+                        {t("Cancel")}
                       </Button>
                     }
-                    title="Cancel this message?"
-                    description="It won't be sent."
-                    action="Cancel message"
+                    title={t("Cancel this message?")}
+                    description={t("It won't be sent.")}
+                    action={t("Cancel message")}
                     onConfirm={() => onCancel(row.id)}
                   />
                 )}
@@ -253,16 +260,17 @@ function OutboxMessage({ row }: { row: OutboxRow }) {
 
 const COMPOSE = {
   schedule: {
-    button: "Schedule message",
-    description: "The server sends it at the time you pick.",
-    success: "Message scheduled",
+    button: t("Schedule message"),
+    description: t("The server sends it at the time you pick."),
+    success: t("Message scheduled"),
     list: "scheduled",
   },
   queue: {
-    button: "Queue message",
-    description:
-      "Sent within about 10 seconds, or as soon as this number is back online.",
-    success: "Message queued",
+    button: t("Queue message"),
+    description: t(
+      "Sent within about 10 seconds, or as soon as this number is back online."
+    ),
+    success: t("Message queued"),
     list: "queue",
   },
 }
@@ -337,7 +345,7 @@ function ComposeForm({
       onSubmit={(event) => {
         event.preventDefault()
         if (mode === "schedule" && when.getTime() <= Date.now()) {
-          setTimeError("Pick a time in the future.")
+          setTimeError(t("Pick a time in the future."))
           return
         }
         create.mutate()
@@ -346,7 +354,7 @@ function ComposeForm({
       <FieldGroup>
         <RecipientField value={to} onChange={setTo} />
         <Field>
-          <FieldLabel htmlFor={`${id}-message`}>Message</FieldLabel>
+          <FieldLabel htmlFor={`${id}-message`}>{t("Message")}</FieldLabel>
           <Textarea
             id={`${id}-message`}
             className="max-h-60"
@@ -357,7 +365,7 @@ function ComposeForm({
         </Field>
         {mode === "schedule" && (
           <DateTimeField
-            label="Send at"
+            label={t("Send at")}
             value={when}
             error={timeError}
             onChange={(next) => {

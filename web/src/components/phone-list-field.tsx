@@ -7,6 +7,7 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
+import { t } from "@/i18n"
 import { parsePhoneList } from "@/lib/format"
 
 export function PhoneListField({
@@ -37,12 +38,14 @@ export function PhoneListField({
         required={required}
       />
       {invalid.length > 0 ? (
-        <FieldError>Check these numbers: {invalid.join(", ")}</FieldError>
+        <FieldError>
+          {t("Check these numbers: {numbers}", { numbers: invalid.join(", ") })}
+        </FieldError>
       ) : (
         <FieldDescription>
           {valid.length > 0
-            ? `${valid.length} ${valid.length === 1 ? "number" : "numbers"}`
-            : "One per line, with country code."}
+            ? t("{count} numbers", { count: valid.length })
+            : t("One per line, with country code.")}
         </FieldDescription>
       )}
     </Field>

@@ -1,3 +1,4 @@
+import { t, translateError } from "@/i18n"
 import { setAuth } from "@/lib/auth"
 import type { Method, OpenApiSpec } from "@/lib/openapi"
 import type {
@@ -62,7 +63,7 @@ async function send(
             : JSON.stringify(body),
       })
     } catch {
-      throw new ApiError("Can't reach the Relix server.", 0)
+      throw new ApiError(t("Can't reach the Relix server."), 0)
     }
 
     // The rate limiter rejects before the handler runs, so repeating never sends twice.
@@ -82,7 +83,9 @@ async function send(
         .then((data: { error?: string }) => data.error)
         .catch(() => undefined)
       throw new ApiError(
-        message ?? `Request failed (${response.status})`,
+        message
+          ? translateError(message)
+          : t("Request failed ({status})", { status: response.status }),
         response.status
       )
     }
@@ -155,7 +158,7 @@ export async function tryRequest({
     })
     blob = await response.blob()
   } catch {
-    throw new ApiError("Can't reach the Relix server.", 0)
+    throw new ApiError(t("Can't reach the Relix server."), 0)
   }
   const ms = performance.now() - start
   if (response.status === 401 && !apiKey) setAuth({ status: "signed-out" })

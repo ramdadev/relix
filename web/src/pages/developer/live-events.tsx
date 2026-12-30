@@ -13,6 +13,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { t } from "@/i18n"
 import { webSocketSample } from "@/lib/code-samples"
 import { liveUrl } from "@/lib/live"
 
@@ -21,10 +22,10 @@ const MAX_EVENTS = 100
 type Status = "off" | "connecting" | "open" | "closed"
 
 const STATUS = {
-  off: { variant: "outline", label: "Not connected" },
-  connecting: { variant: "warning", label: "Connecting" },
-  open: { variant: "success", label: "Connected" },
-  closed: { variant: "destructive", label: "Connection closed" },
+  off: { variant: "outline", label: t("Not connected") },
+  connecting: { variant: "warning", label: t("Connecting") },
+  open: { variant: "success", label: t("Connected") },
+  closed: { variant: "destructive", label: t("Connection closed") },
 } as const
 
 /** Shows what /ws sends, exactly as an app would receive it. */
@@ -60,9 +61,9 @@ export function LiveEvents() {
     <div className="grid grid-cols-1 items-start gap-4 @3xl:grid-cols-2">
       <Card>
         <CardHeader>
-          <CardTitle>Events</CardTitle>
+          <CardTitle>{t("Events")}</CardTitle>
           <CardDescription>
-            Newest first, from every linked number.
+            {t("Newest first, from every linked number.")}
           </CardDescription>
           <CardAction>
             <Badge variant={variant}>{label}</Badge>
@@ -73,18 +74,18 @@ export function LiveEvents() {
             {socket ? (
               <Button variant="outline" onClick={disconnect}>
                 <UnplugIcon data-icon="inline-start" />
-                Disconnect
+                {t("Disconnect")}
               </Button>
             ) : (
               <Button onClick={connect}>
                 <PlugIcon data-icon="inline-start" />
-                Connect
+                {t("Connect")}
               </Button>
             )}
             {events.length > 0 && (
               <Button variant="ghost" onClick={() => setEvents([])}>
                 <Trash2Icon data-icon="inline-start" />
-                Clear
+                {t("Clear")}
               </Button>
             )}
           </div>
@@ -93,11 +94,13 @@ export function LiveEvents() {
           ) : (
             <EmptyState
               icon={RadioIcon}
-              title={status === "open" ? "Waiting for events" : "No events yet"}
+              title={
+                status === "open" ? t("Waiting for events") : t("No events yet")
+              }
               description={
                 status === "open"
-                  ? "Send a message to one of your numbers to see it here."
-                  : "Connect to see messages as they arrive."
+                  ? t("Send a message to one of your numbers to see it here.")
+                  : t("Connect to see messages as they arrive.")
               }
             />
           )}
@@ -105,8 +108,8 @@ export function LiveEvents() {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Code</CardTitle>
-          <CardDescription>Connect from your own app.</CardDescription>
+          <CardTitle>{t("Code")}</CardTitle>
+          <CardDescription>{t("Connect from your own app.")}</CardDescription>
         </CardHeader>
         <CardContent>
           <CodeBlock label="code" code={webSocketSample(liveUrl())} />

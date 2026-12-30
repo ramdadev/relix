@@ -1,5 +1,6 @@
 import { CopyButton } from "@/components/copy-button"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { t } from "@/i18n"
 import { cn } from "@/lib/utils"
 
 // Coloring or drawing more than this makes the page slow.
@@ -54,11 +55,12 @@ export function CodeBlock({
         <div className="p-3 pr-12 font-mono text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap">
           {json && shown.length <= MAX_COLORED ? colorJson(shown) : shown}
           {shown.length < code.length &&
-            "\n\n… Too long to show in full. Copy it to get everything."}
+            "\n\n" +
+              t("… Too long to show in full. Copy it to get everything.")}
         </div>
       </ScrollArea>
       <div className="absolute top-1.5 right-2.5 rounded-sm bg-card">
-        <CopyButton value={code} label={`Copy ${label}`} />
+        <CopyButton value={code} label={t("Copy {name}", { name: label })} />
       </div>
     </div>
   )

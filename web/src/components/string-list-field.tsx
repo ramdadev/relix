@@ -8,6 +8,7 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group"
+import { t } from "@/i18n"
 
 export function StringListField({
   legend,
@@ -45,7 +46,10 @@ export function StringListField({
               <InputGroupAddon align="inline-end">
                 <InputGroupButton
                   size="icon-xs"
-                  aria-label={`Remove ${itemLabel.toLowerCase()} ${index + 1}`}
+                  aria-label={t("Remove {item} {number}", {
+                    item: itemLabel.toLowerCase(),
+                    number: index + 1,
+                  })}
                   onClick={() => onChange(values.toSpliced(index, 1))}
                 >
                   <XIcon />
@@ -64,7 +68,7 @@ export function StringListField({
           onClick={() => onChange([...values, ""])}
         >
           <PlusIcon data-icon="inline-start" />
-          Add {itemLabel.toLowerCase()}
+          {t("Add {item}", { item: itemLabel.toLowerCase() })}
         </Button>
       )}
     </FieldSet>

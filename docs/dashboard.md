@@ -28,14 +28,14 @@ Use HTTPS if the server is reachable from the internet, so the password isn't se
 
 ## What you can do
 
-The top bar shows which number you are working with. Use it to switch numbers, change between light and dark, change the password, or sign out.
+The top bar shows the page you are on and the number you are working with, which you can switch there. Search with **Ctrl K** (**⌘ K** on a Mac) to jump to a page, a chat or a number. The account menu on the right changes the language, the theme and the password, and signs you out.
 
 | Page | Features |
 |------|----------|
 | Overview | Connection state, message and webhook counters, shortcuts to common tasks, recent messages |
 | Devices | Link a number by QR code or pairing code, label it, change its webhook URL, reconnect, remove |
 | Inbox | Saved chats, updated live: reply, react, edit, delete, star, pin, forward, mark as read, download media, load older messages, name and label chats, set the AI per chat |
-| Send message | Text, image, video, audio, document, sticker, location, contact, poll, mention, buttons |
+| Send message | Text, image, video, audio, document, sticker, location, contact, poll, mention, buttons (experimental) |
 | Broadcast | Send one text to many numbers |
 | Scheduled & queue | Create, follow and cancel scheduled or queued messages |
 | Status | Post a text or photo status |
@@ -47,6 +47,14 @@ The top bar shows which number you are working with. Use it to switch numbers, c
 | AI auto-reply | Set up and test automatic answers, teach the AI [skills](integrations.md#skills-and-instructions-per-chat), switch them on or off per number |
 | Integrations | Send incoming messages to a [webhook](webhooks.md), [Chatwoot or n8n](integrations.md) |
 | API playground | Try every API endpoint, watch live events, copy cURL, JavaScript or Python code |
+
+## Language
+
+The dashboard is available in English and Indonesian. It starts in the language of your browser, or in English if that one isn't available. Change it in the account menu or on the sign-in page; it applies to this browser only. The page reloads when you switch, so send or save what you are typing first.
+
+Some texts stay in English: the endpoint descriptions in the API playground, which come from the API itself, and less common error messages from the server.
+
+Want to add another? See [Adding a language](#adding-a-language).
 
 ## Chat names and labels
 
@@ -116,5 +124,24 @@ RELIX_URL=http://192.168.1.10:8080 npm run dev
 ```
 
 Check your changes with `npm run lint` and `npm run build`, which also type-checks.
+
+### Texts and translations
+
+Write texts in English, inside `t()` from `@/i18n`. The English text is also the key:
+
+```tsx
+t("Save")
+t("Remove {name}?", { name })
+t("{count} members", { count })
+tx("Leave empty to use the webhook from {link}.", { link: <Link to="/integrations">…</Link> })
+```
+
+Then add its Indonesian version to `web/src/i18n/id.ts`. The type check fails until you do. A text that changes with a `count` in English also needs a line in `en.ts`.
+
+### Adding a language
+
+1. Copy `web/src/i18n/id.ts` to a file named after the [language code](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Global_attributes/lang), such as `es.ts`, and translate the right-hand side. Keep names in `{braces}` as they are. Texts you leave out appear in English.
+2. For texts with a `{count}`, you can give one per plural form: `{ one: "…", other: "…" }`.
+3. Add the language to `LANGUAGES` in `web/src/i18n/index.ts`, and its calendar to `CALENDAR_LOCALES` in `web/src/components/date-time-field.tsx`.
 
 Built with Vite, React, React Router, TanStack Query, Tailwind CSS and [shadcn/ui](https://ui.shadcn.com). Add components with `npx shadcn@latest add <name>`.

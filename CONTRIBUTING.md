@@ -49,7 +49,7 @@ Use a spare number if you test with a real WhatsApp account. WhatsApp can restri
 
 **Database.** Relix supports SQLite and PostgreSQL. Write queries with `?` and pass them through `m.rewrite(...)`. Encrypt what people write with `m.vault` before storing it.
 
-**Dashboard.** Use the shadcn/ui components in `web/src/components/ui` instead of plain HTML controls. Check your change in light and dark mode, and on a phone-sized screen.
+**Dashboard.** Use the shadcn/ui components in `web/src/components/ui` instead of plain HTML controls. Put texts in `t()` and add their Indonesian version, as described in [Texts and translations](docs/dashboard.md#texts-and-translations). Check your change in light and dark mode, and on a phone-sized screen.
 
 **Formatting.** Use `gofmt` for Go and `npm run format` in `web/`. A few older Go files aren't formatted yet; please leave their unrelated lines alone.
 

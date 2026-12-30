@@ -1,4 +1,5 @@
 import { toast } from "@/components/ui/toast"
+import { t } from "@/i18n"
 
 /** navigator.clipboard is missing on plain-HTTP hosts, which self-hosted servers often are. */
 export async function copyText(value: string) {
@@ -21,6 +22,6 @@ export async function copyText(value: string) {
   } catch {
     // Falls through to the message below.
   }
-  toast.add({ type: "error", title: "Couldn't copy", description: value })
+  toast.add({ type: "error", title: t("Couldn't copy"), description: value })
   return false
 }

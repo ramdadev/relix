@@ -29,6 +29,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { t } from "@/i18n"
 import { useChats } from "@/lib/chats"
 import { devicePath } from "@/lib/current-device"
 import {
@@ -44,7 +45,7 @@ import type { Chat } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { HistoryDialog } from "@/pages/inbox/history-dialog"
 import { LabelsDialog } from "@/pages/inbox/labels-dialog"
-import { useChatName } from "@/pages/inbox/use-chat-name"
+import { useChatName } from "@/lib/use-chat-name"
 
 const chatPath = (deviceId: string, chat: string) =>
   devicePath(deviceId, `inbox/${encodeURIComponent(chat)}`)
@@ -69,7 +70,7 @@ export function ConversationList({
     <div className="flex h-full flex-col">
       <div className="flex flex-col gap-3 p-4">
         <div className="flex items-center justify-between">
-          <h1 className="font-heading text-lg font-semibold">Inbox</h1>
+          <h1 className="font-heading text-lg font-semibold">{t("Inbox")}</h1>
           <div className="flex gap-2">
             <LabelsDialog />
             <HistoryDialog />
@@ -77,13 +78,13 @@ export function ConversationList({
           </div>
         </div>
         <SearchField
-          label="Search conversations"
+          label={t("Search conversations")}
           value={search}
           onChange={setSearch}
         />
         {labels.length > 0 && (
           <ToggleGroup
-            aria-label="Show only chats with a label"
+            aria-label={t("Show only chats with a label")}
             variant="outline"
             size="sm"
             spacing={1}
@@ -118,13 +119,17 @@ export function ConversationList({
               return (
                 <EmptyState
                   icon={InboxIcon}
-                  title={term || filter ? "No matches" : "No messages yet"}
+                  title={
+                    term || filter ? t("No matches") : t("No messages yet")
+                  }
                   description={
                     term
-                      ? "Try another name or number."
+                      ? t("Try another name or number.")
                       : filter
-                        ? `No chat has the label “${filter.name}”.`
-                        : "Messages show up here as they come in and go out."
+                        ? t("No chat has the label “{name}”.", {
+                            name: filter.name,
+                          })
+                        : t("Messages show up here as they come in and go out.")
                   }
                 />
               )
@@ -180,7 +185,7 @@ function ConversationItem({
         </ItemTitle>
         <ItemDescription className="truncate">
           {message.from_me
-            ? "You: "
+            ? t("You: ")
             : isGroup && message.sender_name
               ? `${message.sender_name}: `
               : ""}
@@ -193,7 +198,10 @@ function ConversationItem({
           {formatWhen(message.time)}
         </span>
         {unread > 0 && (
-          <Badge className="tabular-nums" aria-label={`${unread} unread`}>
+          <Badge
+            className="tabular-nums"
+            aria-label={t("{count} unread", { count: unread })}
+          >
             {unread}
           </Badge>
         )}
@@ -211,16 +219,16 @@ function NewChatDialog({ deviceId }: { deviceId: string }) {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
         render={
-          <Button variant="outline" size="icon-sm" aria-label="New chat" />
+          <Button variant="outline" size="icon-sm" aria-label={t("New chat")} />
         }
       >
         <SquarePenIcon />
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>New chat</DialogTitle>
+          <DialogTitle>{t("New chat")}</DialogTitle>
           <DialogDescription>
-            Write to a phone number or one of your groups.
+            {t("Write to a phone number or one of your groups.")}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -234,7 +242,7 @@ function NewChatDialog({ deviceId }: { deviceId: string }) {
           <FieldGroup>
             <RecipientField value={to} onChange={setTo} />
             <Button type="submit" disabled={!!recipientError(to)}>
-              Open chat
+              {t("Open chat")}
             </Button>
           </FieldGroup>
         </form>

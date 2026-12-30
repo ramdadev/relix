@@ -4,6 +4,7 @@ import { useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Slider } from "@/components/ui/slider"
 import { toast } from "@/components/ui/toast"
+import { t } from "@/i18n"
 import { formatDuration } from "@/lib/format"
 
 /** Plays audio or video with the dashboard's own controls. */
@@ -29,7 +30,7 @@ export function MediaPlayer({
     } catch (error) {
       // Pausing before playback starts also rejects, and isn't a failure.
       if ((error as DOMException).name === "AbortError") return
-      toast.add({ type: "error", title: "This browser can't play the file" })
+      toast.add({ type: "error", title: t("This browser can't play the file") })
     }
   }
 
@@ -55,13 +56,13 @@ export function MediaPlayer({
         <Button
           type="button"
           size="icon-sm"
-          aria-label={playing ? "Pause" : "Play"}
+          aria-label={playing ? t("Pause") : t("Play")}
           onClick={toggle}
         >
           {playing ? <PauseIcon /> : <PlayIcon />}
         </Button>
         <Slider
-          aria-label="Position"
+          aria-label={t("Position")}
           value={[Math.min(time, duration)]}
           max={duration || 1}
           step={0.1}
@@ -81,7 +82,7 @@ export function MediaPlayer({
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label="Full screen"
+            aria-label={t("Full screen")}
             onClick={() => ref.current?.requestFullscreen()}
           >
             <MaximizeIcon />

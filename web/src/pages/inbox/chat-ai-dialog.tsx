@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { t, tx } from "@/i18n"
 import { isGroupJid } from "@/lib/format"
 import {
   keys,
@@ -33,9 +34,9 @@ import {
 import type { AiState, ChatAi } from "@/lib/types"
 
 const REPLY = [
-  { value: "default", label: "Default" },
-  { value: "always", label: "Always" },
-  { value: "never", label: "Never" },
+  { value: "default", label: t("Default") },
+  { value: "always", label: t("Always") },
+  { value: "never", label: t("Never") },
 ] as const
 
 /** Decides whether the AI answers in a chat, and what it should know there. */
@@ -54,8 +55,8 @@ export function ChatAiDialog({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="AI in this chat"
-            title="AI in this chat"
+            aria-label={t("AI in this chat")}
+            title={t("AI in this chat")}
           />
         }
       >
@@ -63,9 +64,11 @@ export function ChatAiDialog({
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>AI in this chat</DialogTitle>
+          <DialogTitle>{t("AI in this chat")}</DialogTitle>
           <DialogDescription>
-            Added to the general instructions and the skills for all chats.
+            {t(
+              "Added to the general instructions and the skills for all chats."
+            )}
           </DialogDescription>
         </DialogHeader>
         <ChatAiLoader
@@ -95,16 +98,16 @@ function ChatAiLoader(props: Props) {
 }
 
 function replyNote(reply: ChatAi["reply"], group: boolean, ai?: AiState) {
-  if (reply === "never") return "The AI stays silent here."
+  if (reply === "never") return t("The AI stays silent here.")
   if (reply === "always")
     return group
-      ? "Answers every text message in this group, visible to everyone."
-      : "Answers here."
+      ? t("Answers every text message in this group, visible to everyone.")
+      : t("Answers here.")
   if (group && ai)
     return ai.skip_groups
-      ? "Follows the settings: no answers in groups."
-      : "Follows the settings: also answers in groups."
-  return "Follows the settings."
+      ? t("Follows the settings: no answers in groups.")
+      : t("Follows the settings: also answers in groups.")
+  return t("Follows the settings.")
 }
 
 function ChatAiForm({
@@ -124,8 +127,8 @@ function ChatAiForm({
   const off =
     ai && (!ai.enabled || ai.disabled_devices.includes(deviceId))
       ? ai.enabled
-        ? "Auto-reply is off for this number."
-        : "Auto-reply is off."
+        ? t("Auto-reply is off for this number.")
+        : t("Auto-reply is off.")
       : undefined
 
   const save = useAction(
@@ -138,7 +141,7 @@ function ChatAiForm({
           (id) => !skills || skills.some((skill) => skill.id === id)
         ),
       }),
-    { success: "AI updated for this chat", onSuccess: onDone }
+    { success: t("AI updated for this chat"), onSuccess: onDone }
   )
 
   return (
@@ -150,7 +153,7 @@ function ChatAiForm({
     >
       <FieldGroup>
         <Field>
-          <FieldLabel id={`${id}-reply`}>Answer here</FieldLabel>
+          <FieldLabel id={`${id}-reply`}>{t("Answer here")}</FieldLabel>
           <ToggleGroup
             aria-labelledby={`${id}-reply`}
             variant="outline"
@@ -172,7 +175,10 @@ function ChatAiForm({
           <FieldDescription>
             {off && reply !== "never" ? (
               <>
-                {off} <Link to="/ai">Turn it on</Link> to get answers here.
+                {off}{" "}
+                {tx("{link} to get answers here.", {
+                  link: <Link to="/ai">{t("Turn it on")}</Link>,
+                })}
               </>
             ) : (
               replyNote(reply, isGroupJid(chat), ai)
@@ -181,7 +187,7 @@ function ChatAiForm({
         </Field>
         <Field>
           <FieldLabel htmlFor={`${id}-text`}>
-            Instructions for this chat
+            {t("Instructions for this chat")}
           </FieldLabel>
           <Textarea
             id={`${id}-text`}
@@ -191,18 +197,23 @@ function ChatAiForm({
             value={instructions}
             placeholder={
               isGroupJid(chat)
-                ? "This is our reseller group. Only answer questions about stock."
-                : "This is a reseller. Give the reseller price and answer informally."
+                ? t(
+                    "This is our reseller group. Only answer questions about stock."
+                  )
+                : t(
+                    "This is a reseller. Give the reseller price and answer informally."
+                  )
             }
             onChange={(event) => setInstructions(event.target.value)}
           />
           <FieldDescription>
-            The AI may repeat this in the chat, so leave out anything they
-            shouldn&apos;t read.
+            {t(
+              "The AI may repeat this in the chat, so leave out anything they shouldn't read."
+            )}
           </FieldDescription>
         </Field>
         <Field>
-          <FieldLabel id={`${id}-skills`}>Extra skills</FieldLabel>
+          <FieldLabel id={`${id}-skills`}>{t("Extra skills")}</FieldLabel>
           {choices.length > 0 ? (
             <ToggleGroup
               aria-labelledby={`${id}-skills`}
@@ -225,12 +236,12 @@ function ChatAiForm({
             </ToggleGroup>
           ) : (
             <FieldDescription>
-              Skills that aren&apos;t used in all chats appear here.{" "}
-              <Link to="/ai">Manage skills</Link>
+              {t("Skills that aren't used in all chats appear here.")}{" "}
+              <Link to="/ai">{t("Manage skills")}</Link>
             </FieldDescription>
           )}
         </Field>
-        <SubmitButton pending={save.isPending}>Save</SubmitButton>
+        <SubmitButton pending={save.isPending}>{t("Save")}</SubmitButton>
       </FieldGroup>
     </form>
   )

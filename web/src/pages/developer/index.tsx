@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router"
 import { Page } from "@/components/page"
 import { QueryState } from "@/components/query-state"
 import { Button } from "@/components/ui/button"
+import { t } from "@/i18n"
 import { rememberDeviceId } from "@/lib/current-device"
 import { useCurrentPlace } from "@/lib/navigation"
 import { groupEndpoints, type Endpoint, type OpenApiSpec } from "@/lib/openapi"
@@ -18,8 +19,10 @@ export default function DeveloperPage() {
   const spec = useOpenApi()
   return (
     <Page
-      title="API playground"
-      description="Try every endpoint, see what it returns, and copy the code."
+      title={t("API playground")}
+      description={t(
+        "Try every endpoint, see what it returns, and copy the code."
+      )}
       actions={
         <Button
           variant="outline"
@@ -125,7 +128,7 @@ function EndpointHeading({
         render={<Link to={backTo} />}
       >
         <ArrowLeftIcon data-icon="inline-start" />
-        All endpoints
+        {t("All endpoints")}
       </Button>
       <h2 className="font-heading text-lg font-semibold text-balance">
         {endpoint.summary}

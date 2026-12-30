@@ -30,6 +30,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
+import { t } from "@/i18n"
 import { api } from "@/lib/api"
 import { keys, queryClient, useAction } from "@/lib/queries"
 import type {
@@ -41,13 +42,13 @@ import type {
 const EVENTS: { value: WebhookEvent; label: string; description: string }[] = [
   {
     value: "message",
-    label: "Incoming messages",
-    description: "Text and media that people send to your numbers.",
+    label: t("Incoming messages"),
+    description: t("Text and media that people send to your numbers."),
   },
   {
     value: "presence",
-    label: "Online status",
-    description: "When someone you watch comes online or goes offline.",
+    label: t("Online status"),
+    description: t("When someone you watch comes online or goes offline."),
   },
 ]
 
@@ -64,8 +65,10 @@ export default function IntegrationsPage() {
 
   return (
     <Page
-      title="Integrations"
-      description="Pass incoming messages on to your own app, Chatwoot or n8n. Changes apply from the next message."
+      title={t("Integrations")}
+      description={t(
+        "Pass incoming messages on to your own app, Chatwoot or n8n. Changes apply from the next message."
+      )}
     >
       <QueryState query={integrations}>
         {(state) => (
@@ -96,7 +99,7 @@ function useSave(name: string) {
   return useAction(
     (change: IntegrationsChange) => api.setIntegrations(change),
     {
-      success: `${name} settings saved`,
+      success: t("{name} settings saved", { name }),
       // Devices show which webhook they use.
       invalidate: [keys.devices],
       onSuccess: (state) => queryClient.setQueryData(keys.integrations, state),
@@ -117,7 +120,7 @@ function WebhookCard({ saved }: { saved: Integrations["webhook"] }) {
   return (
     <IntegrationCard
       title="Webhook"
-      description="Relix posts each event to this address."
+      description={t("Relix posts each event to this address.")}
       on={saved.url !== ""}
     >
       <form
@@ -139,15 +142,19 @@ function WebhookCard({ saved }: { saved: Integrations["webhook"] }) {
       >
         <FieldGroup>
           <UrlField
-            label="Webhook URL"
-            description="For every number without its own webhook, which you set under Devices. Leave empty to send nothing for the others."
+            label={t("Webhook URL")}
+            description={t(
+              "For every number without its own webhook, which you set under Devices. Leave empty to send nothing for the others."
+            )}
             placeholder="https://example.com/webhook"
             value={url}
             onChange={setUrl}
           />
           <SecretField
-            label="Signing secret (optional)"
-            description="Relix signs each request with it, so your app can check that it came from here."
+            label={t("Signing secret (optional)")}
+            description={t(
+              "Relix signs each request with it, so your app can check that it came from here."
+            )}
             saved={saved.secret_set}
             value={secret}
             onChange={setSecret}
@@ -188,7 +195,7 @@ function WebhookCard({ saved }: { saved: Integrations["webhook"] }) {
                 />
               }
             >
-              Custom format
+              {t("Custom format")}
               <ChevronDownIcon
                 data-icon="inline-end"
                 className="transition-transform group-data-panel-open/more:rotate-180"
@@ -196,7 +203,9 @@ function WebhookCard({ saved }: { saved: Integrations["webhook"] }) {
             </CollapsibleTrigger>
             <CollapsibleContent>
               <Field className="pt-4">
-                <FieldLabel htmlFor={`${id}-template`}>Template</FieldLabel>
+                <FieldLabel htmlFor={`${id}-template`}>
+                  {t("Template")}
+                </FieldLabel>
                 <Textarea
                   id={`${id}-template`}
                   rows={6}
@@ -207,18 +216,20 @@ function WebhookCard({ saved }: { saved: Integrations["webhook"] }) {
                   onChange={(event) => setTemplate(event.target.value)}
                 />
                 <FieldDescription>
-                  A Go template for the request body. Leave empty for the
-                  standard JSON.
+                  {t(
+                    "A Go template for the request body. Leave empty for the standard JSON."
+                  )}
                 </FieldDescription>
               </Field>
             </CollapsibleContent>
           </Collapsible>
           <FieldDescription>
-            The secret, events and format also apply to numbers with their own
-            webhook.
+            {t(
+              "The secret, events and format also apply to numbers with their own webhook."
+            )}
           </FieldDescription>
           <SubmitButton className="self-start" pending={save.isPending}>
-            Save
+            {t("Save")}
           </SubmitButton>
         </FieldGroup>
       </form>
@@ -238,7 +249,9 @@ function ChatwootCard({ saved }: { saved: Integrations["chatwoot"] }) {
   return (
     <IntegrationCard
       title="Chatwoot"
-      description="Incoming texts open a conversation in your Chatwoot inbox."
+      description={t(
+        "Incoming texts open a conversation in your Chatwoot inbox."
+      )}
       on={saved.url !== ""}
     >
       <form
@@ -259,15 +272,15 @@ function ChatwootCard({ saved }: { saved: Integrations["chatwoot"] }) {
       >
         <FieldGroup>
           <UrlField
-            label="Chatwoot address"
+            label={t("Chatwoot address")}
             placeholder="https://chatwoot.example.com"
             value={url}
             required
             onChange={setUrl}
           />
           <SecretField
-            label="API token"
-            description="From an agent bot in the Chatwoot settings."
+            label={t("API token")}
+            description={t("From an agent bot in the Chatwoot settings.")}
             saved={keySaved}
             required={!keySaved}
             value={apiKey}
@@ -275,7 +288,9 @@ function ChatwootCard({ saved }: { saved: Integrations["chatwoot"] }) {
           />
           <div className="grid grid-cols-2 gap-4">
             <Field>
-              <FieldLabel htmlFor={`${id}-account`}>Account ID</FieldLabel>
+              <FieldLabel htmlFor={`${id}-account`}>
+                {t("Account ID")}
+              </FieldLabel>
               <Input
                 id={`${id}-account`}
                 type="number"
@@ -286,7 +301,7 @@ function ChatwootCard({ saved }: { saved: Integrations["chatwoot"] }) {
               />
             </Field>
             <Field>
-              <FieldLabel htmlFor={`${id}-inbox`}>Inbox ID</FieldLabel>
+              <FieldLabel htmlFor={`${id}-inbox`}>{t("Inbox ID")}</FieldLabel>
               <Input
                 id={`${id}-inbox`}
                 type="number"
@@ -317,7 +332,9 @@ function N8nCard({ saved }: { saved: Integrations["n8n"] }) {
   return (
     <IntegrationCard
       title="n8n"
-      description="Incoming texts start a workflow with n8n's WhatsApp trigger."
+      description={t(
+        "Incoming texts start a workflow with n8n's WhatsApp trigger."
+      )}
       on={saved.webhook_url !== ""}
     >
       <form
@@ -336,15 +353,15 @@ function N8nCard({ saved }: { saved: Integrations["n8n"] }) {
       >
         <FieldGroup>
           <UrlField
-            label="n8n webhook URL"
+            label={t("n8n webhook URL")}
             placeholder="https://n8n.example.com/webhook/abc123"
             value={url}
             required
             onChange={setUrl}
           />
           <SecretField
-            label="API key (optional)"
-            description="Sent as the X-N8N-API-KEY header."
+            label={t("API key (optional)")}
+            description={t("Sent as the X-N8N-API-KEY header.")}
             saved={keySaved}
             value={apiKey}
             onChange={setApiKey}
@@ -379,7 +396,7 @@ function IntegrationCard({
         <CardDescription>{description}</CardDescription>
         <CardAction>
           <Badge variant={on ? "default" : "outline"}>
-            {on ? "On" : "Off"}
+            {on ? t("On") : t("Off")}
           </Badge>
         </CardAction>
       </CardHeader>
@@ -413,7 +430,7 @@ function UrlField({
         id={id}
         type="url"
         pattern="https?://.+"
-        title="Starts with http:// or https://"
+        title={t("Starts with http:// or https://")}
         autoComplete="off"
         onChange={(event) => onChange(event.target.value)}
         {...props}
@@ -450,14 +467,14 @@ function SecretField({
           id={id}
           type="password"
           autoComplete="new-password"
-          placeholder={saved ? "Saved. Type a new one to replace it" : ""}
+          placeholder={saved ? t("Saved. Type a new one to replace it") : ""}
           value={value}
           required={required}
           onChange={(event) => onChange(event.target.value)}
         />
         {saved && onRemove && (
           <Button type="button" variant="outline" onClick={onRemove}>
-            Remove
+            {t("Remove")}
           </Button>
         )}
       </div>
@@ -478,7 +495,7 @@ function SaveOrTurnOff({
   return (
     <div className="flex gap-2">
       <SubmitButton pending={pending}>
-        {on ? "Save" : "Save and turn on"}
+        {on ? t("Save") : t("Save and turn on")}
       </SubmitButton>
       {on && (
         <Button
@@ -487,7 +504,7 @@ function SaveOrTurnOff({
           disabled={pending}
           onClick={onTurnOff}
         >
-          Turn off
+          {t("Turn off")}
         </Button>
       )}
     </div>

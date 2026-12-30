@@ -12,6 +12,7 @@ import {
   AlertTitle,
 } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { t } from "@/i18n"
 import { rememberDeviceId, useDeviceId } from "@/lib/current-device"
 import { deviceName, formatPhone } from "@/lib/format"
 import { keys, useAction, useDeviceApi, useDevices } from "@/lib/queries"
@@ -38,15 +39,19 @@ export function DeviceLayout() {
     return (
       <EmptyState
         icon={SmartphoneIcon}
-        title={device ? "This number isn't linked yet" : "Number not found"}
+        title={
+          device ? t("This number isn't linked yet") : t("Number not found")
+        }
         description={
           device
-            ? "Finish linking it from the Devices page."
-            : `${formatPhone(deviceId)} isn't linked to this server.`
+            ? t("Finish linking it from the Devices page.")
+            : t("{number} isn't linked to this server.", {
+                number: formatPhone(deviceId),
+              })
         }
       >
         <Button render={<Link to="/devices" />} nativeButton={false}>
-          Go to devices
+          {t("Go to devices")}
         </Button>
       </EmptyState>
     )
@@ -68,7 +73,7 @@ export function DeviceLayout() {
 function OfflineNotice({ deviceId, name }: { deviceId: string; name: string }) {
   const device = useDeviceApi(deviceId)
   const reconnect = useAction(device.reconnect, {
-    success: "Reconnecting",
+    success: t("Reconnecting"),
     invalidate: [keys.devices],
   })
 
@@ -78,9 +83,9 @@ function OfflineNotice({ deviceId, name }: { deviceId: string; name: string }) {
       className="shrink-0 border-x-0 border-t-0 md:px-6"
     >
       <WifiOffIcon />
-      <AlertTitle>{name} is offline</AlertTitle>
+      <AlertTitle>{t("{name} is offline", { name })}</AlertTitle>
       <AlertDescription>
-        Messages can&apos;t be sent or received until it reconnects.
+        {t("Messages can't be sent or received until it reconnects.")}
       </AlertDescription>
       <AlertAction>
         <SubmitButton
@@ -90,7 +95,7 @@ function OfflineNotice({ deviceId, name }: { deviceId: string; name: string }) {
           pending={reconnect.isPending}
           onClick={() => reconnect.mutate()}
         >
-          Reconnect
+          {t("Reconnect")}
         </SubmitButton>
       </AlertAction>
     </Alert>

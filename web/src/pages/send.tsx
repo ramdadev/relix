@@ -22,6 +22,7 @@ import { PhoneListField } from "@/components/phone-list-field"
 import { RecipientField } from "@/components/recipient-field"
 import { StringListField } from "@/components/string-list-field"
 import { SubmitButton } from "@/components/submit-button"
+import { Badge } from "@/components/ui/badge"
 import {
   Card,
   CardContent,
@@ -40,6 +41,7 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { t } from "@/i18n"
 import type { deviceApi, MediaSource } from "@/lib/api"
 import { useDeviceId } from "@/lib/current-device"
 import {
@@ -67,87 +69,91 @@ type MessageType = {
   description: string
   Form: React.ComponentType<FormProps>
   groupOnly?: boolean
+  /** Marked as such, because WhatsApp may not deliver it. */
+  experimental?: boolean
 }
 
 const TYPES: MessageType[] = [
   {
     value: "text",
-    label: "Text",
+    label: t("Text"),
     icon: MessageSquareIcon,
-    description: "A plain text message.",
+    description: t("A plain text message."),
     Form: TextForm,
   },
   {
     value: "image",
-    label: "Image",
+    label: t("Image"),
     icon: ImageIcon,
-    description: "A photo with an optional caption.",
+    description: t("A photo with an optional caption."),
     Form: ImageForm,
   },
   {
     value: "video",
-    label: "Video",
+    label: t("Video"),
     icon: VideoIcon,
-    description: "A video with an optional caption.",
+    description: t("A video with an optional caption."),
     Form: VideoForm,
   },
   {
     value: "audio",
-    label: "Audio",
+    label: t("Audio"),
     icon: MicIcon,
-    description: "An audio file, or a voice note.",
+    description: t("An audio file, or a voice note."),
     Form: AudioForm,
   },
   {
     value: "document",
-    label: "Document",
+    label: t("Document"),
     icon: FileTextIcon,
-    description: "Any file, sent as an attachment.",
+    description: t("Any file, sent as an attachment."),
     Form: DocumentForm,
   },
   {
     value: "sticker",
-    label: "Sticker",
+    label: t("Sticker"),
     icon: StickerIcon,
-    description: "An image shown without a bubble.",
+    description: t("An image shown without a bubble."),
     Form: StickerForm,
   },
   {
     value: "location",
-    label: "Location",
+    label: t("Location"),
     icon: MapPinIcon,
-    description: "A pin on the map.",
+    description: t("A pin on the map."),
     Form: LocationForm,
   },
   {
     value: "contact",
-    label: "Contact",
+    label: t("Contact"),
     icon: ContactIcon,
-    description: "A contact card people can save.",
+    description: t("A contact card people can save."),
     Form: ContactForm,
   },
   {
     value: "poll",
-    label: "Poll",
+    label: t("Poll"),
     icon: BarChart3Icon,
-    description: "A question with up to 12 answers.",
+    description: t("A question with up to 12 answers."),
     Form: PollForm,
   },
   {
     value: "mention",
-    label: "Mention",
+    label: t("Mention"),
     icon: AtSignIcon,
-    description: "A group message that notifies the people you tag.",
+    description: t("A group message that notifies the people you tag."),
     Form: MentionForm,
     groupOnly: true,
   },
   {
     value: "buttons",
-    label: "Buttons",
+    label: t("Buttons"),
     icon: MousePointerClickIcon,
-    description:
-      "Experimental. WhatsApp often rejects these or hides the buttons.",
+    description: t(
+      "WhatsApp often rejects these or hides the buttons. Use a poll or a numbered list if the message matters."
+    ),
     Form: ButtonsForm,
+    experimental: true,
   },
 ]
 
@@ -165,18 +171,18 @@ export default function SendPage() {
     !!recipientError(to) || (type.groupOnly && !isGroupJid(recipient))
 
   const send = useAction((run: SendFn) => run(device, recipient), {
-    success: "Message sent",
+    success: t("Message sent"),
     onSuccess: () => setFormKey((key) => key + 1),
   })
 
   return (
     <Page
-      title="Send message"
-      description="Send one message to a person or a group."
+      title={t("Send message")}
+      description={t("Send one message to a person or a group.")}
     >
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
         <ToggleGroup
-          aria-label="Message type"
+          aria-label={t("Message type")}
           variant="outline"
           className="w-full flex-wrap lg:flex-col lg:items-stretch"
           value={[type.value]}
@@ -191,7 +197,7 @@ export default function SendPage() {
             )
           }}
         >
-          {TYPES.map(({ value, label, icon: Icon }) => (
+          {TYPES.map(({ value, label, icon: Icon, experimental }) => (
             <ToggleGroupItem
               key={value}
               value={value}
@@ -199,13 +205,23 @@ export default function SendPage() {
             >
               <Icon data-icon="inline-start" />
               {label}
+              {experimental && (
+                <Badge variant="warning" className="lg:ml-auto">
+                  {t("Experimental")}
+                </Badge>
+              )}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
 
         <Card>
           <CardHeader>
-            <CardTitle>{type.label}</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              {type.label}
+              {type.experimental && (
+                <Badge variant="warning">{t("Experimental")}</Badge>
+              )}
+            </CardTitle>
             <CardDescription>{type.description}</CardDescription>
           </CardHeader>
           <CardContent>
@@ -225,7 +241,7 @@ export default function SendPage() {
                     pending={send.isPending}
                     disabled={invalid || disabled}
                   >
-                    Send
+                    {t("Send")}
                   </SubmitButton>
                 )}
               />
@@ -298,7 +314,7 @@ function TextForm({ submit, footer }: FormProps) {
         })
       }}
     >
-      <TextField label="Message" name="message" multiline required />
+      <TextField label={t("Message")} name="message" multiline required />
       {footer()}
     </Form>
   )
@@ -322,7 +338,7 @@ function CaptionedMediaForm({
       }}
     >
       <MediaSourceField accept={accept} onChange={setSource} />
-      <TextField label="Caption (optional)" name="caption" />
+      <TextField label={t("Caption (optional)")} name="caption" />
       {footer({ disabled: !source })}
     </Form>
   )
@@ -352,9 +368,9 @@ function AudioForm({ submit, footer }: FormProps) {
       <MediaSourceField accept="audio/*" onChange={setSource} />
       <Field orientation="horizontal">
         <FieldContent>
-          <FieldLabel htmlFor={id}>Send as a voice note</FieldLabel>
+          <FieldLabel htmlFor={id}>{t("Send as a voice note")}</FieldLabel>
           <FieldDescription>
-            Use an OGG file with Opus audio. Other formats may not play.
+            {t("Use an OGG file with Opus audio. Other formats may not play.")}
           </FieldDescription>
         </FieldContent>
         <Switch id={id} checked={ptt} onCheckedChange={setPtt} />
@@ -382,12 +398,14 @@ function DocumentForm({ submit, footer }: FormProps) {
     >
       <MediaSourceField onChange={setSource} />
       <TextField
-        label="File name (optional)"
+        label={t("File name (optional)")}
         name="filename"
         placeholder={source?.file?.name ?? "report.pdf"}
-        description="What the recipient sees. Defaults to the original name."
+        description={t(
+          "What the recipient sees. Defaults to the original name."
+        )}
       />
-      <TextField label="Caption (optional)" name="caption" />
+      <TextField label={t("Caption (optional)")} name="caption" />
       {footer({ disabled: !source })}
     </Form>
   )
@@ -409,7 +427,9 @@ function StickerForm({ submit, footer }: FormProps) {
     >
       <MediaSourceField
         accept="image/*"
-        hint="Uploads are converted to WebP. Links must already point to a WebP file."
+        hint={t(
+          "Uploads are converted to WebP. Links must already point to a WebP file."
+        )}
         onChange={setSource}
       />
       {footer({ disabled: !source })}
@@ -435,7 +455,7 @@ function LocationForm({ submit, footer }: FormProps) {
     >
       <div className="grid gap-6 sm:grid-cols-2">
         <TextField
-          label="Latitude"
+          label={t("Latitude")}
           name="latitude"
           type="number"
           step="any"
@@ -445,7 +465,7 @@ function LocationForm({ submit, footer }: FormProps) {
           required
         />
         <TextField
-          label="Longitude"
+          label={t("Longitude")}
           name="longitude"
           type="number"
           step="any"
@@ -455,8 +475,8 @@ function LocationForm({ submit, footer }: FormProps) {
           required
         />
       </div>
-      <TextField label="Name (optional)" name="name" />
-      <TextField label="Address (optional)" name="address" />
+      <TextField label={t("Name (optional)")} name="name" />
+      <TextField label={t("Address (optional)")} name="address" />
       {footer()}
     </Form>
   )
@@ -478,9 +498,9 @@ function ContactForm({ submit, footer }: FormProps) {
         })
       }}
     >
-      <TextField label="Contact name" name="name" required />
+      <TextField label={t("Contact name")} name="name" required />
       <RecipientField
-        label="Contact phone"
+        label={t("Contact phone")}
         only="person"
         value={phone}
         onChange={setPhone}
@@ -511,17 +531,17 @@ function PollForm({ submit, footer }: FormProps) {
         })
       }}
     >
-      <TextField label="Question" name="question" required />
+      <TextField label={t("Question")} name="question" required />
       <StringListField
-        legend="Answers"
-        itemLabel="Answer"
+        legend={t("Answers")}
+        itemLabel={t("Answer")}
         values={options}
         onChange={setOptions}
         min={2}
         max={12}
       />
       <Field orientation="horizontal">
-        <FieldLabel htmlFor={id}>Allow more than one answer</FieldLabel>
+        <FieldLabel htmlFor={id}>{t("Allow more than one answer")}</FieldLabel>
         <Switch id={id} checked={multiple} onCheckedChange={setMultiple} />
       </Field>
       {footer({ disabled: duplicate })}
@@ -545,14 +565,16 @@ function MentionForm({ submit, footer }: FormProps) {
       }}
     >
       <PhoneListField
-        label="People to mention"
+        label={t("People to mention")}
         value={people}
         onChange={setPeople}
       />
       <TextField
-        label="Message"
+        label={t("Message")}
         name="message"
-        description="Type @number where the name should appear. Anyone you leave out is added at the end."
+        description={t(
+          "Type @number where the name should appear. Anyone you leave out is added at the end."
+        )}
         multiline
         required
       />
@@ -581,11 +603,11 @@ function ButtonsForm({ submit, footer }: FormProps) {
         })
       }}
     >
-      <TextField label="Message" name="body" multiline required />
-      <TextField label="Footer (optional)" name="footer" />
+      <TextField label={t("Message")} name="body" multiline required />
+      <TextField label={t("Footer (optional)")} name="footer" />
       <StringListField
-        legend="Buttons"
-        itemLabel="Button"
+        legend={t("Buttons")}
+        itemLabel={t("Button")}
         values={labels}
         onChange={setLabels}
         min={1}

@@ -1,5 +1,7 @@
 import { CalendarIcon } from "lucide-react"
 import { useId, useState } from "react"
+import { enUS } from "react-day-picker/locale/en-US"
+import { id as idID } from "react-day-picker/locale/id"
 
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
@@ -22,6 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { language, t } from "@/i18n"
 import { formatDate, formatDateTime } from "@/lib/format"
 
 const numbers = (count: number) =>
@@ -29,6 +32,9 @@ const numbers = (count: number) =>
     value,
     label: String(value).padStart(2, "0"),
   }))
+
+/** Names of days and months in the calendar. */
+const CALENDAR_LOCALES = { en: enUS, id: idID }
 
 const HOURS = numbers(24)
 const MINUTES = numbers(60)
@@ -76,6 +82,7 @@ export function DateTimeField({
           <PopoverContent className="w-auto p-0" align="start">
             <Calendar
               mode="single"
+              locale={CALENDAR_LOCALES[language]}
               required
               selected={value}
               defaultMonth={value}
@@ -95,14 +102,14 @@ export function DateTimeField({
         </Popover>
         <div className="flex items-center gap-1">
           <NumberSelect
-            label="Hour"
+            label={t("Hour")}
             items={HOURS}
             value={value.getHours()}
             onChange={(hour) => update((next) => next.setHours(hour))}
           />
           :
           <NumberSelect
-            label="Minute"
+            label={t("Minute")}
             items={MINUTES}
             value={value.getMinutes()}
             onChange={(minute) => update((next) => next.setMinutes(minute))}
@@ -112,7 +119,9 @@ export function DateTimeField({
       {error ? (
         <FieldError>{error}</FieldError>
       ) : (
-        <FieldDescription>{formatDateTime(iso)}, your time.</FieldDescription>
+        <FieldDescription>
+          {t("{time}, your time.", { time: formatDateTime(iso) })}
+        </FieldDescription>
       )}
     </Field>
   )

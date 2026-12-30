@@ -3,9 +3,11 @@ import {
   ChevronsUpDownIcon,
   PlusIcon,
   SmartphoneIcon,
+  WifiOffIcon,
 } from "lucide-react"
 import { Link, useSearchParams } from "react-router"
 
+import { ContactAvatar } from "@/components/contact-avatar"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -16,6 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { t } from "@/i18n"
 import { devicePath } from "@/lib/current-device"
 import { deviceName, formatPhone } from "@/lib/format"
 import { DEVELOPER_PATH, useCurrentPlace } from "@/lib/navigation"
@@ -43,7 +46,7 @@ export function NumberSwitcher() {
         nativeButton={false}
       >
         <SmartphoneIcon data-icon="inline-start" />
-        Link a number
+        {t("Link a number")}
       </Button>
     )
   }
@@ -54,12 +57,19 @@ export function NumberSwitcher() {
         render={
           <Button
             variant="outline"
-            className="min-w-0 shrink justify-start bg-card sm:min-w-52"
-            aria-label={`Switch number, now ${deviceName(current)}, ${stateOf(current)}`}
+            className="h-9 min-w-0 shrink justify-start gap-2 bg-card pr-2 pl-1.5 sm:min-w-44"
+            aria-label={t("Switch number, now {name}, {state}", {
+              name: deviceName(current),
+              state: stateOf(current),
+            })}
           />
         }
       >
-        <span className="truncate tabular-nums">{deviceName(current)}</span>
+        <NumberAvatar device={current} />
+        <span className="hidden max-w-40 truncate tabular-nums sm:block">
+          {deviceName(current)}
+        </span>
+        {!current.connected && <WifiOffIcon className="text-destructive" />}
         <ChevronsUpDownIcon
           data-icon="inline-end"
           className="ml-auto text-muted-foreground"
@@ -67,12 +77,13 @@ export function NumberSwitcher() {
       </DropdownMenuTrigger>
       <DropdownMenuContent className="min-w-64" align="end">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Switch number</DropdownMenuLabel>
+          <DropdownMenuLabel>{t("Switch number")}</DropdownMenuLabel>
           {linked.map((device) => (
             <DropdownMenuItem
               key={device.id}
               render={<Link to={linkTo(device.id)} />}
             >
+              <NumberAvatar device={device} />
               <div className="grid min-w-0 flex-1 leading-tight tabular-nums">
                 <span className="truncate font-medium">
                   {deviceName(device)}
@@ -91,7 +102,7 @@ export function NumberSwitcher() {
         <DropdownMenuGroup>
           <DropdownMenuItem render={<Link to="/devices" />}>
             <PlusIcon />
-            Add or manage numbers
+            {t("Add or manage numbers")}
           </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>
@@ -99,4 +110,15 @@ export function NumberSwitcher() {
   )
 }
 
-const stateOf = (device: Device) => (device.connected ? "Connected" : "Offline")
+function NumberAvatar({ device }: { device: Device }) {
+  return (
+    <ContactAvatar
+      jid={device.id}
+      name={deviceName(device)}
+      className="size-6 text-xs"
+    />
+  )
+}
+
+const stateOf = (device: Device) =>
+  device.connected ? t("Connected") : t("Offline")

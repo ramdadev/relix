@@ -29,14 +29,15 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item"
+import { t } from "@/i18n"
 import { devicePath, useDeviceId } from "@/lib/current-device"
-import { formatNumber, parsePhoneList } from "@/lib/format"
+import { parsePhoneList } from "@/lib/format"
 import { keys, useAction, useDeviceApi, useGroups } from "@/lib/queries"
 import type { Group } from "@/lib/types"
 
 function memberCount(group: Group) {
   const count = group.ParticipantCount || (group.Participants?.length ?? 0)
-  return `${formatNumber(count)} ${count === 1 ? "member" : "members"}`
+  return t("{count} members", { count })
 }
 
 const groupPath = (deviceId: string, jid: string) =>
@@ -50,8 +51,8 @@ export default function GroupsPage() {
 
   return (
     <Page
-      title="Groups"
-      description="Groups this number has joined."
+      title={t("Groups")}
+      description={t("Groups this number has joined.")}
       actions={
         <>
           <JoinGroupDialog />
@@ -65,8 +66,8 @@ export default function GroupsPage() {
             return (
               <EmptyState
                 icon={UsersIcon}
-                title="No groups yet"
-                description="Create one, or join with an invite link."
+                title={t("No groups yet")}
+                description={t("Create one, or join with an invite link.")}
               />
             )
           }
@@ -77,15 +78,15 @@ export default function GroupsPage() {
             <>
               <SearchField
                 className="max-w-sm"
-                label="Search groups"
+                label={t("Search groups")}
                 value={search}
                 onChange={setSearch}
               />
               {visible.length === 0 ? (
                 <EmptyState
                   icon={SearchIcon}
-                  title="No matches"
-                  description="Try another group name."
+                  title={t("No matches")}
+                  description={t("Try another group name.")}
                 />
               ) : (
                 <ItemGroup className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3">
@@ -104,14 +105,16 @@ export default function GroupsPage() {
                         />
                       </ItemMedia>
                       <ItemContent className="min-w-44">
-                        <ItemTitle>{group.Name || "Unnamed group"}</ItemTitle>
+                        <ItemTitle>
+                          {group.Name || t("Unnamed group")}
+                        </ItemTitle>
                         <ItemDescription className="line-clamp-1">
-                          {group.Topic || "No description"}
+                          {group.Topic || t("No description")}
                         </ItemDescription>
                       </ItemContent>
                       <ItemActions>
                         {group.IsAnnounce && (
-                          <Badge variant="outline">Admins only</Badge>
+                          <Badge variant="outline">{t("Admins only")}</Badge>
                         )}
                         <Badge variant="secondary">{memberCount(group)}</Badge>
                       </ItemActions>
@@ -138,7 +141,7 @@ function CreateGroupDialog() {
   const { valid, invalid } = parsePhoneList(people)
 
   const create = useAction(() => device.createGroup(name.trim(), valid), {
-    success: "Group created",
+    success: t("Group created"),
     invalidate: [keys.device(deviceId, "groups")],
     onSuccess: (group) => navigate(groupPath(deviceId, group.JID)),
   })
@@ -147,13 +150,13 @@ function CreateGroupDialog() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button />}>
         <PlusIcon data-icon="inline-start" />
-        New group
+        {t("New group")}
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>New group</DialogTitle>
+          <DialogTitle>{t("New group")}</DialogTitle>
           <DialogDescription>
-            This number becomes the group&apos;s admin.
+            {t("This number becomes the group's admin.")}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -164,7 +167,7 @@ function CreateGroupDialog() {
         >
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor={id}>Name</FieldLabel>
+              <FieldLabel htmlFor={id}>{t("Name")}</FieldLabel>
               <Input
                 id={id}
                 value={name}
@@ -174,7 +177,7 @@ function CreateGroupDialog() {
               />
             </Field>
             <PhoneListField
-              label="Members"
+              label={t("Members")}
               value={people}
               onChange={setPeople}
             />
@@ -184,7 +187,7 @@ function CreateGroupDialog() {
                 !name.trim() || valid.length === 0 || invalid.length > 0
               }
             >
-              Create group
+              {t("Create group")}
             </SubmitButton>
           </FieldGroup>
         </form>
@@ -202,7 +205,7 @@ function JoinGroupDialog() {
   const [link, setLink] = useState("")
 
   const join = useAction(() => device.joinGroup(link.trim()), {
-    success: "Joined the group",
+    success: t("Joined the group"),
     invalidate: [keys.device(deviceId, "groups")],
     onSuccess: ({ jid }) => navigate(groupPath(deviceId, jid)),
   })
@@ -211,13 +214,13 @@ function JoinGroupDialog() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button variant="outline" />}>
         <LinkIcon data-icon="inline-start" />
-        Join with link
+        {t("Join with link")}
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Join a group</DialogTitle>
+          <DialogTitle>{t("Join a group")}</DialogTitle>
           <DialogDescription>
-            Paste the group&apos;s invite link.
+            {t("Paste the group's invite link.")}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -228,7 +231,7 @@ function JoinGroupDialog() {
         >
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor={id}>Invite link</FieldLabel>
+              <FieldLabel htmlFor={id}>{t("Invite link")}</FieldLabel>
               <Input
                 id={id}
                 type="url"
@@ -239,7 +242,7 @@ function JoinGroupDialog() {
               />
             </Field>
             <SubmitButton pending={join.isPending} disabled={!link.trim()}>
-              Join group
+              {t("Join group")}
             </SubmitButton>
           </FieldGroup>
         </form>

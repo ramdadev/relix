@@ -13,6 +13,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import { t } from "@/i18n"
 import { api } from "@/lib/api"
 import { keys, useAction, useLabels } from "@/lib/queries"
 import type { Label } from "@/lib/types"
@@ -31,8 +32,8 @@ export function LabelsDialog() {
           <Button
             variant="outline"
             size="icon-sm"
-            aria-label="Manage labels"
-            title="Manage labels"
+            aria-label={t("Manage labels")}
+            title={t("Manage labels")}
           />
         }
       >
@@ -40,9 +41,9 @@ export function LabelsDialog() {
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Labels</DialogTitle>
+          <DialogTitle>{t("Labels")}</DialogTitle>
           <DialogDescription>
-            Sort your chats with labels. Only you see them, in Relix.
+            {t("Sort your chats with labels. Only you see them, in Relix.")}
           </DialogDescription>
         </DialogHeader>
         <QueryState query={labels}>
@@ -73,7 +74,7 @@ export function LabelsDialog() {
                   onClick={() => setEditing("new")}
                 >
                   <PlusIcon data-icon="inline-start" />
-                  New label
+                  {t("New label")}
                 </Button>
               )}
             </div>
@@ -86,7 +87,7 @@ export function LabelsDialog() {
 
 function LabelRow({ label, onEdit }: { label: Label; onEdit: () => void }) {
   const remove = useAction(() => api.deleteLabel(label.id), {
-    success: "Label deleted",
+    success: t("Label deleted"),
     invalidate: [keys.labels],
   })
   return (
@@ -97,21 +98,23 @@ function LabelRow({ label, onEdit }: { label: Label; onEdit: () => void }) {
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label={`Edit ${label.name}`}
+        aria-label={t("Edit {name}", { name: label.name })}
         onClick={onEdit}
       >
         <PencilIcon />
       </Button>
       <ConfirmDialog
-        title={`Delete “${label.name}”?`}
-        description="It is also removed from the chats that have it. The chats stay."
-        action="Delete label"
+        title={t("Delete “{name}”?", { name: label.name })}
+        description={t(
+          "It is also removed from the chats that have it. The chats stay."
+        )}
+        action={t("Delete label")}
         onConfirm={() => remove.mutateAsync()}
         trigger={
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={`Delete ${label.name}`}
+            aria-label={t("Delete {name}", { name: label.name })}
           >
             <Trash2Icon />
           </Button>

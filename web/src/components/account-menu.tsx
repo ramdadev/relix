@@ -1,12 +1,22 @@
-import { KeyRoundIcon, LogOutIcon, UserIcon } from "lucide-react"
+import {
+  KeyRoundIcon,
+  LanguagesIcon,
+  LogOutIcon,
+  MonitorIcon,
+  MoonIcon,
+  SunIcon,
+  UserIcon,
+} from "lucide-react"
 import { useState } from "react"
 
+import { LanguageOptions } from "@/components/language-menu"
 import {
   NewPasswordFields,
   PasswordField,
   passwordError,
 } from "@/components/password-fields"
 import { SubmitButton } from "@/components/submit-button"
+import { useTheme } from "@/components/theme-provider"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -20,9 +30,16 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { FieldGroup } from "@/components/ui/field"
+import { t } from "@/i18n"
 import { auth } from "@/lib/api"
 import { useAction } from "@/lib/queries"
 
@@ -34,19 +51,39 @@ export function AccountMenu() {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
-          render={<Button variant="ghost" size="icon" aria-label="Account" />}
+          render={
+            <Button
+              variant="outline"
+              size="icon"
+              className="size-9 bg-card"
+              aria-label={t("Account and appearance")}
+            />
+          }
         >
           <UserIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent className="min-w-52" align="end">
           <DropdownMenuGroup>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <LanguagesIcon />
+                {t("Language")}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="min-w-44">
+                <LanguageOptions />
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <ThemeSubmenu />
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
             <DropdownMenuItem onClick={() => setChanging(true)}>
               <KeyRoundIcon />
-              Change password
+              {t("Change password")}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => signOut.mutate()}>
               <LogOutIcon />
-              Sign out
+              {t("Sign out")}
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>
@@ -54,9 +91,9 @@ export function AccountMenu() {
       <Dialog open={changing} onOpenChange={setChanging}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Change master password</DialogTitle>
+            <DialogTitle>{t("Change master password")}</DialogTitle>
             <DialogDescription>
-              Other browsers will have to sign in again.
+              {t("Other browsers will have to sign in again.")}
             </DialogDescription>
           </DialogHeader>
           <ChangePasswordForm onDone={() => setChanging(false)} />
@@ -66,12 +103,41 @@ export function AccountMenu() {
   )
 }
 
+function ThemeSubmenu() {
+  const { theme, setTheme } = useTheme()
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <SunIcon className="dark:hidden" />
+        <MoonIcon className="hidden dark:block" />
+        {t("Theme")}
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="min-w-40">
+        <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
+          <DropdownMenuRadioItem value="light">
+            <SunIcon />
+            {t("Light")}
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="dark">
+            <MoonIcon />
+            {t("Dark")}
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="system">
+            <MonitorIcon />
+            {t("System")}
+          </DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  )
+}
+
 function ChangePasswordForm({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState<string>()
   const change = useAction(
     ({ current, next }: { current: string; next: string }) =>
       auth.changePassword(current, next),
-    { success: "Password changed", onSuccess: onDone }
+    { success: t("Password changed"), onSuccess: onDone }
   )
 
   return (
@@ -88,12 +154,14 @@ function ChangePasswordForm({ onDone }: { onDone: () => void }) {
     >
       <FieldGroup>
         <PasswordField
-          label="Current password"
+          label={t("Current password")}
           name="current"
           autoComplete="current-password"
         />
         <NewPasswordFields error={error} />
-        <SubmitButton pending={change.isPending}>Change password</SubmitButton>
+        <SubmitButton pending={change.isPending}>
+          {t("Change password")}
+        </SubmitButton>
       </FieldGroup>
     </form>
   )

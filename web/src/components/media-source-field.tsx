@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { t } from "@/i18n"
 import type { MediaSource } from "@/lib/api"
 
 const MAX_BYTES = 50 * 1024 * 1024
@@ -36,12 +37,12 @@ export function MediaSourceField({
       }}
     >
       <TabsList>
-        <TabsTrigger value="file">Upload</TabsTrigger>
-        <TabsTrigger value="url">From a link</TabsTrigger>
+        <TabsTrigger value="file">{t("Upload")}</TabsTrigger>
+        <TabsTrigger value="url">{t("From a link")}</TabsTrigger>
       </TabsList>
       <TabsContent value="file">
         <Field data-invalid={tooLarge || undefined}>
-          <FieldTitle>File</FieldTitle>
+          <FieldTitle>{t("File")}</FieldTitle>
           <FileField
             file={file}
             accept={accept}
@@ -53,15 +54,15 @@ export function MediaSourceField({
             }}
           />
           {tooLarge ? (
-            <FieldError>That file is over the 50 MB limit.</FieldError>
+            <FieldError>{t("That file is over the 50 MB limit.")}</FieldError>
           ) : (
-            <FieldDescription>{hint ?? "Up to 50 MB."}</FieldDescription>
+            <FieldDescription>{hint ?? t("Up to 50 MB.")}</FieldDescription>
           )}
         </Field>
       </TabsContent>
       <TabsContent value="url">
         <Field>
-          <FieldLabel htmlFor={`${id}-url`}>Link</FieldLabel>
+          <FieldLabel htmlFor={`${id}-url`}>{t("Link")}</FieldLabel>
           <Input
             id={`${id}-url`}
             type="url"
@@ -73,7 +74,7 @@ export function MediaSourceField({
             }}
           />
           <FieldDescription>
-            The server downloads it, so the link must be public.
+            {t("The server downloads it, so the link must be public.")}
           </FieldDescription>
         </Field>
       </TabsContent>

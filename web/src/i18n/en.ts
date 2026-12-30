@@ -1,0 +1,22 @@
+import type { Messages } from "@/i18n"
+
+/** English needs no file of its own, except for texts that change with a count. */
+export default {
+  "{count} numbers": { one: "{count} number", other: "{count} numbers" },
+  "{count} days": { one: "{count} day", other: "{count} days" },
+  "{count} minutes": { one: "{count} minute", other: "{count} minutes" },
+  "{count} seconds": { one: "{count} second", other: "{count} seconds" },
+  "{count} members": { one: "{count} member", other: "{count} members" },
+  "{count} followers": {
+    one: "{count} follower",
+    other: "{count} followers",
+  },
+  "{count} replies since the server started.": {
+    one: "{count} reply since the server started.",
+    other: "{count} replies since the server started.",
+  },
+  "Send to {count} people?": {
+    one: "Send to {count} person?",
+    other: "Send to {count} people?",
+  },
+} satisfies Messages

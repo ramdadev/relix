@@ -40,6 +40,7 @@ import {
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller"
 import { Spinner } from "@/components/ui/spinner"
+import { t } from "@/i18n"
 import { deviceApi } from "@/lib/api"
 import { threadKey, useChats, useThread } from "@/lib/chats"
 import { devicePath } from "@/lib/current-device"
@@ -51,7 +52,7 @@ import type { ChatMessage } from "@/lib/types"
 import { ChatAiDialog } from "@/pages/inbox/chat-ai-dialog"
 import { ChatDialog } from "@/pages/inbox/chat-dialog"
 import { MessageRow } from "@/pages/inbox/message-row"
-import { useChatName } from "@/pages/inbox/use-chat-name"
+import { useChatName } from "@/lib/use-chat-name"
 
 const GROUP_GAP = 5 * 60_000
 
@@ -160,8 +161,10 @@ export function Thread({ deviceId, chat }: { deviceId: string; chat: string }) {
               {() => (
                 <EmptyState
                   icon={MessageSquareIcon}
-                  title="No messages yet"
-                  description="Relix has nothing from this chat. New messages appear here."
+                  title={t("No messages yet")}
+                  description={t(
+                    "Relix has nothing from this chat. New messages appear here."
+                  )}
                 />
               )}
             </QueryState>
@@ -177,7 +180,7 @@ export function Thread({ deviceId, chat }: { deviceId: string; chat: string }) {
         />
       ) : (
         <Marker className="justify-center border-t bg-card p-4">
-          <MarkerContent>You can&apos;t reply here.</MarkerContent>
+          <MarkerContent>{t("You can't reply here.")}</MarkerContent>
         </Marker>
       )}
     </div>
@@ -258,26 +261,37 @@ function OlderMessages({
     try {
       const answer = await askPhone()
       if (!answer) {
-        setNote("The phone didn't answer. Check that it's online, then retry.")
+        setNote(
+          t("The phone didn't answer. Check that it's online, then retry.")
+        )
       } else if (answer.added === 0) {
         const { save, days } = settings.data ?? { save: true, days: 0 }
         setNote(
           !save
-            ? "Nothing to add. Message history is off, so older messages aren't kept."
+            ? t(
+                "Nothing to add. Message history is off, so older messages aren't kept."
+              )
             : days > 0
-              ? `Nothing to add. Relix keeps messages for ${days === 1 ? "1 day" : `${days} days`}. To load older ones, choose a longer time with the clock button in the inbox.`
+              ? t(
+                  "Nothing to add. Relix keeps messages for {period}. To load older ones, choose a longer time with the clock button in the inbox.",
+                  { period: t("{count} days", { count: days }) }
+                )
               : answer.status === "no_access"
-                ? "The phone has older messages, but doesn't share them with linked devices."
+                ? t(
+                    "The phone has older messages, but doesn't share them with linked devices."
+                  )
                 : answer.status === "end"
-                  ? "The phone has no older messages."
-                  : "The phone sent no older messages. To get them, remove this number in Devices and link it again."
+                  ? t("The phone has no older messages.")
+                  : t(
+                      "The phone sent no older messages. To get them, remove this number in Devices and link it again."
+                    )
         )
       } else {
         await thread.refetch() // finds out that there is a next page now
         await thread.fetchNextPage()
       }
     } catch (error) {
-      setNote(error instanceof Error ? error.message : "That didn't work.")
+      setNote(error instanceof Error ? error.message : t("That didn't work."))
     } finally {
       setAsking(false)
     }
@@ -292,7 +306,7 @@ function OlderMessages({
         ) : (
           <HistoryIcon data-icon="inline-start" />
         )}
-        {asking ? "Asking the phone…" : "Load older messages"}
+        {asking ? t("Asking the phone…") : t("Load older messages")}
       </Button>
       {note && (
         <p role="status" className="text-xs text-muted-foreground">
@@ -320,11 +334,11 @@ function ThreadHeader({
 
   const phone = formatPhone(chat)
   const detail = isGroupJid(chat)
-    ? "Group"
+    ? t("Group")
     : presence
       ? presence.available
-        ? "Online"
-        : "Offline"
+        ? t("Online")
+        : t("Offline")
       : phone !== name
         ? phone
         : undefined
@@ -335,7 +349,7 @@ function ThreadHeader({
         variant="ghost"
         size="icon-sm"
         className="md:hidden"
-        aria-label="Back to conversations"
+        aria-label={t("Back to conversations")}
         render={<Link to={devicePath(deviceId)} />}
         nativeButton={false}
       >
@@ -367,8 +381,8 @@ function ThreadHeader({
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Group details"
-          title="Group details"
+          aria-label={t("Group details")}
+          title={t("Group details")}
           render={
             <Link
               to={devicePath(deviceId, `groups/${encodeURIComponent(chat)}`)}
@@ -429,12 +443,12 @@ function Composer({
           <InputGroupAddon align="block-start">
             <InputGroupText className="min-w-0 flex-1">
               <span className="truncate">
-                Replying to: {messagePreview(replyTo)}
+                {t("Replying to: {text}", { text: messagePreview(replyTo) })}
               </span>
             </InputGroupText>
             <InputGroupButton
               size="icon-xs"
-              aria-label="Cancel reply"
+              aria-label={t("Cancel reply")}
               onClick={onReplyDone}
             >
               <XIcon />
@@ -442,8 +456,8 @@ function Composer({
           </InputGroupAddon>
         )}
         <InputGroupTextarea
-          aria-label="Message"
-          placeholder="Write a message"
+          aria-label={t("Message")}
+          placeholder={t("Write a message")}
           rows={1}
           className="max-h-40 min-h-10"
           value={text}
@@ -462,7 +476,7 @@ function Composer({
         <InputGroupAddon align="block-end" className="justify-between">
           <InputGroupButton
             size="icon-sm"
-            aria-label="Send a file or another message type"
+            aria-label={t("Send a file or another message type")}
             render={
               <Link
                 to={`${devicePath(deviceId, "send")}?${new URLSearchParams({ to: chat, type: "image" })}`}
@@ -476,7 +490,7 @@ function Composer({
             type="submit"
             variant="default"
             size="icon-sm"
-            aria-label="Send"
+            aria-label={t("Send")}
             disabled={!ready}
           >
             {send.isPending ? <Spinner /> : <SendHorizontalIcon />}

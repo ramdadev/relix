@@ -11,6 +11,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { t } from "@/i18n"
 import {
   searchEndpoints,
   type Endpoint,
@@ -55,16 +56,19 @@ export function EndpointList({
     >
       <div className="border-b p-3">
         <SearchField
-          label="Search endpoints"
+          label={t("Search endpoints")}
           value={search}
           onChange={setSearch}
         />
       </div>
       <ScrollArea className="min-h-0 flex-1">
-        <nav aria-label="Endpoints" className="flex flex-col gap-3 p-2 pr-3">
+        <nav
+          aria-label={t("Endpoints")}
+          className="flex flex-col gap-3 p-2 pr-3"
+        >
           {found.length === 0 && (
             <div className="p-4 text-center text-sm text-muted-foreground">
-              No endpoint matches that.
+              {t("No endpoint matches that.")}
             </div>
           )}
           {found.map((group) => (

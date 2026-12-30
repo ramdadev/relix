@@ -1,3 +1,5 @@
+import { t } from "@/i18n"
+
 async function render(
   file: Blob,
   size: number,
@@ -5,7 +7,7 @@ async function render(
   fit: "cover" | "contain"
 ) {
   const bitmap = await createImageBitmap(file).catch(() => {
-    throw new Error("That file isn't an image this browser can read.")
+    throw new Error(t("That file isn't an image this browser can read."))
   })
   const canvas = document.createElement("canvas")
   canvas.width = canvas.height = size
@@ -30,7 +32,7 @@ async function render(
     canvas.toBlob(resolve, type, 0.9)
   )
   if (blob?.type !== type) {
-    throw new Error("This browser can't convert that image.")
+    throw new Error(t("This browser can't convert that image."))
   }
   return blob
 }
