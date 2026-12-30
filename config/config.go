@@ -26,6 +26,9 @@ type AIConfig struct {
 type DatabaseConfig struct {
 	Driver string `mapstructure:"driver"` // "sqlite" (default) or "postgres"
 	DSN    string `mapstructure:"dsn"`    // sqlite: file path; postgres: "host=... user=... dbname=..."
+	// EncryptionKey encrypts stored messages. It comes from the top-level encryption_key;
+	// when empty, Relix keeps a key in a file.
+	EncryptionKey string `mapstructure:"-"`
 }
 
 // ChatwootConfig holds Chatwoot integration settings.
@@ -88,6 +91,8 @@ func Load() (*Config, error) {
 	cfg.RateLimit = viper.GetInt("rate_limit")
 	cfg.IPAllowlist = viper.GetStringSlice("ip_allowlist")
 	cfg.WebhookEvents = viper.GetStringSlice("webhook_events")
+
+	cfg.Database.EncryptionKey = viper.GetString("encryption_key")
 
 	// Backward compat: if the new database block has no DSN, fall back to the
 	// legacy "db" key (populated by --db flag or db: in the yaml).

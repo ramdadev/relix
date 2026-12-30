@@ -5,10 +5,13 @@ import type {
   AiMessage,
   AiState,
   BlastResult,
+  Chat,
   ContactInfo,
   Device,
   DeviceKey,
   Group,
+  HistorySettings,
+  MessagePage,
   Newsletter,
   PhoneCheck,
   PrivacySettings,
@@ -264,6 +267,9 @@ export const api = {
       settings,
       messages,
     }),
+  history: () => request<HistorySettings>("GET", "/api/history"),
+  setHistory: (settings: HistorySettings) =>
+    request<HistorySettings>("PUT", "/api/history", settings),
   metrics: async () => (await send("GET", "/metrics")).text(),
   cancelScheduled: (id: string) =>
     request<unknown>("DELETE", `/api/scheduled/${encodeURIComponent(id)}`),
@@ -288,6 +294,16 @@ export function deviceApi(deviceId: string) {
     qr: () => requestBlob(`${base}/qr`),
     reconnect: () => post("/reconnect"),
     setLabel: (label: string) => put("/label", { label }),
+
+    chats: () => get<{ chats: Chat[] }>("/chats").then(({ chats }) => chats),
+    messages: (chat: string, before?: string) =>
+      get<MessagePage>(
+        `/chats/${encodeURIComponent(chat)}/messages${before ? query({ before }) : ""}`
+      ),
+    readChat: (chat: string) =>
+      post<unknown>(`/chats/${encodeURIComponent(chat)}/read`),
+    requestHistory: (chat: string) =>
+      post<unknown>(`/chats/${encodeURIComponent(chat)}/history`),
 
     sendText: (body: {
       phone: string
@@ -342,8 +358,6 @@ export function deviceApi(deviceId: string) {
       footer: string
       buttons: { id: string; text: string }[]
     }) => post<{ sent: boolean }>("/send/buttons", body),
-    setTyping: (phone: string, action: "composing" | "paused") =>
-      post("/send/presence", { phone, action }),
     forward: (message_id: string, to: string) =>
       post<{ forwarded: boolean }>("/send/forward", { message_id, to }),
     blast: (body: { phones: string[]; message: string; delay_ms: number }) =>

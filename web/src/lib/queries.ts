@@ -28,6 +28,7 @@ export const keys = {
   metrics: ["metrics"] as const,
   openApi: ["openapi"] as const,
   ai: ["ai"] as const,
+  history: ["history"] as const,
   device: (id: string, ...rest: string[]) => ["device", id, ...rest] as const,
 }
 
@@ -58,6 +59,9 @@ export const useMetrics = () =>
 
 export const useAi = () =>
   useQuery({ queryKey: keys.ai, queryFn: api.ai, refetchInterval: 15_000 })
+
+export const useHistorySettings = () =>
+  useQuery({ queryKey: keys.history, queryFn: api.history })
 
 /** Only changes when the server is updated, which reloads the page anyway. */
 export const useOpenApi = () =>

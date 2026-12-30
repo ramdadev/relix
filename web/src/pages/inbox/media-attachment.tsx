@@ -3,6 +3,7 @@ import {
   FileTextIcon,
   ImageIcon,
   MicIcon,
+  StickerIcon,
   VideoIcon,
 } from "lucide-react"
 import { useEffect, useState } from "react"
@@ -17,27 +18,37 @@ import {
   AttachmentTitle,
 } from "@/components/ui/attachment"
 import { MediaPlayer } from "@/components/media-player"
-import type { ChatMessage } from "@/lib/live"
+import { TYPE_LABEL } from "@/lib/message-preview"
 import { useAction, useDeviceApi } from "@/lib/queries"
+import type { ChatMessage } from "@/lib/types"
+import { cn } from "@/lib/utils"
 
-const KINDS = {
-  image: { label: "Photo", icon: ImageIcon },
-  video: { label: "Video", icon: VideoIcon },
-  audio: { label: "Audio", icon: MicIcon },
-  document: { label: "Document", icon: FileTextIcon },
+const ICONS = {
+  image: ImageIcon,
+  video: VideoIcon,
+  audio: MicIcon,
+  document: FileTextIcon,
+  sticker: StickerIcon,
 }
+
+export type MediaKind = keyof typeof ICONS
+
+export const isMedia = (type: ChatMessage["type"]): type is MediaKind =>
+  type in ICONS
 
 export function MediaAttachment({
   deviceId,
   message,
+  kind,
 }: {
   deviceId: string
   message: ChatMessage
+  kind: MediaKind
 }) {
   const device = useDeviceApi(deviceId)
   const [url, setUrl] = useState<string>()
-  const kind = message.mediaType!
-  const { label, icon: Icon } = KINDS[kind]
+  const label = TYPE_LABEL[kind]
+  const Icon = ICONS[kind]
 
   const load = useAction(() => device.downloadMedia(message.id), {
     onSuccess: (blob) => {
@@ -60,12 +71,15 @@ export function MediaAttachment({
     return () => URL.revokeObjectURL(url)
   }, [url])
 
-  if (url && kind === "image") {
+  if (url && (kind === "image" || kind === "sticker")) {
     return (
       <img
         src={url}
-        alt={message.text || "Photo"}
-        className="max-h-80 rounded-lg object-contain"
+        alt={message.text || label}
+        className={cn(
+          "rounded-lg object-contain",
+          kind === "sticker" ? "size-32" : "max-h-80"
+        )}
       />
     )
   }
@@ -80,27 +94,25 @@ export function MediaAttachment({
       </AttachmentMedia>
       <AttachmentContent>
         <AttachmentTitle>{label}</AttachmentTitle>
-        {message.mediaMime && (
+        {message.media_mime && (
           <AttachmentDescription>
-            {message.mediaMime.split(";")[0]}
+            {message.media_mime.split(";")[0]}
           </AttachmentDescription>
         )}
       </AttachmentContent>
-      {!message.fromMe && (
-        <AttachmentActions>
-          <AttachmentAction
-            aria-label={
-              kind === "document"
-                ? "Download file"
-                : `Load ${label.toLowerCase()}`
-            }
-            disabled={load.isPending}
-            onClick={() => load.mutate()}
-          >
-            <DownloadIcon />
-          </AttachmentAction>
-        </AttachmentActions>
-      )}
+      <AttachmentActions>
+        <AttachmentAction
+          aria-label={
+            kind === "document"
+              ? "Download file"
+              : `Load ${label.toLowerCase()}`
+          }
+          disabled={load.isPending}
+          onClick={() => load.mutate()}
+        >
+          <DownloadIcon />
+        </AttachmentAction>
+      </AttachmentActions>
     </Attachment>
   )
 }

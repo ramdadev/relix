@@ -30,6 +30,7 @@ import (
 	"go.mau.fi/whatsmeow/appstate"
 	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -78,7 +79,9 @@ type Manager struct {
 	webhookSecret   string             // HMAC-SHA256 signing secret (optional)
 	webhookTemplate *template.Template // nil = use default JSON
 	webhookEvents   map[string]bool    // nil = all event types forwarded
-	db              *sql.DB            // stores per-device webhook URLs
+	db              *sql.DB            // Relix's own tables
+	history         history
+	vault           *vault // encrypts stored messages
 	Hub             *Hub
 	aiMu            sync.RWMutex // guards the fields below, up to aiStatus
 	ai              AISettings
@@ -94,8 +97,10 @@ type Manager struct {
 
 // rewrite replaces ? placeholders with $1, $2, … for PostgreSQL.
 // For SQLite the query is returned unchanged.
-func (m *Manager) rewrite(query string) string {
-	if m.dbDriver != "pgx" {
+func (m *Manager) rewrite(query string) string { return rewrite(m.dbDriver, query) }
+
+func rewrite(driver, query string) string {
+	if driver != "pgx" {
 		return query
 	}
 	n := 0
@@ -146,7 +151,10 @@ func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, we
 		return nil, err
 	}
 
-	// Separate connection for Relix's own tables.
+	// Separate connection for Relix's own tables. Deleted messages are overwritten, not just unlinked.
+	if driver == "sqlite" {
+		dsn += "&_pragma=secure_delete(1)"
+	}
 	db, err := sql.Open(driver, dsn)
 	if err != nil {
 		container.Close()
@@ -308,6 +316,11 @@ func NewManager(ctx context.Context, dbCfg config.DatabaseConfig, webhookURL, we
 		container.Close()
 		return nil, err
 	}
+	if err := m.initHistory(ctx, dbCfg); err != nil {
+		db.Close()
+		container.Close()
+		return nil, err
+	}
 	m.startScheduler(ctx)
 	m.startQueueProcessor(ctx)
 	return m, nil
@@ -418,6 +431,34 @@ func (m *Manager) SetDeviceLabel(ctx context.Context, deviceID, label string) er
 	return nil
 }
 
+// newDevice wraps a WhatsApp session. An empty webhookURL means the global default.
+func (m *Manager) newDevice(ds *store.Device, id, label, webhookURL string) *device {
+	if webhookURL == "" {
+		webhookURL = m.webhookURL
+	}
+	d := &device{
+		mgr:             m,
+		id:              id,
+		label:           label,
+		wac:             whatsmeow.NewClient(ds, waLog.Noop),
+		webhookURL:      webhookURL,
+		webhookSecret:   m.webhookSecret,
+		webhookTemplate: m.webhookTemplate,
+		webhookEvents:   m.webhookEvents,
+		broadcast:       m.Hub.Broadcast,
+		msgCache:        make(map[string]*events.Message),
+		aiReply:         m.replyWithAI,
+		chatwootPost:    m.makeChatwootPostFunc(),
+		n8nPost:         m.makeN8nPostFunc(),
+	}
+	d.askPhone = func(ctx context.Context, oldest *types.MessageInfo) (string, error) {
+		resp, err := d.wac.SendPeerMessage(ctx, d.wac.BuildHistorySyncRequest(oldest, phoneHistoryPage))
+		return resp.ID, err
+	}
+	d.wac.AddEventHandler(d.handleEvent)
+	return d
+}
+
 // ConnectAll reconnects all previously linked devices from the store.
 func (m *Manager) ConnectAll(ctx context.Context) error {
 	webhooks := m.loadWebhookURLs(ctx)
@@ -431,25 +472,7 @@ func (m *Manager) ConnectAll(ctx context.Context) error {
 			continue
 		}
 		phone := ds.ID.User
-		webhookURL := webhooks[phone]
-		if webhookURL == "" {
-			webhookURL = m.webhookURL
-		}
-		d := &device{
-			id:              phone,
-			label:           m.loadLabel(ctx, phone),
-			wac:             whatsmeow.NewClient(ds, waLog.Noop),
-			webhookURL:      webhookURL,
-			webhookSecret:   m.webhookSecret,
-			webhookTemplate: m.webhookTemplate,
-			webhookEvents:   m.webhookEvents,
-			broadcast:       m.Hub.Broadcast,
-			msgCache:        make(map[string]*events.Message),
-			aiReply:         m.replyWithAI,
-			chatwootPost:    m.makeChatwootPostFunc(),
-			n8nPost:         m.makeN8nPostFunc(),
-		}
-		d.wac.AddEventHandler(d.handleEvent)
+		d := m.newDevice(ds, phone, m.loadLabel(ctx, phone), webhooks[phone])
 		// Apply per-device proxy if configured
 		if proxyURL, _ := m.GetDeviceProxy(ctx, phone); proxyURL != "" {
 			if err := d.wac.SetProxyAddress(proxyURL); err != nil {
@@ -494,29 +517,9 @@ func (m *Manager) Devices() []DeviceInfo {
 
 // AddDevice starts a new QR scan flow. webhookURL overrides the global default for this device.
 func (m *Manager) AddDevice(ctx context.Context, webhookURL, label string) (string, error) {
-	if webhookURL == "" {
-		webhookURL = m.webhookURL
-	}
-
-	ds := m.container.NewDevice()
-	wac := whatsmeow.NewClient(ds, waLog.Noop)
-
 	id := uuid.New().String()
-	d := &device{
-		id:              id,
-		label:           label,
-		wac:             wac,
-		webhookURL:      webhookURL,
-		webhookSecret:   m.webhookSecret,
-		webhookTemplate: m.webhookTemplate,
-		webhookEvents:   m.webhookEvents,
-		broadcast:       m.Hub.Broadcast,
-		msgCache:        make(map[string]*events.Message),
-		aiReply:         m.replyWithAI,
-		chatwootPost:    m.makeChatwootPostFunc(),
-		n8nPost:         m.makeN8nPostFunc(),
-	}
-	wac.AddEventHandler(d.handleEvent)
+	d := m.newDevice(m.container.NewDevice(), id, label, webhookURL)
+	wac := d.wac
 
 	// The QR session must outlive the HTTP request that started it.
 	qrChan, err := wac.GetQRChannel(context.WithoutCancel(ctx))
@@ -579,14 +582,12 @@ func parseJID(input string) types.JID {
 	return types.NewJID(input, types.DefaultUserServer)
 }
 
-// messageAddress returns the chat and sender a message has to be referenced by. Received
-// messages keep the address they arrived with, which can be a hidden ID (LID) even though
-// the API reports phone numbers. Messages not in the cache use the caller's values.
+// messageAddress returns the chat and sender a message has to be referenced by, and whether
+// someone else wrote it. Known messages keep the address they arrived with, which can be a
+// hidden ID (LID) even though the API reports phone numbers. Others use the caller's values.
 func (d *device) messageAddress(messageID, chat, sender string) (chatJID, senderJID types.JID, received bool) {
-	d.msgMu.RLock()
-	defer d.msgMu.RUnlock()
-	if evt, ok := d.msgCache[messageID]; ok {
-		return evt.Info.Chat.ToNonAD(), evt.Info.Sender.ToNonAD(), true
+	if evt := d.lookup(messageID); evt != nil {
+		return evt.Info.Chat.ToNonAD(), evt.Info.Sender.ToNonAD(), !evt.Info.IsFromMe
 	}
 	if sender != "" {
 		senderJID = parseJID(sender)
@@ -640,12 +641,9 @@ func (m *Manager) SendText(ctx context.Context, deviceID, phone, text, quotedID,
 	if quotedID != "" {
 		_, senderJID, _ := d.messageAddress(quotedID, phone, quotedSender)
 
-		// Look up the original message from cache to populate the quoted preview.
-		d.msgMu.RLock()
-		orig, found := d.msgCache[quotedID]
-		d.msgMu.RUnlock()
+		// Look up the original message to populate the quoted preview.
 		var quotedMsg *waE2E.Message
-		if found {
+		if orig := d.lookup(quotedID); orig != nil {
 			// Extract just the text so WhatsApp renders the preview correctly.
 			if t := orig.Message.GetConversation(); t != "" {
 				quotedMsg = &waE2E.Message{Conversation: proto.String(t)}
@@ -658,7 +656,7 @@ func (m *Manager) SendText(ctx context.Context, deviceID, phone, text, quotedID,
 			quotedMsg = &waE2E.Message{Conversation: proto.String("")}
 		}
 
-		resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+		resp, err := d.send(ctx, jid, &waE2E.Message{
 			ExtendedTextMessage: &waE2E.ExtendedTextMessage{
 				Text: proto.String(text),
 				ContextInfo: &waE2E.ContextInfo{
@@ -674,7 +672,7 @@ func (m *Manager) SendText(ctx context.Context, deviceID, phone, text, quotedID,
 		return resp.ID, err
 	}
 
-	resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+	resp, err := d.send(ctx, jid, &waE2E.Message{
 		Conversation: proto.String(text),
 	})
 	if err == nil {
@@ -694,7 +692,10 @@ func (m *Manager) MarkRead(ctx context.Context, deviceID, phone, messageID, send
 
 	chatJID, senderJID, _ := d.messageAddress(messageID, phone, senderPhone)
 
-	return d.wac.MarkRead(ctx, []types.MessageID{messageID}, time.Now(), chatJID, senderJID)
+	if err := d.wac.MarkRead(ctx, []types.MessageID{messageID}, time.Now(), chatJID, senderJID); err != nil {
+		return err
+	}
+	return m.MarkChatRead(ctx, deviceID, d.phoneJID(chatJID, types.EmptyJID).String())
 }
 
 // PhoneCheck is the result of checking whether a phone number is on WhatsApp.
@@ -824,7 +825,7 @@ func (m *Manager) uploadAndSendAudio(ctx context.Context, d *device, phone strin
 	if err != nil {
 		return "", fmt.Errorf("upload: %w", err)
 	}
-	resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+	resp, err := d.send(ctx, jid, &waE2E.Message{
 		AudioMessage: &waE2E.AudioMessage{
 			URL:           proto.String(up.URL),
 			DirectPath:    proto.String(up.DirectPath),
@@ -900,7 +901,7 @@ func (m *Manager) uploadAndSendDocument(ctx context.Context, d *device, phone st
 	if err != nil {
 		return "", fmt.Errorf("upload: %w", err)
 	}
-	resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+	resp, err := d.send(ctx, jid, &waE2E.Message{
 		DocumentMessage: &waE2E.DocumentMessage{
 			URL:           proto.String(up.URL),
 			DirectPath:    proto.String(up.DirectPath),
@@ -927,7 +928,7 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 		if err != nil {
 			return "", fmt.Errorf("upload: %w", err)
 		}
-		resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+		resp, err := d.send(ctx, jid, &waE2E.Message{
 			ImageMessage: &waE2E.ImageMessage{
 				URL:           proto.String(up.URL),
 				DirectPath:    proto.String(up.DirectPath),
@@ -950,7 +951,7 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 		if err != nil {
 			return "", fmt.Errorf("upload: %w", err)
 		}
-		resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+		resp, err := d.send(ctx, jid, &waE2E.Message{
 			VideoMessage: &waE2E.VideoMessage{
 				URL:           proto.String(up.URL),
 				DirectPath:    proto.String(up.DirectPath),
@@ -970,7 +971,7 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 		if err != nil {
 			return "", fmt.Errorf("upload: %w", err)
 		}
-		resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+		resp, err := d.send(ctx, jid, &waE2E.Message{
 			AudioMessage: &waE2E.AudioMessage{
 				URL:           proto.String(up.URL),
 				DirectPath:    proto.String(up.DirectPath),
@@ -1000,7 +1001,7 @@ func (m *Manager) uploadAndSend(ctx context.Context, d *device, phone string, da
 	if err != nil {
 		return "", fmt.Errorf("upload: %w", err)
 	}
-	resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+	resp, err := d.send(ctx, jid, &waE2E.Message{
 		DocumentMessage: &waE2E.DocumentMessage{
 			URL:           proto.String(up.URL),
 			DirectPath:    proto.String(up.DirectPath),
@@ -1032,7 +1033,7 @@ func (m *Manager) SendSticker(ctx context.Context, deviceID, phone string, data 
 	if err != nil {
 		return "", fmt.Errorf("upload: %w", err)
 	}
-	resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+	resp, err := d.send(ctx, jid, &waE2E.Message{
 		StickerMessage: &waE2E.StickerMessage{
 			URL:           proto.String(up.URL),
 			DirectPath:    proto.String(up.DirectPath),
@@ -1055,7 +1056,7 @@ func (m *Manager) SendLocation(ctx context.Context, deviceID, phone string, lat,
 		return "", fmt.Errorf("device %q not found", deviceID)
 	}
 	jid := parseJID(phone)
-	resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+	resp, err := d.send(ctx, jid, &waE2E.Message{
 		LocationMessage: &waE2E.LocationMessage{
 			DegreesLatitude:  proto.Float64(lat),
 			DegreesLongitude: proto.Float64(lng),
@@ -1078,7 +1079,7 @@ func (m *Manager) SendContact(ctx context.Context, deviceID, phone, contactName,
 	vcard := "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:" + contactName +
 		"\r\nTEL;type=CELL;type=VOICE;waid=" + contactPhone + ":+" + contactPhone +
 		"\r\nEND:VCARD"
-	resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+	resp, err := d.send(ctx, jid, &waE2E.Message{
 		ContactMessage: &waE2E.ContactMessage{
 			DisplayName: proto.String(contactName),
 			Vcard:       proto.String(vcard),
@@ -1100,7 +1101,7 @@ func (m *Manager) SendPoll(ctx context.Context, deviceID, phone, question string
 	for i, o := range options {
 		opts[i] = &waE2E.PollCreationMessage_Option{OptionName: proto.String(o)}
 	}
-	resp, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+	resp, err := d.send(ctx, jid, &waE2E.Message{
 		PollCreationMessage: &waE2E.PollCreationMessage{
 			Name:                   proto.String(question),
 			Options:                opts,
@@ -1139,7 +1140,7 @@ func (m *Manager) RevokeMessage(ctx context.Context, deviceID, phone, messageID,
 	if senderPhone != "" {
 		senderJID = parseJID(senderPhone)
 	}
-	_, err := d.wac.SendMessage(ctx, chatJID, d.wac.BuildRevoke(chatJID, senderJID, messageID))
+	_, err := d.send(ctx, chatJID, d.wac.BuildRevoke(chatJID, senderJID, messageID))
 	return err
 }
 
@@ -1152,8 +1153,8 @@ func (m *Manager) ReactMessage(ctx context.Context, deviceID, phone, messageID, 
 		return fmt.Errorf("device %q not found", deviceID)
 	}
 	chatJID, senderJID, _ := d.messageAddress(messageID, phone, senderPhone)
-	fromMe := senderPhone == d.id
-	_, err := d.wac.SendMessage(ctx, chatJID, &waE2E.Message{
+	fromMe := d.isOwn(senderJID)
+	_, err := d.send(ctx, chatJID, &waE2E.Message{
 		ReactionMessage: &waE2E.ReactionMessage{
 			Key: &waCommon.MessageKey{
 				RemoteJID:   proto.String(chatJID.String()),
@@ -1177,13 +1178,13 @@ func (m *Manager) EditMessage(ctx context.Context, deviceID, phone, messageID, n
 		return fmt.Errorf("device %q not found", deviceID)
 	}
 	chatJID := parseJID(phone)
-	_, err := d.wac.SendMessage(ctx, chatJID, d.wac.BuildEdit(chatJID, messageID, &waE2E.Message{
+	_, err := d.send(ctx, chatJID, d.wac.BuildEdit(chatJID, messageID, &waE2E.Message{
 		Conversation: proto.String(newText),
 	}))
 	return err
 }
 
-// DownloadMedia downloads a media file from an incoming cached message.
+// DownloadMedia downloads the file of a message Relix still has.
 func (m *Manager) DownloadMedia(ctx context.Context, deviceID, messageID string) ([]byte, string, error) {
 	m.mu.RLock()
 	d, ok := m.find(deviceID)
@@ -1192,28 +1193,20 @@ func (m *Manager) DownloadMedia(ctx context.Context, deviceID, messageID string)
 		return nil, "", fmt.Errorf("device %q not found", deviceID)
 	}
 
-	d.msgMu.RLock()
-	evt, ok := d.msgCache[messageID]
-	d.msgMu.RUnlock()
-	if !ok {
-		return nil, "", fmt.Errorf("message %q not found in cache", messageID)
+	evt := d.lookup(messageID)
+	if evt == nil || proto.Size(evt.Message) == 0 {
+		return nil, "", fmt.Errorf("message %q not found", messageID)
 	}
 
 	data, err := d.wac.DownloadAny(ctx, evt.Message)
+	if errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith403) || errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith404) || errors.Is(err, whatsmeow.ErrMediaDownloadFailedWith410) {
+		return nil, "", errors.New("WhatsApp no longer has this file; open it on the phone")
+	}
 	if err != nil {
 		return nil, "", fmt.Errorf("download: %w", err)
 	}
 
-	mimeType := ""
-	if img := evt.Message.GetImageMessage(); img != nil {
-		mimeType = img.GetMimetype()
-	} else if aud := evt.Message.GetAudioMessage(); aud != nil {
-		mimeType = aud.GetMimetype()
-	} else if vid := evt.Message.GetVideoMessage(); vid != nil {
-		mimeType = vid.GetMimetype()
-	} else if doc := evt.Message.GetDocumentMessage(); doc != nil {
-		mimeType = doc.GetMimetype()
-	}
+	_, _, mimeType, _ := describe(evt.Message)
 	if mimeType == "" {
 		mimeType = http.DetectContentType(data)
 	}
@@ -1242,6 +1235,7 @@ func (m *Manager) RemoveDevice(ctx context.Context, id string) error {
 		slog.Warn("logout error (continuing)", "err", err)
 	}
 	d.wac.Disconnect()
+	m.deleteMessages(context.WithoutCancel(ctx), id, "")
 	return nil
 }
 
@@ -1262,28 +1256,9 @@ func (m *Manager) ReconnectDevice(ctx context.Context, deviceID string) error {
 // AddDeviceWithPairing starts a pairing-code login flow (no QR scan needed).
 // Returns the temporary device_id and the 8-character code shown to the user.
 func (m *Manager) AddDeviceWithPairing(ctx context.Context, phone, webhookURL, label string) (string, string, error) {
-	if webhookURL == "" {
-		webhookURL = m.webhookURL
-	}
-
-	ds := m.container.NewDevice()
-	wac := whatsmeow.NewClient(ds, waLog.Noop)
 	id := uuid.New().String()
-	d := &device{
-		id:              id,
-		label:           label,
-		wac:             wac,
-		webhookURL:      webhookURL,
-		webhookSecret:   m.webhookSecret,
-		webhookTemplate: m.webhookTemplate,
-		webhookEvents:   m.webhookEvents,
-		broadcast:       m.Hub.Broadcast,
-		msgCache:        make(map[string]*events.Message),
-		aiReply:         m.replyWithAI,
-		chatwootPost:    m.makeChatwootPostFunc(),
-		n8nPost:         m.makeN8nPostFunc(),
-	}
-	wac.AddEventHandler(d.handleEvent)
+	d := m.newDevice(m.container.NewDevice(), id, label, webhookURL)
+	wac := d.wac
 
 	if err := wac.Connect(); err != nil {
 		return "", "", err
@@ -1474,7 +1449,7 @@ func (m *Manager) ScheduleMessage(ctx context.Context, deviceID, phone, message 
 	now := time.Now().UTC()
 	_, err := m.db.ExecContext(ctx,
 		m.rewrite(`INSERT INTO relix_scheduled_messages (id, device_id, phone, message, scheduled_at, created_at, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')`),
-		id, deviceID, phone, message, scheduledAt.UTC(), now,
+		id, deviceID, phone, m.vault.seal(message, id, "message"), scheduledAt.UTC(), now,
 	)
 	if err != nil {
 		return nil, err
@@ -1499,6 +1474,9 @@ func (m *Manager) ListScheduledMessages(ctx context.Context, deviceID string) ([
 		var sentAt sql.NullTime
 		if err := rows.Scan(&s.ID, &s.DeviceID, &s.Phone, &s.Message, &s.ScheduledAt, &s.CreatedAt, &sentAt, &s.Status); err != nil {
 			continue
+		}
+		if s.Message, err = m.vault.open(s.Message, s.ID, "message"); err != nil {
+			return nil, err
 		}
 		if sentAt.Valid {
 			t := sentAt.Time
@@ -1552,6 +1530,10 @@ func (m *Manager) processScheduled(ctx context.Context) {
 	for rows.Next() {
 		var j job
 		if err := rows.Scan(&j.id, &j.deviceID, &j.phone, &j.message); err == nil {
+			if j.message, err = m.vault.open(j.message, j.id, "message"); err != nil {
+				slog.Warn("a scheduled message is unreadable", "id", j.id, "err", err)
+				continue
+			}
 			jobs = append(jobs, j)
 		}
 	}
@@ -1601,7 +1583,7 @@ func (m *Manager) SendBlast(ctx context.Context, deviceID string, phones []strin
 			}
 		}
 		jid := parseJID(phone)
-		_, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+		_, err := d.send(ctx, jid, &waE2E.Message{
 			Conversation: proto.String(message),
 		})
 		r := BlastResult{Phone: phone, Success: err == nil}
@@ -1631,7 +1613,10 @@ func (m *Manager) StarMessage(ctx context.Context, deviceID, phone, messageID st
 		sender = *d.wac.Store.ID
 	}
 	patch := appstate.BuildStar(chatJID, sender, types.MessageID(messageID), !received, starred)
-	return d.wac.SendAppState(ctx, patch)
+	if err := d.wac.SendAppState(ctx, patch); err != nil {
+		return err
+	}
+	return m.updateMessage(ctx, deviceID, messageID, `starred = ?`, []any{flag(starred)}, `revoked = 0`)
 }
 
 // --- WhatsApp Status / Story ---
@@ -1645,7 +1630,7 @@ func (m *Manager) SendTextStatus(ctx context.Context, deviceID, text string, bac
 	if !ok {
 		return fmt.Errorf("device %q not found", deviceID)
 	}
-	_, err := d.wac.SendMessage(ctx, types.StatusBroadcastJID, &waE2E.Message{
+	_, err := d.send(ctx, types.StatusBroadcastJID, &waE2E.Message{
 		ExtendedTextMessage: &waE2E.ExtendedTextMessage{
 			Text:           proto.String(text),
 			BackgroundArgb: proto.Uint32(backgroundColor),
@@ -1677,7 +1662,7 @@ func (m *Manager) SendImageStatus(ctx context.Context, deviceID, imageURL, capti
 	if err != nil {
 		return err
 	}
-	_, err = d.wac.SendMessage(ctx, types.StatusBroadcastJID, &waE2E.Message{
+	_, err = d.send(ctx, types.StatusBroadcastJID, &waE2E.Message{
 		ImageMessage: &waE2E.ImageMessage{
 			URL:           proto.String(uploaded.URL),
 			DirectPath:    proto.String(uploaded.DirectPath),
@@ -1913,7 +1898,7 @@ func (m *Manager) SendMention(ctx context.Context, deviceID, groupJID, message s
 		}
 	}
 	jid := parseJID(groupJID)
-	_, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+	_, err := d.send(ctx, jid, &waE2E.Message{
 		ExtendedTextMessage: &waE2E.ExtendedTextMessage{
 			Text: proto.String(message),
 			ContextInfo: &waE2E.ContextInfo{
@@ -1927,7 +1912,7 @@ func (m *Manager) SendMention(ctx context.Context, deviceID, groupJID, message s
 	return err
 }
 
-// ForwardMessage forwards a cached message to another recipient.
+// ForwardMessage forwards a message Relix still has to another recipient.
 func (m *Manager) ForwardMessage(ctx context.Context, deviceID, messageID, to string) error {
 	m.mu.RLock()
 	d, ok := m.find(deviceID)
@@ -1936,18 +1921,16 @@ func (m *Manager) ForwardMessage(ctx context.Context, deviceID, messageID, to st
 		return fmt.Errorf("device %q not found", deviceID)
 	}
 
-	d.msgMu.RLock()
-	orig, found := d.msgCache[messageID]
-	d.msgMu.RUnlock()
-	if !found {
-		return fmt.Errorf("message %q not found in cache", messageID)
+	orig := d.lookup(messageID)
+	if orig == nil || proto.Size(orig.Message) == 0 {
+		return fmt.Errorf("message %q not found", messageID)
 	}
 
 	toJID := parseJID(to)
 
 	// For text messages, use ExtendedTextMessage with forwarding context.
 	if text := orig.Message.GetConversation(); text != "" {
-		_, err := d.wac.SendMessage(ctx, toJID, &waE2E.Message{
+		_, err := d.send(ctx, toJID, &waE2E.Message{
 			ExtendedTextMessage: &waE2E.ExtendedTextMessage{
 				Text: proto.String(text),
 				ContextInfo: &waE2E.ContextInfo{
@@ -1962,7 +1945,7 @@ func (m *Manager) ForwardMessage(ctx context.Context, deviceID, messageID, to st
 		return err
 	}
 	if etm := orig.Message.GetExtendedTextMessage(); etm != nil && etm.Text != nil {
-		_, err := d.wac.SendMessage(ctx, toJID, &waE2E.Message{
+		_, err := d.send(ctx, toJID, &waE2E.Message{
 			ExtendedTextMessage: &waE2E.ExtendedTextMessage{
 				Text: proto.String(etm.GetText()),
 				ContextInfo: &waE2E.ContextInfo{
@@ -1978,7 +1961,7 @@ func (m *Manager) ForwardMessage(ctx context.Context, deviceID, messageID, to st
 	}
 
 	// For media and other message types, re-send the original message as-is.
-	_, err := d.wac.SendMessage(ctx, toJID, orig.Message)
+	_, err := d.send(ctx, toJID, orig.Message)
 	if err == nil {
 		metricMessagesSent.WithLabelValues(deviceID).Inc()
 	}
@@ -2002,7 +1985,7 @@ func (m *Manager) PinMessage(ctx context.Context, deviceID, phone, messageID str
 		pinType = waE2E.PinInChatMessage_UNPIN_FOR_ALL
 	}
 
-	_, err := d.wac.SendMessage(ctx, chatJID, &waE2E.Message{
+	_, err := d.send(ctx, chatJID, &waE2E.Message{
 		PinInChatMessage: &waE2E.PinInChatMessage{
 			Key:               d.wac.BuildMessageKey(chatJID, sender, messageID),
 			Type:              pinType.Enum(),
@@ -2042,7 +2025,7 @@ func (m *Manager) SendButtons(ctx context.Context, deviceID, phone, body, footer
 	}
 
 	jid := parseJID(phone)
-	_, err := d.wac.SendMessage(ctx, jid, &waE2E.Message{
+	_, err := d.send(ctx, jid, &waE2E.Message{
 		ButtonsMessage: &waE2E.ButtonsMessage{
 			ContentText: proto.String(body),
 			FooterText:  proto.String(footer),
@@ -2080,7 +2063,7 @@ func (m *Manager) EnqueueMessage(ctx context.Context, deviceID, phone, message s
 	nextRetry := now // attempt immediately on first queue drain
 	_, err := m.db.ExecContext(ctx,
 		m.rewrite(`INSERT INTO relix_message_queue (id, device_id, phone, message, status, retry_count, max_retries, created_at, next_retry) VALUES (?, ?, ?, ?, 'pending', 0, 5, ?, ?)`),
-		id, deviceID, phone, message, now, nextRetry,
+		id, deviceID, phone, m.vault.seal(message, id, "message"), now, nextRetry,
 	)
 	if err != nil {
 		return nil, err
@@ -2108,6 +2091,9 @@ func (m *Manager) ListQueuedMessages(ctx context.Context, deviceID string) ([]Qu
 		var errStr sql.NullString
 		if err := rows.Scan(&q.ID, &q.DeviceID, &q.Phone, &q.Message, &q.Status, &q.RetryCount, &q.MaxRetries, &q.CreatedAt, &q.NextRetry, &sentAt, &errStr); err != nil {
 			continue
+		}
+		if q.Message, err = m.vault.open(q.Message, q.ID, "message"); err != nil {
+			return nil, err
 		}
 		if sentAt.Valid {
 			t := sentAt.Time
@@ -2167,6 +2153,10 @@ func (m *Manager) processQueue(ctx context.Context) {
 	for rows.Next() {
 		var j job
 		if err := rows.Scan(&j.id, &j.deviceID, &j.phone, &j.message, &j.retryCount, &j.maxRetries); err == nil {
+			if j.message, err = m.vault.open(j.message, j.id, "message"); err != nil {
+				slog.Warn("a queued message is unreadable", "id", j.id, "err", err)
+				continue
+			}
 			jobs = append(jobs, j)
 		}
 	}

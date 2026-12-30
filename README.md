@@ -48,6 +48,7 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 - **Check phone numbers** — verify if a number is registered on WhatsApp
 - **Incoming webhook** — received messages forwarded to a configured URL with automatic retry
 - **Per-device webhook** — each number can have its own webhook URL
+- **Message history** — chats are saved encrypted for 30 days (configurable), including what you send from the phone, and older ones can be fetched from the phone
 - **WebSocket events** — real-time events (messages, presence) via WebSocket
 - **Prometheus metrics** — `messages_sent`, `messages_received`, `webhook_deliveries`, `devices_connected`
 - **Group management** — create, update, join, leave, rename, describe, icon, settings, invite link
@@ -61,7 +62,7 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 - **Webhook HMAC signing** — payloads signed with HMAC-SHA256 (`X-Relix-Signature`)
 - **Newsletter management** — list, follow/unfollow, mute WhatsApp newsletters
 - **Per-device proxy** — route each number through its own HTTP or SOCKS5 proxy
-- **Mention, forward** — @mention participants or forward cached messages
+- **Mention, forward** — @mention participants or forward messages
 - **Buttons message** — interactive messages with clickable buttons (experimental)
 - **AI auto-reply** — auto-answer incoming messages via Anthropic Claude or any OpenAI-compatible API, set up and tested in the dashboard
 - **Chatwoot integration** — forward messages to Chatwoot; contacts and conversations created automatically

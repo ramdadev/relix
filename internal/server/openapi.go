@@ -12,6 +12,20 @@ func buildOpenAPISpec() map[string]any {
 		"example":     "628123456789",
 	}
 
+	chatParam := map[string]any{
+		"name":        "jid",
+		"in":          "path",
+		"required":    true,
+		"description": "Phone number or JID of the chat",
+		"schema":      map[string]any{"type": "string"},
+		"example":     "628987654321",
+	}
+	messageExample := map[string]any{
+		"id": "3EB0C767D26A1B2E4F", "chat": "628987654321@s.whatsapp.net",
+		"sender": "628987654321@s.whatsapp.net", "sender_name": "Budi", "from_me": false,
+		"type": "text", "text": "Is size 42 still available?", "time": "2026-01-15T09:00:00Z",
+	}
+
 	return map[string]any{
 		"openapi": "3.1.0",
 		"info": map[string]any{
@@ -36,6 +50,7 @@ func buildOpenAPISpec() map[string]any {
 			map[string]any{"name": "Devices", "description": "Device lifecycle management"},
 			map[string]any{"name": "Send", "description": "Outbound messaging"},
 			map[string]any{"name": "Messages", "description": "Message actions (read, revoke, react, edit, pin, star, download)"},
+			map[string]any{"name": "History", "description": "Stored chats and messages"},
 			map[string]any{"name": "AI", "description": "Automatic replies"},
 			map[string]any{"name": "Users", "description": "Contact & profile operations"},
 			map[string]any{"name": "Groups", "description": "Group management & admin"},
@@ -450,7 +465,7 @@ func buildOpenAPISpec() map[string]any {
 			"/api/devices/{id}/send/forward": map[string]any{
 				"post": map[string]any{
 					"tags":       []any{"Send"},
-					"summary":    "Forward a cached received message to another recipient",
+					"summary":    "Forward a message Relix still has to another recipient",
 					"parameters": []any{idParam},
 					"requestBody": jsonBody(map[string]any{
 						"message_id": "ABCDEF1234567890", "to": "6289876543210",
@@ -606,10 +621,10 @@ func buildOpenAPISpec() map[string]any {
 			"/api/devices/{id}/message/{msg_id}/download": map[string]any{
 				"get": map[string]any{
 					"tags":    []any{"Messages"},
-					"summary": "Download media from a received message (cached in memory)",
+					"summary": "Download the photo, video, audio or file of a message",
 					"parameters": []any{idParam, map[string]any{
 						"name": "msg_id", "in": "path", "required": true,
-						"description": "Message ID from webhook payload",
+						"description": "Message ID from a webhook or the message history",
 						"schema":      map[string]any{"type": "string"},
 					}},
 					"responses": map[string]any{
@@ -619,7 +634,7 @@ func buildOpenAPISpec() map[string]any {
 								"application/octet-stream": map[string]any{},
 							},
 						},
-						"404": map[string]any{"description": "Message not in cache"},
+						"404": map[string]any{"description": "Message not found"},
 					},
 				},
 			},
@@ -1121,6 +1136,69 @@ func buildOpenAPISpec() map[string]any {
 				},
 			},
 			// ── AI ──────────────────────────────────────────────────────────
+			"/api/devices/{id}/chats": map[string]any{
+				"get": map[string]any{
+					"tags":        []any{"History"},
+					"summary":     "List the chats, the most recent first",
+					"description": "`name` comes from the contacts of the linked phone. Status updates and channels are not stored.",
+					"parameters":  []any{idParam},
+					"responses": map[string]any{"200": resp(map[string]any{"chats": []any{map[string]any{
+						"chat": "628987654321@s.whatsapp.net", "name": "Budi", "unread": 1, "last_message": messageExample,
+					}}})},
+				},
+			},
+			"/api/devices/{id}/chats/{jid}/messages": map[string]any{
+				"get": map[string]any{
+					"tags":        []any{"History"},
+					"summary":     "Read the messages of a chat",
+					"description": "Returns the latest messages in the order they were sent. For the ones before that, pass the ID of the first message as `before` while `has_more` is true. `type` is text, image, video, audio, document, sticker, location, contact or poll.",
+					"parameters": []any{idParam, chatParam, map[string]any{
+						"name": "before", "in": "query", "required": false,
+						"description": "Only messages sent before the one with this ID",
+						"schema":      map[string]any{"type": "string"},
+					}, map[string]any{
+						"name": "limit", "in": "query", "required": false,
+						"description": "1 to 200, 50 when left out",
+						"schema":      map[string]any{"type": "integer"},
+					}},
+					"responses": map[string]any{"200": resp(map[string]any{"messages": []any{messageExample}, "has_more": false})},
+				},
+			},
+			"/api/devices/{id}/chats/{jid}/read": map[string]any{
+				"post": map[string]any{
+					"tags":        []any{"History"},
+					"summary":     "Reset the unread count of a chat",
+					"description": "Only in Relix; the sender sees nothing. Use `/message/read` to send a read receipt.",
+					"parameters":  []any{idParam, chatParam},
+					"responses":   map[string]any{"200": resp(`{"status":"ok"}`)},
+				},
+			},
+			"/api/devices/{id}/chats/{jid}/history": map[string]any{
+				"post": map[string]any{
+					"tags":        []any{"History"},
+					"summary":     "Ask the phone for older messages",
+					"description": "The phone sends about 50 messages from before the oldest stored one. It answers later, and only while it is online; the WebSocket event `history` tells when. Messages older than the retention period are not stored.",
+					"parameters":  []any{idParam, chatParam},
+					"responses": map[string]any{
+						"202": resp(`{"status":"requested"}`),
+						"409": map[string]any{"description": "The chat has no stored message to look back from"},
+					},
+				},
+			},
+			"/api/history": map[string]any{
+				"get": map[string]any{
+					"tags":      []any{"History"},
+					"summary":   "Get how long messages are kept",
+					"responses": map[string]any{"200": resp(map[string]any{"save": true, "days": 30})},
+				},
+				"put": map[string]any{
+					"tags":        []any{"History"},
+					"summary":     "Change how long messages are kept",
+					"description": "Older messages are deleted at once. `days` 0 keeps them forever. `save` false deletes everything stored and keeps new messages in memory for a day at most.",
+					"requestBody": jsonBody(map[string]any{"save": true, "days": 30}),
+					"responses":   map[string]any{"200": resp(map[string]any{"save": true, "days": 30})},
+				},
+			},
 			"/api/ai": map[string]any{
 				"get": map[string]any{
 					"tags":        []any{"AI"},

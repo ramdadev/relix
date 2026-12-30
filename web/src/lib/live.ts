@@ -1,73 +1,24 @@
 import { useSyncExternalStore } from "react"
 
+import { applyMessage, refreshChats, refreshMessages } from "@/lib/chats"
 import type { LiveEvent } from "@/lib/types"
-
-export type ChatMessage = {
-  id: string
-  /** False when the server didn't return an ID, so the message can't be acted on. */
-  hasId: boolean
-  chat: string
-  sender: string
-  senderName?: string
-  fromMe: boolean
-  text?: string
-  mediaType?: LiveEvent["media_type"]
-  mediaMime?: string
-  quoted?: string
-  reaction?: string
-  edited?: boolean
-  revoked?: boolean
-  starred?: boolean
-  pinned?: boolean
-  time: string
-}
 
 export type Presence = { available: boolean; time: string }
 
 export type LiveState = {
   connection: "connecting" | "open" | "closed"
-  messages: Record<string, ChatMessage[]>
   presence: Record<string, Record<string, Presence>>
-  lastRead: Record<string, string>
 }
 
-const STORAGE_KEY = "relix_live"
-const MAX_MESSAGES_PER_DEVICE = 500
 const MAX_RECONNECT_DELAY = 15_000
 
-const EMPTY: LiveState = {
-  connection: "connecting",
-  messages: {},
-  presence: {},
-  lastRead: {},
-}
+const EMPTY: LiveState = { connection: "connecting", presence: {} }
 
-function restore(): LiveState {
-  try {
-    const saved = sessionStorage.getItem(STORAGE_KEY)
-    return saved ? { ...EMPTY, ...JSON.parse(saved) } : EMPTY
-  } catch {
-    return EMPTY
-  }
-}
-
-let state = restore()
-let saveTimer: number | undefined
+let state = EMPTY
 const listeners = new Set<() => void>()
-
-function save() {
-  const { messages, lastRead } = state
-  try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ messages, lastRead }))
-  } catch {
-    // Storage is full; the in-memory copy still works.
-  }
-}
 
 function update(next: Partial<LiveState>) {
   state = { ...state, ...next }
-  clearTimeout(saveTimer)
-  saveTimer = window.setTimeout(save, 500)
   listeners.forEach((listener) => listener())
 }
 
@@ -80,93 +31,57 @@ export function useLive<T>(select: (state: LiveState) => T): T {
   return useSyncExternalStore(subscribe, () => select(state))
 }
 
-const NO_MESSAGES: ChatMessage[] = []
+type HistoryAnswer = Extract<LiveEvent, { event: "history" }>
+const historyListeners = new Set<(answer: HistoryAnswer) => void>()
 
-export const useMessages = (deviceId: string) =>
-  useLive((live) => live.messages[deviceId] ?? NO_MESSAGES)
-
-const readKey = (deviceId: string, chat: string) => `${deviceId}|${chat}`
-
-export function lastReadAt(live: LiveState, deviceId: string, chat: string) {
-  return live.lastRead[readKey(deviceId, chat)] ?? ""
-}
-
-export function markChatRead(deviceId: string, chat: string, time: string) {
-  if (lastReadAt(state, deviceId, chat) >= time) return
-  update({ lastRead: { ...state.lastRead, [readKey(deviceId, chat)]: time } })
-}
-
-export function addMessage(deviceId: string, message: ChatMessage) {
-  const current = state.messages[deviceId] ?? []
-  if (current.some((existing) => existing.id === message.id)) return
-  update({
-    messages: {
-      ...state.messages,
-      [deviceId]: [...current, message].slice(-MAX_MESSAGES_PER_DEVICE),
-    },
-  })
-}
-
-export function addSentMessage(
+/**
+ * Waits until the phone has sent older messages for a chat and returns its answer,
+ * or undefined when it doesn't answer in time.
+ */
+export function historyAnswer(
   deviceId: string,
   chat: string,
-  messageId: string | undefined,
-  content: Pick<ChatMessage, "text" | "mediaType" | "quoted">
+  signal: AbortSignal
 ) {
-  addMessage(deviceId, {
-    ...content,
-    id: messageId ?? `local-${Date.now()}`,
-    hasId: Boolean(messageId),
-    chat,
-    sender: deviceId,
-    fromMe: true,
-    time: new Date().toISOString(),
-  })
-}
-
-export function patchMessage(
-  deviceId: string,
-  id: string,
-  patch: Partial<ChatMessage>
-) {
-  const current = state.messages[deviceId] ?? []
-  update({
-    messages: {
-      ...state.messages,
-      [deviceId]: current.map((message) =>
-        message.id === id ? { ...message, ...patch } : message
-      ),
-    },
+  return new Promise<HistoryAnswer | undefined>((resolve) => {
+    const finish = (answer?: HistoryAnswer) => {
+      historyListeners.delete(listen)
+      resolve(answer)
+    }
+    const listen = (answer: HistoryAnswer) => {
+      const { device_id, chats } = answer
+      const concerns = chats.length === 0 || chats.includes(chat)
+      if (device_id === deviceId && concerns) finish(answer)
+    }
+    historyListeners.add(listen)
+    signal.addEventListener("abort", () => finish(), { once: true })
   })
 }
 
 function receive(event: LiveEvent) {
-  const deviceId = event.device_id
-  if (event.event === "presence") {
-    update({
-      presence: {
-        ...state.presence,
-        [deviceId]: {
-          ...state.presence[deviceId],
-          [event.from]: { available: !!event.available, time: event.time },
+  switch (event.event) {
+    case "presence":
+      update({
+        presence: {
+          ...state.presence,
+          [event.device_id]: {
+            ...state.presence[event.device_id],
+            [event.from]: { available: !!event.available, time: event.time },
+          },
         },
-      },
-    })
-    return
+      })
+      break
+    case "chat":
+      applyMessage(event.device_id, event.message)
+      break
+    case "chats":
+      if (event.device_id && event.read) refreshChats(event.device_id)
+      else refreshMessages(event.device_id)
+      break
+    case "history":
+      historyListeners.forEach((listener) => listener(event))
+      break
   }
-  const sender = event.sender ?? event.from
-  addMessage(deviceId, {
-    id: event.message_id!,
-    hasId: true,
-    chat: event.chat ?? `${event.from}@s.whatsapp.net`,
-    sender,
-    senderName: event.push_name,
-    fromMe: false,
-    text: event.message || event.caption,
-    mediaType: event.media_type,
-    mediaMime: event.media_mime,
-    time: event.time,
-  })
 }
 
 export function liveUrl() {
@@ -181,6 +96,7 @@ export function connectLive() {
   let retryTimer: number | undefined
   let attempts = 0
   let stopped = false
+  let dropped = false
 
   const open = () => {
     update({ connection: "connecting" })
@@ -188,10 +104,12 @@ export function connectLive() {
     socket.onopen = () => {
       attempts = 0
       update({ connection: "open" })
+      if (dropped) refreshMessages()
     }
     socket.onmessage = (message) => receive(JSON.parse(message.data))
     socket.onclose = () => {
       if (stopped) return
+      dropped = true
       update({ connection: "closed" })
       retryTimer = window.setTimeout(
         open,
@@ -210,5 +128,4 @@ export function connectLive() {
 
 export function clearLive() {
   update(EMPTY)
-  sessionStorage.removeItem(STORAGE_KEY)
 }

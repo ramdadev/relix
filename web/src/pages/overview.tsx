@@ -8,6 +8,7 @@ import {
   SendIcon,
   SmartphoneIcon,
   TriangleAlertIcon,
+  UsersIcon,
   WebhookIcon,
 } from "lucide-react"
 import { Link } from "react-router"
@@ -38,9 +39,15 @@ import {
   ItemTitle,
 } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useAllChats } from "@/lib/chats"
 import { devicePath, preferredDevice } from "@/lib/current-device"
-import { deviceName, formatNumber, formatPhone, formatTime } from "@/lib/format"
-import { useLive } from "@/lib/live"
+import {
+  deviceName,
+  formatNumber,
+  formatPhone,
+  formatWhen,
+  isGroupJid,
+} from "@/lib/format"
 import { messagePreview } from "@/lib/message-preview"
 import { useDevices, useMetrics } from "@/lib/queries"
 import type { Tone } from "@/lib/tone"
@@ -176,7 +183,7 @@ export default function OverviewPage() {
           </CardContent>
         </Card>
 
-        <RecentMessages />
+        <RecentMessages devices={devices.data ?? []} />
       </div>
     </Page>
   )
@@ -254,25 +261,25 @@ function QuickActions({ device }: { device: Device }) {
   )
 }
 
-function RecentMessages() {
-  const messages = useLive((live) => live.messages)
-  const recent = Object.entries(messages)
-    .flatMap(([deviceId, items]) =>
-      items.map((item) => ({ deviceId, ...item }))
-    )
-    .toSorted((a, b) => Date.parse(b.time) - Date.parse(a.time))
-    .slice(0, RECENT_LIMIT)
+function RecentMessages({ devices }: { devices: Device[] }) {
+  const { chats, isPending } = useAllChats(devices.map(({ id }) => id))
+  const recent = chats.slice(0, RECENT_LIMIT)
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>Recent messages</CardTitle>
         <CardDescription>
-          What came in and went out while this tab was open.
+          The latest message of each chat, from all your numbers.
         </CardDescription>
       </CardHeader>
       <CardContent>
-        {recent.length === 0 ? (
+        {isPending && recent.length === 0 ? (
+          <div className="flex flex-col gap-3" aria-busy="true">
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+          </div>
+        ) : recent.length === 0 ? (
           <EmptyState
             icon={ActivityIcon}
             title="Nothing yet"
@@ -280,52 +287,54 @@ function RecentMessages() {
           />
         ) : (
           <ItemGroup className="has-data-[size=sm]:gap-1">
-            {recent.map((message) => (
-              <Item
-                key={`${message.deviceId}-${message.id}`}
-                size="sm"
-                render={
-                  <Link
-                    to={devicePath(
-                      message.deviceId,
-                      `inbox/${encodeURIComponent(message.chat)}`
-                    )}
-                  />
-                }
-              >
-                <ItemMedia>
-                  <ContactAvatar
-                    jid={message.fromMe ? message.chat : message.sender}
-                    name={
-                      message.fromMe
-                        ? formatPhone(message.chat)
-                        : message.senderName || formatPhone(message.sender)
-                    }
-                  />
-                </ItemMedia>
-                <ItemContent className="min-w-0">
-                  <ItemTitle>
-                    {message.fromMe
-                      ? `To ${formatPhone(message.chat)}`
-                      : message.senderName || formatPhone(message.sender)}
-                  </ItemTitle>
-                  <ItemDescription className="truncate">
-                    {messagePreview(message)}
-                  </ItemDescription>
-                </ItemContent>
-                <ItemActions className="text-xs text-muted-foreground tabular-nums">
-                  {message.fromMe ? (
-                    <ArrowUpRightIcon className="size-4" aria-label="Sent" />
-                  ) : (
-                    <ArrowDownLeftIcon
-                      className="size-4"
-                      aria-label="Received"
+            {recent.map(({ deviceId, chat, name, last_message: message }) => {
+              const title =
+                name || (isGroupJid(chat) ? "Group" : formatPhone(chat))
+              return (
+                <Item
+                  key={`${deviceId}-${chat}`}
+                  size="sm"
+                  render={
+                    <Link
+                      to={devicePath(
+                        deviceId,
+                        `inbox/${encodeURIComponent(chat)}`
+                      )}
                     />
-                  )}
-                  {formatTime(message.time)}
-                </ItemActions>
-              </Item>
-            ))}
+                  }
+                >
+                  <ItemMedia>
+                    <ContactAvatar
+                      jid={chat}
+                      name={title}
+                      icon={isGroupJid(chat) ? UsersIcon : undefined}
+                    />
+                  </ItemMedia>
+                  <ItemContent className="min-w-0">
+                    <ItemTitle className="max-w-full">
+                      <span className="truncate">{title}</span>
+                    </ItemTitle>
+                    <ItemDescription className="truncate">
+                      {isGroupJid(chat) &&
+                        message.sender_name &&
+                        `${message.sender_name}: `}
+                      {messagePreview(message)}
+                    </ItemDescription>
+                  </ItemContent>
+                  <ItemActions className="text-xs text-muted-foreground tabular-nums">
+                    {message.from_me ? (
+                      <ArrowUpRightIcon className="size-4" aria-label="Sent" />
+                    ) : (
+                      <ArrowDownLeftIcon
+                        className="size-4"
+                        aria-label="Received"
+                      />
+                    )}
+                    {formatWhen(message.time)}
+                  </ItemActions>
+                </Item>
+              )
+            })}
           </ItemGroup>
         )}
       </CardContent>

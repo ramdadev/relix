@@ -36,7 +36,7 @@ The top bar shows which number you are working with. Use it to switch numbers, c
 |------|----------|
 | Overview | Connection state, message and webhook counters, shortcuts to common tasks, recent messages |
 | Devices | Link a number by QR code or pairing code, label it, reconnect, remove |
-| Inbox | Live chat: reply, react, edit, delete, star, pin, forward, mark as read, download media |
+| Inbox | Saved chats, updated live: reply, react, edit, delete, star, pin, forward, mark as read, download media, load older messages |
 | Send message | Text, image, video, audio, document, sticker, location, contact, poll, mention, buttons |
 | Broadcast | Send one text to many numbers |
 | Scheduled & queue | Create, follow and cancel scheduled or queued messages |
@@ -49,6 +49,19 @@ The top bar shows which number you are working with. Use it to switch numbers, c
 | AI auto-reply | Set up and test automatic answers, switch them on or off per number |
 | API playground | Try every API endpoint, watch live events, copy cURL, JavaScript or Python code |
 
+## Message history
+
+Relix saves the messages of each linked number, so the inbox is still there after a restart. That includes messages sent from the phone, through the API and by the AI.
+
+- **When you link a number**, the phone also sends its recent chats. How far back they go is up to WhatsApp. A number you linked with a version before 1.2.0 has to be removed and linked again to get them.
+- **Load older messages**, at the top of a chat, shows older saved messages first and then asks the phone for more. The phone has to be online, and usually only continues from messages it sent when the number was linked. If it sends nothing, remove the number and link it again.
+- **The clock button** in the inbox sets how long messages are kept: 30 days unless you change it, or forever. You can also turn saving off, which deletes everything saved. New messages then stay in memory for a day at most.
+- **Photos, videos and files aren't saved**, only the information needed to download them from WhatsApp. After a while WhatsApp deletes them, and they open only on the phone.
+- **Not saved:** status updates, channels, and the content of view-once messages. Disappearing messages disappear here too.
+- **Deleting** a message or chat on the phone removes it here. Removing a number deletes its messages from Relix.
+
+What people write is stored encrypted. See [Encryption](configuration.md#encryption) for what that covers and how to keep the key safe.
+
 ## API playground
 
 **Developer → API playground** lists every endpoint from the server's own `/openapi.json`, so it always matches the version you run. Pick one, adjust the values, and send it.
@@ -60,9 +73,8 @@ The top bar shows which number you are working with. Use it to switch numbers, c
 
 ## Good to know
 
-- **The inbox has no history.** Relix doesn't store messages, so the inbox only shows what arrives while the tab is open. Messages sent from a phone or through the API don't appear.
 - **Broadcasts need the page open.** Closing the tab ends the request and stops the remaining sends.
-- **Actions on received messages** (star, pin, forward, download) use the server's in-memory cache of the last 200 messages per device, which is emptied on restart.
+- **Forward and download** work for as long as Relix has the message.
 - **Reverse proxies** must forward WebSocket upgrades on `/ws`, or live updates won't arrive.
 
 ## Building

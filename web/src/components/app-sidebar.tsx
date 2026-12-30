@@ -16,7 +16,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { devicePath } from "@/lib/current-device"
-import { lastReadAt, useLive } from "@/lib/live"
+import { useChats } from "@/lib/chats"
 import {
   NUMBER_GROUPS,
   SERVER_PAGES,
@@ -24,21 +24,11 @@ import {
   useCurrentPlace,
 } from "@/lib/navigation"
 
-function useUnread(deviceId: string | undefined) {
-  return useLive((live) => {
-    if (!deviceId) return 0
-    return (live.messages[deviceId] ?? []).filter(
-      (message) =>
-        !message.fromMe &&
-        message.time > lastReadAt(live, deviceId, message.chat)
-    ).length
-  })
-}
-
 export function AppSidebar() {
   const { pathname, deviceId, page } = useCurrentPlace()
   const { setOpenMobile } = useSidebar()
-  const unread = useUnread(deviceId)
+  const { data: chats = [] } = useChats(deviceId)
+  const unread = chats.reduce((total, chat) => total + chat.unread, 0)
 
   return (
     <Sidebar collapsible="icon">

@@ -2,6 +2,7 @@ relix
 *.db
 *.db-shm
 *.db-wal
+*.key
 relix.yaml
 .env
 .claude/

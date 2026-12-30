@@ -77,6 +77,18 @@ export function formatDay(iso: string) {
     : dateFormat.format(day)
 }
 
+const shortDateFormat = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "short",
+})
+
+/** The time for today, the date for anything older. */
+export function formatWhen(iso: string) {
+  const date = new Date(iso)
+  return date.toDateString() === new Date().toDateString()
+    ? timeFormat.format(date)
+    : shortDateFormat.format(date)
+}
+
 export const formatNumber = (value: number) =>
   new Intl.NumberFormat().format(value)
 

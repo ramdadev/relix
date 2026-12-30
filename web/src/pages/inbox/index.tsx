@@ -29,7 +29,7 @@ export default function InboxPage() {
           <EmptyState
             icon={MessagesSquareIcon}
             title="Pick a conversation"
-            description="Relix doesn't store message history. You'll see what arrives while this tab is open."
+            description="Choose one on the left, or start a new chat."
           />
         )}
       </div>

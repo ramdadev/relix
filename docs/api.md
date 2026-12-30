@@ -63,9 +63,13 @@ new WebSocket("wss://relix.example.com/ws", ["relix", `key.${key}`])
 **Event types:**
 - `message` — incoming message (same schema as webhook payload)
 - `presence` — presence update from a contact
+- `chat` — a [saved message](#message-history) is new or changed (sent, received, edited, reacted to, revoked, starred, pinned); `message` holds it as in [Read a Chat](#read-a-chat)
+- `chats` — the chats of a number changed as a whole, so load them again. `read` names the chat when only its unread count was reset; without `device_id` it concerns all numbers
+- `history` — the phone answered a [request for older messages](#get-older-messages-from-the-phone); `added` is how many were new, and `status` what the phone says it has left: `more`, `end`, `no_access` (it has more but won't share them), or empty when it doesn't say
 
 ```json
 {"event": "presence", "device_id": "628123456789", "from": "628987654321", "available": true}
+{"event": "history", "device_id": "628123456789", "chats": ["628987654321@s.whatsapp.net"], "added": 50, "status": "more"}
 ```
 
 ---
@@ -190,6 +194,8 @@ Response: `{"device_id": "628123456789", "label": "Online store"}`
 ```
 DELETE /api/devices/{id}
 ```
+
+Signs out of the WhatsApp account and deletes the number's saved messages from Relix.
 
 Response: `204 No Content`
 
@@ -653,7 +659,101 @@ Content-Type: application/json
 GET /api/devices/{id}/message/{msg_id}/download
 ```
 
-Downloads media from a received message (cached in memory, up to 200 messages per device). Returns raw bytes with the appropriate `Content-Type`.
+Downloads the photo, video, audio, sticker or file of a message, for as long as Relix has that message ([Message History](#message-history)). Returns raw bytes with the appropriate `Content-Type`. WhatsApp deletes files after a while; the request then fails.
+
+---
+
+## Message History
+
+Chats are saved, [encrypted](configuration.md#encryption), for 30 days unless you [change that](#keep-messages-longer-or-shorter). Status updates and channels are not saved.
+
+### List Chats
+
+```
+GET /api/devices/{id}/chats
+```
+
+```json
+{
+  "chats": [
+    {
+      "chat": "628111222333@s.whatsapp.net",
+      "name": "Budi",
+      "unread": 1,
+      "last_message": {
+        "id": "3EB0C767D26A1B2E4F",
+        "chat": "628111222333@s.whatsapp.net",
+        "sender": "628111222333@s.whatsapp.net",
+        "sender_name": "Budi",
+        "from_me": false,
+        "type": "text",
+        "text": "Is size 42 still available?",
+        "time": "2026-01-15T09:00:00Z"
+      }
+    }
+  ]
+}
+```
+
+The most recent chat comes first, up to 1000 chats. `name` is missing for groups and for people without a known name.
+
+### Read a Chat
+
+```
+GET /api/devices/{id}/chats/{jid}/messages?limit=50
+```
+
+`jid` is a phone number or a full JID such as `120363000000000001@g.us`. Returns the latest messages in the order they were sent:
+
+```json
+{ "messages": [ ... ], "has_more": true }
+```
+
+While `has_more` is `true`, get the ones before that by passing the `id` of the first message as `before`. `limit` can be up to 200.
+
+| Field | Description |
+|-------|-------------|
+| `type` | `text`, `image`, `video`, `audio`, `document`, `sticker`, `location`, `contact` or `poll` |
+| `text` | The text or caption; the file name of a document without a caption; the details of a location, contact or poll |
+| `media_mime` | Type of the attached file. [Download it](#download-media) with the message `id` |
+| `quoted` | Text of the message this one replies to |
+| `reactions` | List of `{"sender", "emoji"}` |
+| `edited`, `revoked`, `starred`, `pinned` | Only present when `true`. A revoked message has no text |
+
+### Mark a Chat as Read
+
+```
+POST /api/devices/{id}/chats/{jid}/read
+```
+
+Resets `unread` in Relix only. To send a read receipt, use [Mark as Read](#mark-as-read), which resets it too.
+
+### Get Older Messages From the Phone
+
+```
+POST /api/devices/{id}/chats/{jid}/history
+```
+
+Asks the phone for about 50 messages from before the oldest saved one. Returns `202` at once. The phone answers later, and only while it is online; the `history` event on the [WebSocket](#websocket-events) tells when. Returns `409` when the chat has no saved message to look back from. Messages older than the retention period are not saved.
+
+Phones usually only continue from messages they sent when the number was linked. For a number linked before version 1.2.0, `added` stays `0` until you remove it and link it again.
+
+### Keep Messages Longer or Shorter
+
+```
+GET /api/history
+PUT /api/history
+Content-Type: application/json
+
+{ "save": true, "days": 90 }
+```
+
+Needs the global key and applies to all numbers. Fields you leave out keep their value.
+
+| Field | Description |
+|-------|-------------|
+| `days` | Delete messages older than this, at once and from then on (default: `30`, `0` = never) |
+| `save` | `false` deletes everything saved and keeps new messages in memory for a day at most (default: `true`) |
 
 ---
 

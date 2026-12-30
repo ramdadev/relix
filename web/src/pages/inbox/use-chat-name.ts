@@ -1,21 +1,17 @@
+import { useChats } from "@/lib/chats"
 import { formatPhone, isGroupJid } from "@/lib/format"
-import { useMessages } from "@/lib/live"
 import { useGroups } from "@/lib/queries"
 
-/** Returns a function that names a chat from what this session knows about it. */
+/** Returns a function that names a chat: the contact, the group, or the number. */
 export function useChatName(deviceId: string) {
-  const messages = useMessages(deviceId)
-  const hasGroup = messages.some((message) => isGroupJid(message.chat))
+  const { data: chats = [] } = useChats(deviceId)
+  const hasGroup = chats.some(({ chat }) => isGroupJid(chat))
   const groups = useGroups(deviceId, hasGroup)
 
-  return (chat: string) => {
-    if (chat === "status@broadcast") return "Status updates"
-    if (isGroupJid(chat)) {
-      return groups.data?.find((group) => group.JID === chat)?.Name ?? "Group"
+  return (jid: string) => {
+    if (isGroupJid(jid)) {
+      return groups.data?.find((group) => group.JID === jid)?.Name ?? "Group"
     }
-    const named = messages.findLast(
-      (message) => message.chat === chat && message.senderName
-    )
-    return named?.senderName ?? formatPhone(chat)
+    return chats.find(({ chat }) => chat === jid)?.name || formatPhone(jid)
   }
 }

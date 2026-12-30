@@ -1,15 +1,18 @@
-import type { ChatMessage } from "@/lib/live"
+import type { ChatMessage } from "@/lib/types"
 
-const MEDIA_LABEL = {
+export const TYPE_LABEL = {
+  text: "Message",
   image: "Photo",
-  audio: "Audio",
   video: "Video",
+  audio: "Audio",
   document: "Document",
+  sticker: "Sticker",
+  location: "Location",
+  contact: "Contact",
+  poll: "Poll",
 }
 
 export function messagePreview(message: ChatMessage) {
   if (message.revoked) return "Deleted message"
-  return (
-    message.text || (message.mediaType ? MEDIA_LABEL[message.mediaType] : "")
-  )
+  return message.text || TYPE_LABEL[message.type]
 }

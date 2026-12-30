@@ -1,27 +1,26 @@
 import {
   ArrowLeftIcon,
-  EllipsisIcon,
-  KeyboardIcon,
-  KeyboardOffIcon,
+  HistoryIcon,
+  InfoIcon,
   MessageSquareIcon,
   PaperclipIcon,
   SendHorizontalIcon,
   UsersIcon,
   XIcon,
 } from "lucide-react"
-import { Fragment, useEffect, useState } from "react"
+import {
+  Component,
+  createRef,
+  Fragment,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import { Link } from "react-router"
 
 import { ContactAvatar } from "@/components/contact-avatar"
-import { EmptyState } from "@/components/query-state"
+import { EmptyState, QueryState } from "@/components/query-state"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import {
   InputGroup,
   InputGroupAddon,
@@ -40,17 +39,14 @@ import {
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller"
 import { Spinner } from "@/components/ui/spinner"
+import { deviceApi } from "@/lib/api"
+import { threadKey, useChats, useThread } from "@/lib/chats"
 import { devicePath } from "@/lib/current-device"
 import { canSendTo, formatDay, formatPhone, isGroupJid } from "@/lib/format"
-import {
-  addSentMessage,
-  markChatRead,
-  useLive,
-  useMessages,
-  type ChatMessage,
-} from "@/lib/live"
+import { historyAnswer, useLive } from "@/lib/live"
 import { messagePreview } from "@/lib/message-preview"
-import { useAction, useDeviceApi } from "@/lib/queries"
+import { useAction, useDeviceApi, useHistorySettings } from "@/lib/queries"
+import type { ChatMessage } from "@/lib/types"
 import { MessageRow } from "@/pages/inbox/message-row"
 import { useChatName } from "@/pages/inbox/use-chat-name"
 
@@ -68,7 +64,7 @@ function groupMessages(messages: ChatMessage[]) {
     if (
       run?.day === day &&
       last?.sender === message.sender &&
-      last.fromMe === message.fromMe &&
+      last.from_me === message.from_me &&
       Date.parse(message.time) - Date.parse(last.time) < GROUP_GAP
     ) {
       run.messages.push(message)
@@ -79,55 +75,90 @@ function groupMessages(messages: ChatMessage[]) {
   return runs
 }
 
-export function Thread({ deviceId, chat }: { deviceId: string; chat: string }) {
-  const allMessages = useMessages(deviceId)
-  const messages = allMessages.filter((message) => message.chat === chat)
-  const name = useChatName(deviceId)(chat)
-  const [replyTo, setReplyTo] = useState<ChatMessage>()
-  const lastTime = messages.findLast((message) => !message.fromMe)?.time
+const isVisible = () => document.visibilityState === "visible"
+
+function onVisibilityChange(listener: () => void) {
+  document.addEventListener("visibilitychange", listener)
+  return () => document.removeEventListener("visibilitychange", listener)
+}
+
+/** Resets the unread count while the chat is on screen. */
+function useReadChat(deviceId: string, chat: string) {
+  const { data: chats } = useChats(deviceId)
+  const unread = chats?.find((item) => item.chat === chat)?.unread ?? 0
+  const visible = useSyncExternalStore(onVisibilityChange, isVisible)
 
   useEffect(() => {
-    if (lastTime) markChatRead(deviceId, chat, lastTime)
-  }, [deviceId, chat, lastTime])
+    if (!unread || !visible) return
+    deviceApi(deviceId)
+      .readChat(chat)
+      .catch(() => {
+        // The count stays; the next message or visit tries again.
+      })
+  }, [deviceId, chat, unread, visible])
+}
+
+export function Thread({ deviceId, chat }: { deviceId: string; chat: string }) {
+  const thread = useThread(deviceId, chat)
+  const name = useChatName(deviceId)(chat)
+  const [replyTo, setReplyTo] = useState<ChatMessage>()
+  useReadChat(deviceId, chat)
 
   return (
     <div className="flex h-full flex-col">
       <ThreadHeader deviceId={deviceId} chat={chat} name={name} />
       <div className="min-h-0 flex-1 bg-card">
-        {messages.length === 0 ? (
-          <EmptyState
-            icon={MessageSquareIcon}
-            title="No messages in this session"
-            description="Earlier messages aren't available. New ones appear here."
-          />
-        ) : (
+        {thread.data?.length ? (
           <MessageScrollerProvider autoScroll defaultScrollPosition="end">
             <MessageScroller>
-              <MessageScrollerViewport>
+              <MessageScrollerViewport preserveScrollOnPrepend={false}>
                 <MessageScrollerContent className="gap-6 p-4">
-                  {groupMessages(messages).map(({ day, newDay, messages }) => (
-                    <Fragment key={messages[0].id}>
-                      {newDay && (
-                        <MessageScrollerItem messageId={`day-${day}`}>
-                          <Marker variant="separator">
-                            <MarkerContent>{day}</MarkerContent>
-                          </Marker>
+                  <MessageScrollerItem messageId="older">
+                    <KeepPosition firstId={thread.data[0].id}>
+                      <OlderMessages
+                        deviceId={deviceId}
+                        chat={chat}
+                        thread={thread}
+                      />
+                    </KeepPosition>
+                  </MessageScrollerItem>
+                  {groupMessages(thread.data).map(
+                    ({ day, newDay, messages }) => (
+                      <Fragment key={messages[0].id}>
+                        {newDay && (
+                          <MessageScrollerItem messageId={`day-${day}`}>
+                            <Marker variant="separator">
+                              <MarkerContent>{day}</MarkerContent>
+                            </Marker>
+                          </MessageScrollerItem>
+                        )}
+                        <MessageScrollerItem messageId={messages[0].id}>
+                          <MessageRow
+                            deviceId={deviceId}
+                            messages={messages}
+                            onReply={setReplyTo}
+                          />
                         </MessageScrollerItem>
-                      )}
-                      <MessageScrollerItem messageId={messages[0].id}>
-                        <MessageRow
-                          deviceId={deviceId}
-                          messages={messages}
-                          onReply={setReplyTo}
-                        />
-                      </MessageScrollerItem>
-                    </Fragment>
-                  ))}
+                      </Fragment>
+                    )
+                  )}
                 </MessageScrollerContent>
               </MessageScrollerViewport>
               <MessageScrollerButton />
             </MessageScroller>
           </MessageScrollerProvider>
+        ) : (
+          <div className="h-full p-4">
+            <QueryState query={thread} rows={5}>
+              {() => (
+                <EmptyState
+                  icon={MessageSquareIcon}
+                  title="No messages yet"
+                  description="Relix has nothing from this chat. New messages appear here."
+                />
+              )}
+            </QueryState>
+          </div>
         )}
       </div>
       {canSendTo(chat) ? (
@@ -146,6 +177,125 @@ export function Thread({ deviceId, chat }: { deviceId: string; chat: string }) {
   )
 }
 
+/**
+ * Keeps what you are reading in place when older messages are added above it. The scroller
+ * can't, because the first group and its date change along. Only a class can measure the page
+ * right before it is updated.
+ */
+class KeepPosition extends Component<{
+  firstId: string
+  children: React.ReactNode
+}> {
+  root = createRef<HTMLDivElement>()
+
+  viewport() {
+    return this.root.current?.closest("[data-slot=message-scroller-viewport]")
+  }
+
+  getSnapshotBeforeUpdate(previous: { firstId: string }) {
+    const viewport = this.viewport()
+    if (!viewport || previous.firstId === this.props.firstId) return null
+    return viewport.scrollHeight - viewport.scrollTop
+  }
+
+  componentDidUpdate(_props: unknown, _state: unknown, toEnd: number | null) {
+    const viewport = this.viewport()
+    if (viewport && toEnd !== null) {
+      viewport.scrollTop = viewport.scrollHeight - toEnd
+    }
+  }
+
+  render() {
+    return <div ref={this.root}>{this.props.children}</div>
+  }
+}
+
+// The server asks a second time when the first request brings nothing.
+const PHONE_TIMEOUT = 45_000
+
+/** Loads earlier messages: first the stored ones, then from the phone. */
+function OlderMessages({
+  deviceId,
+  chat,
+  thread,
+}: {
+  deviceId: string
+  chat: string
+  thread: ReturnType<typeof useThread>
+}) {
+  const device = useDeviceApi(deviceId)
+  const settings = useHistorySettings()
+  const [asking, setAsking] = useState(false)
+  const [note, setNote] = useState<string>()
+
+  async function askPhone() {
+    // Listen first, so a quick answer isn't missed.
+    const waiting = new AbortController()
+    const answer = historyAnswer(deviceId, chat, waiting.signal)
+    try {
+      await device.requestHistory(chat)
+      window.setTimeout(() => waiting.abort(), PHONE_TIMEOUT)
+      return await answer
+    } finally {
+      waiting.abort()
+    }
+  }
+
+  async function load() {
+    setNote(undefined)
+    if (thread.hasNextPage) {
+      await thread.fetchNextPage()
+      return
+    }
+    setAsking(true)
+    try {
+      const answer = await askPhone()
+      if (!answer) {
+        setNote("The phone didn't answer. Check that it's online, then retry.")
+      } else if (answer.added === 0) {
+        const { save, days } = settings.data ?? { save: true, days: 0 }
+        setNote(
+          !save
+            ? "Nothing to add. Message history is off, so older messages aren't kept."
+            : days > 0
+              ? `Nothing to add. Relix keeps messages for ${days === 1 ? "1 day" : `${days} days`}. To load older ones, choose a longer time with the clock button in the inbox.`
+              : answer.status === "no_access"
+                ? "The phone has older messages, but doesn't share them with linked devices."
+                : answer.status === "end"
+                  ? "The phone has no older messages."
+                  : "The phone sent no older messages. To get them, remove this number in Devices and link it again."
+        )
+      } else {
+        await thread.refetch() // finds out that there is a next page now
+        await thread.fetchNextPage()
+      }
+    } catch (error) {
+      setNote(error instanceof Error ? error.message : "That didn't work.")
+    } finally {
+      setAsking(false)
+    }
+  }
+
+  const pending = asking || thread.isFetchingNextPage
+  return (
+    <div className="flex flex-col items-center gap-2 text-center">
+      <Button variant="outline" size="sm" disabled={pending} onClick={load}>
+        {pending ? (
+          <Spinner data-icon="inline-start" />
+        ) : (
+          <HistoryIcon data-icon="inline-start" />
+        )}
+        {asking ? "Asking the phone…" : "Load older messages"}
+      </Button>
+      {note && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {note}
+        </p>
+      )}
+    </div>
+  )
+}
+
 function ThreadHeader({
   deviceId,
   chat,
@@ -155,12 +305,8 @@ function ThreadHeader({
   chat: string
   name: string
 }) {
-  const device = useDeviceApi(deviceId)
   const presence = useLive(
     (live) => live.presence[deviceId]?.[chat.split("@")[0]]
-  )
-  const typing = useAction((action: "composing" | "paused") =>
-    device.setTyping(chat, action)
   )
 
   const phone = formatPhone(chat)
@@ -199,47 +345,21 @@ function ThreadHeader({
           </ItemDescription>
         )}
       </ItemContent>
-      {canSendTo(chat) && (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Chat actions"
-              />
-            }
-          >
-            <EllipsisIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-48">
-            <DropdownMenuGroup>
-              {isGroupJid(chat) && (
-                <DropdownMenuItem
-                  render={
-                    <Link
-                      to={devicePath(
-                        deviceId,
-                        `groups/${encodeURIComponent(chat)}`
-                      )}
-                    />
-                  }
-                >
-                  <UsersIcon />
-                  Group details
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onClick={() => typing.mutate("composing")}>
-                <KeyboardIcon />
-                Show “typing…”
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => typing.mutate("paused")}>
-                <KeyboardOffIcon />
-                Stop “typing…”
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+      {isGroupJid(chat) && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Group details"
+          title="Group details"
+          render={
+            <Link
+              to={devicePath(deviceId, `groups/${encodeURIComponent(chat)}`)}
+            />
+          }
+          nativeButton={false}
+        >
+          <InfoIcon />
+        </Button>
       )}
     </header>
   )
@@ -267,11 +387,8 @@ function Composer({
         quoted_sender: replyTo?.sender,
       }),
     {
-      onSuccess: ({ message_id }, message) => {
-        addSentMessage(deviceId, chat, message_id, {
-          text: message,
-          quoted: replyTo && messagePreview(replyTo),
-        })
+      invalidate: [threadKey(deviceId, chat)],
+      onSuccess: () => {
         setText("")
         onReplyDone()
       },

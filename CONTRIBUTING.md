@@ -6,7 +6,7 @@ Thanks for helping out. Bug reports, ideas, documentation fixes and code are all
 
 [Open an issue](https://github.com/ramdadev/relix/issues/new/choose). For a larger change, do this before you write code, so we can agree on the approach first.
 
-**Never post** your `relix.db`, API keys, phone numbers, QR codes or pairing codes. Anyone with your `relix.db` can use your linked WhatsApp accounts. Check logs and screenshots for these before you share them.
+**Never post** your `relix.db`, `relix.key`, API keys, phone numbers, QR codes or pairing codes. Anyone with your `relix.db` can use your linked WhatsApp accounts. Check logs and screenshots for these before you share them.
 
 Found a security problem? Don't open a public issue. See [SECURITY.md](SECURITY.md).
 
@@ -47,7 +47,7 @@ Use a spare number if you test with a real WhatsApp account. WhatsApp can restri
 
 **API endpoints.** A new or changed endpoint also needs an entry in `internal/server/openapi.go`, which feeds the API playground and Swagger UI, and in `docs/api.md`.
 
-**Database.** Relix supports SQLite and PostgreSQL. Write queries with `?` and pass them through `m.rewrite(...)`.
+**Database.** Relix supports SQLite and PostgreSQL. Write queries with `?` and pass them through `m.rewrite(...)`. Encrypt what people write with `m.vault` before storing it.
 
 **Dashboard.** Use the shadcn/ui components in `web/src/components/ui` instead of plain HTML controls. Check your change in light and dark mode, and on a phone-sized screen.
 

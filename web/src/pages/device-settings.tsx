@@ -287,13 +287,14 @@ function RemoveCard() {
       <CardHeader>
         <CardTitle>Remove this number</CardTitle>
         <CardDescription>
-          Signs the server out of the account. You can link it again later.
+          Signs the server out of the account and deletes its messages from
+          Relix.
         </CardDescription>
         <CardAction>
           <ConfirmDialog
             trigger={<Button variant="destructive">Remove</Button>}
             title={`Remove ${device?.label || formatPhone(deviceId)}?`}
-            description="This signs the server out of the account. To use the number again, you'll have to link it again."
+            description="This signs the server out of the account and deletes its messages from Relix. They stay on the phone. To use the number again, you'll have to link it again."
             action="Remove"
             onConfirm={() => remove.mutateAsync()}
           />

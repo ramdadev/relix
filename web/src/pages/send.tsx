@@ -47,18 +47,12 @@ import {
   normalizeRecipient,
   parsePhoneList,
   recipientError,
-  toJid,
 } from "@/lib/format"
 import { toSticker } from "@/lib/image"
-import { addSentMessage, type ChatMessage } from "@/lib/live"
 import { useAction, useDeviceApi } from "@/lib/queries"
 
 type DeviceApi = ReturnType<typeof deviceApi>
-type Sent = {
-  id?: string
-  content: Pick<ChatMessage, "text" | "mediaType">
-}
-type SendFn = (api: DeviceApi, to: string) => Promise<Sent>
+type SendFn = (api: DeviceApi, to: string) => Promise<unknown>
 
 /** Each form renders its own fields and calls `submit` with how to send them. */
 type FormProps = {
@@ -172,10 +166,7 @@ export default function SendPage() {
 
   const send = useAction((run: SendFn) => run(device, recipient), {
     success: "Message sent",
-    onSuccess: ({ id, content }) => {
-      addSentMessage(deviceId, toJid(recipient), id, content)
-      setFormKey((key) => key + 1)
-    },
+    onSuccess: () => setFormKey((key) => key + 1),
   })
 
   return (
@@ -303,8 +294,7 @@ function TextForm({ submit, footer }: FormProps) {
       onSubmit={(field) => {
         const message = field("message")
         submit(async (api, phone) => {
-          const { message_id } = await api.sendText({ phone, message })
-          return { id: message_id, content: { text: message } }
+          await api.sendText({ phone, message })
         })
       }}
     >
@@ -327,11 +317,7 @@ function CaptionedMediaForm({
         if (!source) return
         const caption = field("caption")
         submit(async (api, phone) => {
-          const sent = await api.sendMedia(kind, phone, source, { caption })
-          return {
-            id: sent.message_id,
-            content: { text: caption, mediaType: kind },
-          }
+          await api.sendMedia(kind, phone, source, { caption })
         })
       }}
     >
@@ -359,8 +345,7 @@ function AudioForm({ submit, footer }: FormProps) {
       onSubmit={() => {
         if (!source) return
         submit(async (api, phone) => {
-          const sent = await api.sendMedia("audio", phone, source, { ptt })
-          return { id: sent.message_id, content: { mediaType: "audio" } }
+          await api.sendMedia("audio", phone, source, { ptt })
         })
       }}
     >
@@ -388,17 +373,10 @@ function DocumentForm({ submit, footer }: FormProps) {
         const caption = field("caption")
         const filename = field("filename")
         submit(async (api, phone) => {
-          const sent = await api.sendMedia("document", phone, source, {
+          await api.sendMedia("document", phone, source, {
             caption,
             filename,
           })
-          return {
-            id: sent.message_id,
-            content: {
-              text: caption || filename || source.file?.name,
-              mediaType: "document",
-            },
-          }
         })
       }}
     >
@@ -425,8 +403,7 @@ function StickerForm({ submit, footer }: FormProps) {
           const sticker = source.file
             ? { file: await toSticker(source.file) }
             : source
-          const sent = await api.sendMedia("sticker", phone, sticker)
-          return { id: sent.message_id, content: { text: "Sticker" } }
+          await api.sendMedia("sticker", phone, sticker)
         })
       }}
     >
@@ -452,13 +429,7 @@ function LocationForm({ submit, footer }: FormProps) {
           address: field("address"),
         }
         submit(async (api, phone) => {
-          const { message_id } = await api.sendLocation({ phone, ...body })
-          return {
-            id: message_id,
-            content: {
-              text: `Location: ${name || `${body.latitude}, ${body.longitude}`}`,
-            },
-          }
+          await api.sendLocation({ phone, ...body })
         })
       }}
     >
@@ -499,15 +470,11 @@ function ContactForm({ submit, footer }: FormProps) {
         const contact_name = field("name")
         const contact_phone = normalizeRecipient(phone)
         submit(async (api, to) => {
-          const { message_id } = await api.sendContact({
+          await api.sendContact({
             phone: to,
             contact_name,
             contact_phone,
           })
-          return {
-            id: message_id,
-            content: { text: `Contact: ${contact_name}` },
-          }
         })
       }}
     >
@@ -535,13 +502,12 @@ function PollForm({ submit, footer }: FormProps) {
       onSubmit={(field) => {
         const question = field("question")
         submit(async (api, phone) => {
-          const { message_id } = await api.sendPoll({
+          await api.sendPoll({
             phone,
             question,
             options: trimmed,
             selectable_count: multiple ? 0 : 1,
           })
-          return { id: message_id, content: { text: `Poll: ${question}` } }
         })
       }}
     >
@@ -575,7 +541,6 @@ function MentionForm({ submit, footer }: FormProps) {
         const message = [text, ...missing.map((phone) => `@${phone}`)].join(" ")
         submit(async (api, group_jid) => {
           await api.sendMention({ group_jid, message, mentions: valid })
-          return { content: { text: message } }
         })
       }}
     >
@@ -613,7 +578,6 @@ function ButtonsForm({ submit, footer }: FormProps) {
             footer: field("footer"),
             buttons,
           })
-          return { content: { text: body } }
         })
       }}
     >

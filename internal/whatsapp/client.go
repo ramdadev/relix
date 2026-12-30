@@ -25,6 +25,7 @@ type chatHistory struct {
 }
 
 type device struct {
+	mgr             *Manager
 	id              string
 	label           string // guarded by Manager.mu
 	wac             *whatsmeow.Client
@@ -39,7 +40,10 @@ type device struct {
 	msgCache        map[string]*events.Message
 	histMu          sync.Mutex
 	history         map[string]*chatHistory // chat key -> history
-	aiReply         func(d *device, chat, sender types.JID, text string)
+	askMu           sync.Mutex
+	asked           map[string]historyRequest // what the phone was asked for, by request ID
+	askPhone        func(ctx context.Context, oldest *types.MessageInfo) (requestID string, err error)
+	aiReply         func(d *device, chat, sender types.JID, id, text string)
 	chatwootPost    func(ctx context.Context, phone, pushName, message string)
 	n8nPost         func(ctx context.Context, from, pushName, messageID, message string, ts time.Time)
 }
@@ -64,7 +68,8 @@ type webhookPayload struct {
 func (d *device) handleEvent(evt interface{}) {
 	switch v := evt.(type) {
 	case *events.Message:
-		if v.Info.IsFromMe {
+		if v.Info.IsFromMe { // sent from the phone or another linked device
+			d.record(context.Background(), v)
 			return
 		}
 
@@ -80,6 +85,7 @@ func (d *device) handleEvent(evt interface{}) {
 			}
 		}
 		d.msgMu.Unlock()
+		d.record(context.Background(), v)
 
 		sender := d.phoneJID(v.Info.Sender, v.Info.SenderAlt)
 		payload := webhookPayload{
@@ -156,7 +162,7 @@ func (d *device) handleEvent(evt interface{}) {
 			if v.Info.IsGroup {
 				chat = v.Info.Chat.ToNonAD()
 			}
-			go d.aiReply(d, chat, sender, payload.Message)
+			go d.aiReply(d, chat, sender, v.Info.ID, payload.Message)
 		}
 
 	case *events.Presence:
@@ -175,6 +181,9 @@ func (d *device) handleEvent(evt interface{}) {
 		if d.webhookURL != "" {
 			go d.postWebhook(presencePayload, data)
 		}
+
+	default:
+		d.handleHistoryEvent(evt)
 	}
 }
 

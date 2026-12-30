@@ -52,6 +52,14 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("DELETE /api/ai", rl(h.auth(h.resetAI)))
 	s.mux.HandleFunc("POST /api/ai/test", rl(h.auth(h.testAI)))
 
+	// message history
+	s.mux.HandleFunc("GET /api/history", rl(h.auth(h.getHistory)))
+	s.mux.HandleFunc("PUT /api/history", rl(h.auth(h.setHistory)))
+	s.mux.HandleFunc("GET /api/devices/{id}/chats", rl(h.authDevice(h.listChats)))
+	s.mux.HandleFunc("GET /api/devices/{id}/chats/{jid}/messages", rl(h.authDevice(h.listMessages)))
+	s.mux.HandleFunc("POST /api/devices/{id}/chats/{jid}/read", rl(h.authDevice(h.markChatRead)))
+	s.mux.HandleFunc("POST /api/devices/{id}/chats/{jid}/history", rl(h.authDevice(h.requestHistory)))
+
 	// devices (global-key only — no {id}, or destructive ops)
 	s.mux.HandleFunc("GET /api/devices", rl(h.auth(h.listDevices)))
 	s.mux.HandleFunc("POST /api/devices/pair", rl(h.auth(h.addDeviceWithPairing)))

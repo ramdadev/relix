@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/matramdans/relix/config"
 	"go.mau.fi/whatsmeow/types"
@@ -42,16 +43,23 @@ func newAIManager(t *testing.T, dsn string, cfg config.AIConfig) *Manager {
 func TestAIAnswer(t *testing.T) {
 	url, requests := fakeAI(t)
 	m := newAIManager(t, filepath.Join(t.TempDir(), "relix.db"), config.AIConfig{})
-	d := &device{id: "628111"}
-	budi := types.NewJID("628222", types.DefaultUserServer)
-	sari := types.NewJID("628333", types.DefaultUserServer)
-	group := types.NewJID("1203", types.GroupServer)
+	d := linkedDevice(m)
 
+	n := 0
+	record := func(chat, sender types.JID, text string) (id string) {
+		n++
+		id = fmt.Sprint("M", n)
+		d.record(t.Context(), incoming(id, chat, sender, time.Now(), textMessage(text)))
+		return id
+	}
 	ask := func(chat, sender types.JID, want string) {
 		t.Helper()
-		got, err := m.aiAnswer(t.Context(), d, chat, sender, "hi")
+		got, err := m.aiAnswer(t.Context(), d, chat, sender, record(chat, sender, "hi"), "hi")
 		if err != nil || got != want {
 			t.Errorf("answer in %s = %q, %v; want %q", chat, got, err, want)
+		}
+		if got != "" {
+			record(chat, own, got)
 		}
 	}
 	update := func(change func(*AISettings)) {

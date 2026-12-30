@@ -139,7 +139,7 @@ ai_reply:
 |-------|-------------|
 | `skip_groups` | Don't reply in group chats (default: `false`) |
 | `max_tokens` | Token limit per reply (default: `4096` for Claude, whose thinking counts towards it, otherwise `1024`) |
-| `max_history` | Messages to remember per person in each chat, including the AI's own (default: `20`) |
+| `max_history` | Messages the AI sees of each chat, including its own; in groups, per person (default: `20`) |
 | `history_ttl` | Seconds without a message before a conversation starts fresh (default: `3600` = 1 hour) |
 | `base_url` | Address of the service (`openai` provider only) |
 | `headers` | Extra HTTP headers sent with every AI request |
@@ -148,5 +148,6 @@ ai_reply:
 
 - Only text messages get a reply. Status updates and channels never do.
 - In a group, the reply goes to the group. Every text message there gets one, so leave groups off unless you want that.
-- The conversation is kept in memory and is forgotten when the server restarts.
+- In a private chat, the AI continues from the [saved messages](dashboard.md#message-history), also after a restart. That includes what you wrote yourself from the phone, the dashboard or the API, so it knows what a person already answered. Those messages are sent to your AI provider.
+- In a group, it remembers only its own exchange with each person, until the server restarts.
 - A failed reply is logged and not retried. Webhooks are not affected.

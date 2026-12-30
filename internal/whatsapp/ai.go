@@ -228,14 +228,14 @@ func (m *Manager) TryAI(ctx context.Context, s AISettings, turns []ai.Turn) (str
 }
 
 // replyWithAI answers an incoming text message when the settings say so.
-func (m *Manager) replyWithAI(d *device, chat, sender types.JID, text string) {
+func (m *Manager) replyWithAI(d *device, chat, sender types.JID, id, text string) {
 	ctx := context.Background()
-	reply, err := m.aiAnswer(ctx, d, chat, sender, text)
+	reply, err := m.aiAnswer(ctx, d, chat, sender, id, text)
 	if err == nil && reply == "" {
 		return
 	}
 	if err == nil {
-		_, err = d.wac.SendMessage(ctx, chat, &waE2E.Message{Conversation: proto.String(reply)})
+		_, err = d.send(ctx, chat, &waE2E.Message{Conversation: proto.String(reply)})
 	}
 
 	now := time.Now()
@@ -251,14 +251,25 @@ func (m *Manager) replyWithAI(d *device, chat, sender types.JID, text string) {
 	m.aiStatus.LastError, m.aiStatus.LastErrorAt = "", nil
 }
 
-// aiAnswer returns the reply to a message, or "" when it shouldn't get one. Each person has
-// their own history, also within a group.
-func (m *Manager) aiAnswer(ctx context.Context, d *device, chat, sender types.JID, text string) (string, error) {
+// aiAnswer returns the reply to a message, or "" when it shouldn't get one. A private chat
+// continues from its stored messages. In a group each person has their own history, in memory.
+func (m *Manager) aiAnswer(ctx context.Context, d *device, chat, sender types.JID, id, text string) (string, error) {
 	m.aiMu.RLock()
 	s, replier := m.ai, m.aiReplier
 	m.aiMu.RUnlock()
 	if !s.answers(d.id, chat) {
 		return "", nil
+	}
+
+	if chat.Server != types.GroupServer {
+		turns, err := m.recentTurns(ctx, d.number(), chat.String(), id, s.MaxHistory, time.Duration(s.HistoryTTL)*time.Second)
+		if err != nil {
+			slog.Warn("reading the conversation failed, answering without it", "device", d.id, "err", err)
+		}
+		if err != nil || len(turns) == 0 {
+			turns = []ai.Turn{{Role: "user", Content: text}}
+		}
+		return replier.Reply(ctx, turns)
 	}
 
 	key := chat.String() + "|" + sender.User

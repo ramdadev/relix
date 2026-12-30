@@ -67,6 +67,43 @@ database:
 
 The `db` key / `--db` flag is still supported for backward compatibility and acts as the SQLite file path when `database.dsn` is not set.
 
+## Message history
+
+Relix saves chats in its database for 30 days. Change that in the dashboard (the clock button in the inbox) or through the [API](api.md#message-history):
+
+```bash
+# Keep messages for 90 days; 0 keeps them forever
+curl -X PUT http://localhost:8080/api/history \
+  -H "X-API-Key: your-key" -H "Content-Type: application/json" \
+  -d '{"days": 90}'
+
+# Don't save messages, and delete what was saved
+curl -X PUT http://localhost:8080/api/history \
+  -H "X-API-Key: your-key" -H "Content-Type: application/json" \
+  -d '{"save": false}'
+```
+
+- **A per-device API key can read the chats of its number.** The global key and the dashboard can read all of them.
+- With saving off, messages stay in memory for a day at most, so the inbox and the AI keep working until the next restart.
+
+### Encryption
+
+What people write is encrypted in the database with AES-256: the text of messages, captions, quotes, reactions, sender names, what is needed to download files, and scheduled and queued messages. Someone who only has a copy of the database can't read the chats.
+
+**The key** is made the first time Relix starts and is kept in `relix.key`, next to the SQLite database (with PostgreSQL, in the working directory). With `--db data/shop.db` it is `data/shop.key`.
+
+- **Back it up, but not together with the database.** Whoever has both can read the chats.
+- **Without the key the messages are lost**, and Relix refuses to start, so nothing gets overwritten. Put the key back. If it is really gone, stop Relix and run `relix reset-encryption`, which deletes all saved, scheduled and queued messages. Numbers stay linked.
+- **To keep the key somewhere else**, such as a secret manager, set `encryption_key` in `relix.yaml` or the `ENCRYPTION_KEY` environment variable to the contents of `relix.key`, then delete the file. Several instances on one PostgreSQL database need the same key. `openssl rand -base64 32` makes a new one for a new installation.
+
+**What it doesn't protect:**
+
+- Someone who controls the server, or has both files, can read everything.
+- Phone numbers, group IDs, times and message types are readable in the database, and so are your contacts, the AI key, and the keys of your WhatsApp sessions. **Anyone with the database can use your linked WhatsApp accounts**, so keep protecting it.
+- Webhooks, Chatwoot, n8n and the AI provider receive messages as readable text.
+
+---
+
 ## Authentication
 
 Once `--api-key` or a [dashboard password](dashboard.md#master-password) is set, all `/api/*` endpoints require the following header:

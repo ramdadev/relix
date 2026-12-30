@@ -11,6 +11,10 @@ api_key: your-secret-key  # for apps that call the API; the dashboard has its ow
 #   driver: sqlite    # "sqlite" (default) or "postgres"
 #   dsn: relix.db     # sqlite: file path
 #                     # postgres: "host=localhost user=relix dbname=relix password=secret sslmode=disable"
+
+# Key that encrypts stored messages. Leave it out to let Relix keep one in relix.key.
+# encryption_key: ""  # 32 random bytes in base64: openssl rand -base64 32
+
 webhook_url: https://your-app.com/webhook/whatsapp
 # webhook_secret: your-signing-secret  # optional — if set, every webhook POST includes
 #                                       # X-Relix-Signature: sha256=<hmac> for verification

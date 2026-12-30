@@ -131,19 +131,73 @@ export type PrivacyKey =
 
 export type PrivacySettings = Record<PrivacyKey, string>
 
-export type LiveEvent = {
-  event: "message" | "presence"
-  message_id?: string
-  device_id: string
-  from: string
-  chat?: string
-  sender?: string
-  push_name?: string
-  message?: string
-  media_type?: "image" | "audio" | "video" | "document"
+export type MessageType =
+  | "text"
+  | "image"
+  | "video"
+  | "audio"
+  | "document"
+  | "sticker"
+  | "location"
+  | "contact"
+  | "poll"
+
+export type ChatMessage = {
+  id: string
+  chat: string
+  sender: string
+  sender_name?: string
+  from_me: boolean
+  type: MessageType
+  text?: string
   media_mime?: string
-  caption?: string
-  is_group?: boolean
-  available?: boolean
+  quoted?: string
+  reactions?: { sender: string; emoji: string }[]
+  edited?: boolean
+  revoked?: boolean
+  starred?: boolean
+  pinned?: boolean
   time: string
 }
+
+export type Chat = {
+  chat: string
+  name?: string
+  unread: number
+  last_message: ChatMessage
+}
+
+export type MessagePage = { messages: ChatMessage[]; has_more: boolean }
+
+export type HistorySettings = {
+  save: boolean
+  /** 0 keeps messages forever. */
+  days: number
+}
+
+/** The events of /ws this dashboard uses. */
+export type LiveEvent =
+  | { event: "message" }
+  | {
+      event: "presence"
+      device_id: string
+      from: string
+      available?: boolean
+      time: string
+    }
+  /** A message is new, or something about it changed. */
+  | { event: "chat"; device_id: string; message: ChatMessage }
+  /**
+   * Chats changed as a whole. Without a number, that goes for all of them.
+   * `read` names a chat of which only the unread count was reset.
+   */
+  | { event: "chats"; device_id?: string; read?: string }
+  /** The phone answered a request for older messages. */
+  | {
+      event: "history"
+      device_id: string
+      chats: string[]
+      added: number
+      /** What the phone says it has left; empty when it doesn't say. */
+      status: "" | "more" | "end" | "no_access"
+    }

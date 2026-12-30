@@ -62,11 +62,13 @@ import {
   isGroupJid,
   normalizeRecipient,
   recipientError,
+  toJid,
 } from "@/lib/format"
-import { patchMessage, type ChatMessage } from "@/lib/live"
+import { TYPE_LABEL } from "@/lib/message-preview"
 import { useAction, useDeviceApi } from "@/lib/queries"
+import type { ChatMessage } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { MediaAttachment } from "@/pages/inbox/media-attachment"
+import { isMedia, MediaAttachment } from "@/pages/inbox/media-attachment"
 
 /** Emoji and the name screen readers announce. */
 const REACTIONS: Record<string, string> = {
@@ -98,14 +100,14 @@ export function MessageRow({
   onReply: (message: ChatMessage) => void
 }) {
   const [first] = messages
-  const align = first.fromMe ? "end" : "start"
+  const align = first.from_me ? "end" : "start"
 
   return (
     <Message align={align}>
       <MessageContent>
-        {!first.fromMe && isGroupJid(first.chat) && (
+        {!first.from_me && isGroupJid(first.chat) && (
           <MessageHeader>
-            {first.senderName || formatPhone(first.sender)}
+            {first.sender_name || formatPhone(first.sender)}
           </MessageHeader>
         )}
         <BubbleGroup className="w-full">
@@ -133,14 +135,15 @@ type BubbleProps = {
 }
 
 function MessageBubble({ deviceId, message, onReply }: BubbleProps) {
-  const { fromMe, reaction } = message
+  const { from_me: fromMe, type, reactions = [] } = message
+  const emoji = [...new Set(reactions.map((reaction) => reaction.emoji))]
   const align = fromMe ? "end" : "start"
 
   if (message.revoked) {
     return (
       <Bubble align={align} variant="outline">
         <BubbleContent className="text-muted-foreground italic">
-          You deleted this message
+          This message was deleted
         </BubbleContent>
       </Bubble>
     )
@@ -157,7 +160,7 @@ function MessageBubble({ deviceId, message, onReply }: BubbleProps) {
       align={align}
       variant={fromMe ? "default" : "muted"}
       // Reactions hang below the bubble.
-      className={cn(reaction && "mb-4")}
+      className={cn(emoji.length > 0 && "mb-4")}
     >
       <BubbleContent className="flex flex-col gap-2">
         {message.quoted && (
@@ -165,24 +168,31 @@ function MessageBubble({ deviceId, message, onReply }: BubbleProps) {
             {message.quoted}
           </span>
         )}
-        {message.mediaType && (
-          <MediaAttachment deviceId={deviceId} message={message} />
+        {isMedia(type) ? (
+          <MediaAttachment deviceId={deviceId} message={message} kind={type} />
+        ) : (
+          type !== "text" && (
+            <span className="text-xs font-medium">{TYPE_LABEL[type]}</span>
+          )
         )}
         {message.text && <MessageText text={message.text} />}
         {notes.length > 0 && (
           <span className="text-xs">{notes.join(" · ")}</span>
         )}
       </BubbleContent>
-      {reaction && (
+      {emoji.length > 0 && (
         <BubbleReactions
           align={fromMe ? "start" : "end"}
           role="img"
-          aria-label={`Reaction: ${REACTIONS[reaction] ?? reaction}`}
+          aria-label={`Reactions: ${emoji.map((item) => REACTIONS[item] ?? item).join(", ")}`}
         >
-          <span>{reaction}</span>
+          <span>
+            {emoji.join(" ")}
+            {reactions.length > 1 && ` ${reactions.length}`}
+          </span>
         </BubbleReactions>
       )}
-      {message.hasId && canSendTo(message.chat) && (
+      {canSendTo(message.chat) && (
         <div
           className={cn(
             "absolute top-2 px-1 transition-opacity group-hover/bubble:opacity-100 focus-within:opacity-100 has-aria-expanded:opacity-100 pointer-fine:opacity-0",
@@ -236,27 +246,23 @@ function MessageMenu({ deviceId, message, onReply }: BubbleProps) {
   const { id, chat, sender } = message
   const [dialog, setDialog] = useState<"edit" | "forward" | "delete">()
   const closeDialog = (open: boolean) => !open && setDialog(undefined)
-  const patch = (changes: Partial<ChatMessage>) =>
-    patchMessage(deviceId, id, changes)
-
-  const react = useAction(
-    (emoji: string) => device.react(chat, id, sender, emoji),
-    { onSuccess: (_, emoji) => patch({ reaction: emoji || undefined }) }
+  const reacted = message.reactions?.some(
+    (reaction) => reaction.sender === toJid(deviceId)
   )
-  const star = useAction((starred: boolean) => device.star(chat, id, starred), {
-    onSuccess: (_, starred) => patch({ starred }),
-  })
+
+  // The server announces each change, which updates the message here.
+  const react = useAction((emoji: string) =>
+    device.react(chat, id, sender, emoji)
+  )
+  const star = useAction((starred: boolean) => device.star(chat, id, starred))
   const pin = useAction(
     ({ pinned, seconds }: { pinned: boolean; seconds?: number }) =>
-      device.pin(chat, id, pinned, seconds),
-    { onSuccess: (_, { pinned }) => patch({ pinned }) }
+      device.pin(chat, id, pinned, seconds)
   )
   const markRead = useAction(() => device.markRead(chat, id, sender), {
     success: "Read receipt sent",
   })
-  const revoke = useAction(() => device.revoke(chat, id), {
-    onSuccess: () => patch({ revoked: true }),
-  })
+  const revoke = useAction(() => device.revoke(chat, id))
 
   return (
     <>
@@ -273,7 +279,7 @@ function MessageMenu({ deviceId, message, onReply }: BubbleProps) {
           <EllipsisIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent
-          align={message.fromMe ? "end" : "start"}
+          align={message.from_me ? "end" : "start"}
           className="min-w-48"
         >
           <DropdownMenuGroup>
@@ -301,7 +307,7 @@ function MessageMenu({ deviceId, message, onReply }: BubbleProps) {
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuGroup>
-                {message.reaction && (
+                {reacted && (
                   <DropdownMenuGroup>
                     <DropdownMenuItem onClick={() => react.mutate("")}>
                       Remove reaction
@@ -310,18 +316,15 @@ function MessageMenu({ deviceId, message, onReply }: BubbleProps) {
                 )}
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-            {/* The server can only forward messages it received. */}
-            {!message.fromMe && (
-              <>
-                <DropdownMenuItem onClick={() => setDialog("forward")}>
-                  <ForwardIcon />
-                  Forward
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => markRead.mutate()}>
-                  <CheckCheckIcon />
-                  Mark as read
-                </DropdownMenuItem>
-              </>
+            <DropdownMenuItem onClick={() => setDialog("forward")}>
+              <ForwardIcon />
+              Forward
+            </DropdownMenuItem>
+            {!message.from_me && (
+              <DropdownMenuItem onClick={() => markRead.mutate()}>
+                <CheckCheckIcon />
+                Mark as read
+              </DropdownMenuItem>
             )}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
@@ -360,11 +363,11 @@ function MessageMenu({ deviceId, message, onReply }: BubbleProps) {
               Copy message ID
             </DropdownMenuItem>
           </DropdownMenuGroup>
-          {message.fromMe && (
+          {message.from_me && (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
-                {!message.mediaType && (
+                {message.type === "text" && (
                   <DropdownMenuItem onClick={() => setDialog("edit")}>
                     <PencilIcon />
                     Edit
@@ -423,10 +426,7 @@ function EditForm({ deviceId, message, onDone }: DialogFormProps) {
   const device = useDeviceApi(deviceId)
   const [text, setText] = useState(message.text ?? "")
   const edit = useAction(() => device.edit(message.chat, message.id, text), {
-    onSuccess: () => {
-      patchMessage(deviceId, message.id, { text, edited: true })
-      onDone()
-    },
+    onSuccess: onDone,
   })
 
   return (
@@ -483,7 +483,7 @@ function ForwardForm({ deviceId, message, onDone }: DialogFormProps) {
       <DialogHeader>
         <DialogTitle>Forward message</DialogTitle>
         <DialogDescription>
-          Works for the last 200 messages the server received since it started.
+          Sends a copy to another person or group.
         </DialogDescription>
       </DialogHeader>
       <FieldGroup>

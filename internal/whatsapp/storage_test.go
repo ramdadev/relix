@@ -13,14 +13,18 @@ import (
 // RELIX_TEST_POSTGRES holds the connection string of an empty database.
 func TestStorage(t *testing.T) {
 	t.Run("sqlite", func(t *testing.T) {
-		testStorage(t, config.DatabaseConfig{DSN: filepath.Join(t.TempDir(), "relix.db")})
+		db := config.DatabaseConfig{DSN: filepath.Join(t.TempDir(), "relix.db")}
+		testEncryptStored(t, db)
+		testStorage(t, db)
 	})
 	t.Run("postgres", func(t *testing.T) {
 		dsn := os.Getenv("RELIX_TEST_POSTGRES")
 		if dsn == "" {
 			t.Skip("RELIX_TEST_POSTGRES is not set")
 		}
-		testStorage(t, config.DatabaseConfig{Driver: "postgres", DSN: dsn})
+		db := config.DatabaseConfig{Driver: "postgres", DSN: dsn, EncryptionKey: "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="}
+		testEncryptStored(t, db)
+		testStorage(t, db)
 	})
 }
 
@@ -85,6 +89,7 @@ func testStorage(t *testing.T, db config.DatabaseConfig) {
 	m.saveWebhookURL(id, "https://one.example")
 	m.saveWebhookURL(id, "https://two.example")
 	check(m.UpdateAISettings(ctx, func(s *AISettings) { s.SystemPrompt = "Be nice" }))
+	testHistory(t, m)
 	m.db.Close()
 
 	m = open() // a restart keeps everything
@@ -94,5 +99,11 @@ func testStorage(t *testing.T, db config.DatabaseConfig) {
 	}
 	if s, saved := m.AISettings(); !saved || s.SystemPrompt != "Be nice" {
 		t.Errorf("AI settings = %+v, saved %v", s, saved)
+	}
+	if s := m.HistorySettings(); !s.Save || s.Days != 90 {
+		t.Errorf("history settings = %+v", s)
+	}
+	if list, _, err := m.ChatMessages(ctx, ownNumber, budi.String(), "", 10); err != nil || len(list) != 2 || list[1].ID != "K2" {
+		t.Errorf("messages = %+v, %v", list, err)
 	}
 }
