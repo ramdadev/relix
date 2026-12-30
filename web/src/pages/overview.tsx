@@ -75,6 +75,7 @@ export default function OverviewPage() {
   const linked = devices.data?.filter((device) => device.phone)
   const sender = preferredDevice(devices.data ?? [])
   const online = linked?.filter((device) => device.connected).length
+  const offline = linked && linked.length - (online ?? 0)
 
   return (
     <Page title={t("Overview")} actions={<AddDeviceDialog />}>
@@ -83,13 +84,14 @@ export default function OverviewPage() {
           label={t("Numbers online")}
           icon={SmartphoneIcon}
           tone="teal"
-          value={
+          value={online === undefined ? undefined : formatNumber(online)}
+          period={
             linked &&
-            t("{count} of {total}", {
-              count: online ?? 0,
-              total: linked.length,
-            })
+            (linked.length
+              ? t("of {count} numbers", { count: linked.length })
+              : t("No numbers yet"))
           }
+          note={offline ? t("{count} offline", { count: offline }) : undefined}
           failed={devices.isError}
         />
         <Stat
@@ -215,7 +217,7 @@ function Stat({
   icon: React.ComponentType<{ className?: string }>
   tone: Tone
   value?: string
-  /** What the value counts. */
+  /** What the value counts, or is part of. */
   period?: string
   note?: string
   failed: boolean
