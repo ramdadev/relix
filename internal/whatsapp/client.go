@@ -6,7 +6,6 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -45,21 +44,35 @@ type device struct {
 	aiReply    func(d *device, chat, sender types.JID, id, text string)
 }
 
+// webhookPayload is what the webhook, its template and the WebSocket get. docs/webhooks.md says
+// which fields each event has.
 type webhookPayload struct {
-	Event     string    `json:"event"`
-	MessageID string    `json:"message_id,omitempty"`
-	DeviceID  string    `json:"device_id"`
-	From      string    `json:"from"`
-	Chat      string    `json:"chat,omitempty"`   // full JID of the chat; the group for group messages
-	Sender    string    `json:"sender,omitempty"` // full JID of the sender
-	PushName  string    `json:"push_name,omitempty"`
-	Message   string    `json:"message,omitempty"`
-	MediaType string    `json:"media_type,omitempty"` // image, audio, video, document
-	MediaMime string    `json:"media_mime,omitempty"`
-	Caption   string    `json:"caption,omitempty"`
-	IsGroup   bool      `json:"is_group,omitempty"`
-	Available *bool     `json:"available,omitempty"` // presence events only
-	Time      time.Time `json:"time"`
+	Event        string    `json:"event"`
+	MessageID    string    `json:"message_id,omitempty"`  // of the message that an edit, reaction or vote is about
+	MessageIDs   []string  `json:"message_ids,omitempty"` // receipts
+	DeviceID     string    `json:"device_id"`
+	From         string    `json:"from,omitempty"`
+	Chat         string    `json:"chat,omitempty"`   // full JID of the chat; the group for group messages
+	Sender       string    `json:"sender,omitempty"` // full JID of the sender
+	PushName     string    `json:"push_name,omitempty"`
+	FromMe       bool      `json:"from_me,omitempty"`
+	Message      string    `json:"message,omitempty"`
+	MediaType    string    `json:"media_type,omitempty"` // image, audio, video, document, sticker, location, contact, poll
+	MediaMime    string    `json:"media_mime,omitempty"`
+	Caption      string    `json:"caption,omitempty"`
+	QuotedID     string    `json:"quoted_id,omitempty"`
+	IsGroup      bool      `json:"is_group,omitempty"`
+	Available    *bool     `json:"available,omitempty"` // presence events only
+	Reaction     *string   `json:"reaction,omitempty"`  // empty = taken back
+	Options      *[]string `json:"options,omitempty"`   // poll votes; empty = taken back
+	Status       string    `json:"status,omitempty"`    // receipts, calls and connection
+	Action       string    `json:"action,omitempty"`    // what changed in a group
+	Value        string    `json:"value,omitempty"`     // the new value of it
+	Participants []string  `json:"participants,omitempty"`
+	CallID       string    `json:"call_id,omitempty"`
+	Video        bool      `json:"video,omitempty"`
+	Reason       string    `json:"reason,omitempty"`
+	Time         time.Time `json:"time"`
 }
 
 // webhookURL is where events of this device go, or "" for nowhere.
@@ -111,56 +124,16 @@ func (d *device) handleEvent(evt interface{}) {
 			IsGroup:   v.Info.IsGroup,
 			Time:      v.Info.Timestamp,
 		}
-
-		msg := v.Message
-
-		// text
-		if text := msg.GetConversation(); text != "" {
-			payload.Message = text
-		} else if ext := msg.GetExtendedTextMessage(); ext != nil {
-			payload.Message = ext.GetText()
-		}
-
-		// image
-		if img := msg.GetImageMessage(); img != nil {
-			payload.MediaType = "image"
-			payload.MediaMime = img.GetMimetype()
-			payload.Caption = img.GetCaption()
-		}
-
-		// audio / voice note
-		if audio := msg.GetAudioMessage(); audio != nil {
-			payload.MediaType = "audio"
-			payload.MediaMime = audio.GetMimetype()
-		}
-
-		// video
-		if vid := msg.GetVideoMessage(); vid != nil {
-			payload.MediaType = "video"
-			payload.MediaMime = vid.GetMimetype()
-			payload.Caption = vid.GetCaption()
-		}
-
-		// document
-		if doc := msg.GetDocumentMessage(); doc != nil {
-			payload.MediaType = "document"
-			payload.MediaMime = doc.GetMimetype()
-			payload.Caption = doc.GetCaption()
-		}
-
-		if payload.Message == "" && payload.MediaType == "" {
+		if !payload.describeInto(v.Message) {
 			return
 		}
-
-		data, _ := json.Marshal(payload)
-		if d.broadcast != nil {
-			d.broadcast(data)
-		}
 		metricMessagesReceived.WithLabelValues(d.id).Inc()
-		if d.webhookURL() != "" {
-			go d.postWebhook(payload, data)
-		}
+		d.emit(payload)
 
+		// Chatwoot, n8n and the AI only get what someone wrote, not the menus of other bots.
+		if v.Message.GetConversation() == "" && v.Message.GetExtendedTextMessage() == nil {
+			return
+		}
 		if payload.Message != "" {
 			d.integrations().forward(payload)
 		}
@@ -176,24 +149,8 @@ func (d *device) handleEvent(evt interface{}) {
 	case *events.PairSuccess:
 		d.limitStatuses()
 
-	case *events.Presence:
-		avail := !v.Unavailable
-		presencePayload := webhookPayload{
-			Event:     "presence",
-			DeviceID:  d.id,
-			From:      d.phoneJID(v.From, types.EmptyJID).User,
-			Available: &avail,
-			Time:      time.Now(),
-		}
-		data, _ := json.Marshal(presencePayload)
-		if d.broadcast != nil {
-			d.broadcast(data)
-		}
-		if d.webhookURL() != "" {
-			go d.postWebhook(presencePayload, data)
-		}
-
 	default:
+		d.handleOtherEvent(evt)
 		d.handleHistoryEvent(evt)
 	}
 }
@@ -214,12 +171,15 @@ func (d *device) phoneJID(jid, alt types.JID) types.JID {
 	return jid
 }
 
+// webhookClient gives up on servers that never answer, so their requests don't pile up.
+var webhookClient = &http.Client{Timeout: 30 * time.Second}
+
 var webhookRetryDelays = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}
 
 func (d *device) postWebhook(payload webhookPayload, defaultBody []byte) {
 	in := d.integrations()
-	if len(in.Webhook.Events) > 0 && !slices.Contains(in.Webhook.Events, payload.Event) {
-		return // event type filtered out
+	if !slices.Contains(in.Webhook.chosenEvents(), payload.Event) {
+		return
 	}
 	body := defaultBody
 	if in.template != nil {
@@ -243,7 +203,7 @@ func (d *device) postWebhook(payload webhookPayload, defaultBody []byte) {
 			mac.Write(body)
 			req.Header.Set("X-Relix-Signature", "sha256="+hex.EncodeToString(mac.Sum(nil)))
 		}
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := webhookClient.Do(req)
 		if err == nil {
 			code := resp.StatusCode
 			resp.Body.Close()

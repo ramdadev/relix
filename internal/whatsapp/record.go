@@ -121,17 +121,27 @@ func (d *device) record(ctx context.Context, evt *events.Message) {
 	if !ok {
 		return
 	}
-	if err := d.recordIn(ctx, chat.String(), evt); err != nil {
+	msg, err := d.decryptEdit(ctx, evt)
+	if err != nil {
+		slog.Warn("reading an edit failed", "device", d.number(), "id", evt.Info.ID, "err", err)
+		return
+	}
+	change, ok := d.changeEvent(ctx, chat, evt, msg)
+	if err := d.recordIn(ctx, chat.String(), evt, msg); err != nil {
 		slog.Warn("storing a message failed", "device", d.number(), "id", evt.Info.ID, "err", err)
+	}
+	if ok {
+		d.emit(change)
 	}
 }
 
-func (d *device) recordIn(ctx context.Context, chat string, evt *events.Message) error {
-	id, msg := d.number(), evt.Message
+// decryptEdit returns the content of a message. Edits can be encrypted once more.
+func (d *device) decryptEdit(ctx context.Context, evt *events.Message) (*waE2E.Message, error) {
+	msg := evt.Message
 	if secret := msg.GetSecretEncryptedMessage(); secret.GetSecretEncType() == waE2E.SecretEncryptedMessage_MESSAGE_EDIT {
 		edit, err := d.wac.DecryptSecretEncryptedMessage(ctx, evt)
 		if err != nil {
-			return fmt.Errorf("decrypt edit: %w", err)
+			return nil, fmt.Errorf("decrypt edit: %w", err)
 		}
 		msg = edit
 		if inner := msg.GetEditedMessage().GetMessage(); inner != nil {
@@ -143,6 +153,11 @@ func (d *device) recordIn(ctx context.Context, chat string, evt *events.Message)
 			}}
 		}
 	}
+	return msg, nil
+}
+
+func (d *device) recordIn(ctx context.Context, chat string, evt *events.Message, msg *waE2E.Message) error {
+	id := d.number()
 	sender := d.senderAddress(&evt.Info).String()
 
 	if r := msg.GetReactionMessage(); r != nil {
@@ -300,8 +315,7 @@ func describe(msg *waE2E.Message) (kind, text, mime string, reply *waE2E.Context
 		}
 		return "contact", joinLines(lines...), "", m.GetContextInfo()
 	}
-	if m := cmp.Or(msg.GetPollCreationMessage(), msg.GetPollCreationMessageV2(), msg.GetPollCreationMessageV3(),
-		msg.GetPollCreationMessageV5(), msg.GetPollCreationMessageV6(), msg.GetPollCreationMessageV4().GetMessage().GetPollCreationMessage()); m != nil {
+	if m := pollContent(msg); m != nil {
 		lines := []string{m.GetName()}
 		for _, option := range m.GetOptions() {
 			lines = append(lines, "- "+option.GetOptionName())
@@ -335,6 +349,12 @@ func describe(msg *waE2E.Message) (kind, text, mime string, reply *waE2E.Context
 		return "text", joinLines(m.GetGroupName(), m.GetCaption()), "", m.GetContextInfo()
 	}
 	return "", "", "", nil
+}
+
+// pollContent returns the poll in a message, or nil.
+func pollContent(msg *waE2E.Message) *waE2E.PollCreationMessage {
+	return cmp.Or(msg.GetPollCreationMessage(), msg.GetPollCreationMessageV2(), msg.GetPollCreationMessageV3(),
+		msg.GetPollCreationMessageV5(), msg.GetPollCreationMessageV6(), msg.GetPollCreationMessageV4().GetMessage().GetPollCreationMessage())
 }
 
 func coordinates(lat, lng float64) string { return fmt.Sprintf("%.6f, %.6f", lat, lng) }

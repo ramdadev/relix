@@ -103,3 +103,20 @@ func (h *handler) setIntegrations(w http.ResponseWriter, r *http.Request) {
 	}
 	h.getIntegrations(w, r)
 }
+
+func (h *handler) previewWebhook(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Template string `json:"template"`
+		Event    string `json:"event"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&req); err != nil {
+		jsonError(w, "invalid JSON body", http.StatusBadRequest)
+		return
+	}
+	preview, err := whatsapp.PreviewWebhook(req.Template, req.Event)
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	jsonOK(w, preview)
+}

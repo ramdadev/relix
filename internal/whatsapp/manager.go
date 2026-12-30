@@ -1053,17 +1053,9 @@ func (m *Manager) SendPoll(ctx context.Context, deviceID, phone, question string
 		return "", fmt.Errorf("device %q not found", deviceID)
 	}
 	jid := parseJID(phone)
-	opts := make([]*waE2E.PollCreationMessage_Option, len(options))
-	for i, o := range options {
-		opts[i] = &waE2E.PollCreationMessage_Option{OptionName: proto.String(o)}
-	}
-	resp, err := d.send(ctx, jid, &waE2E.Message{
-		PollCreationMessage: &waE2E.PollCreationMessage{
-			Name:                   proto.String(question),
-			Options:                opts,
-			SelectableOptionsCount: proto.Uint32(selectableCount),
-		},
-	})
+	// This adds the secret that votes are encrypted with.
+	poll := d.wac.BuildPollCreation(question, options, int(min(selectableCount, uint32(len(options)))))
+	resp, err := d.send(ctx, jid, poll)
 	return resp.ID, err
 }
 

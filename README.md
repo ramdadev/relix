@@ -52,7 +52,7 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 - **Message history** — chats are saved encrypted for 30 days (configurable), including what you send from the phone, and older ones can be fetched from the phone
 - **Chat names and labels** — give chats your own name and coloured labels, and filter the inbox by them
 - **Contacts** — search the contacts of the linked phone, add your own in Relix, and pick them as recipients
-- **WebSocket events** — real-time events (messages, presence) via WebSocket
+- **WebSocket events** — all webhook events and saved messages in real time
 - **Prometheus metrics** — `messages_sent`, `messages_received`, `webhook_deliveries`, `devices_connected`
 - **Group management** — create, update, join, leave, rename, describe, icon, settings, invite link
 - **User operations** — profile picture, About text, blocklist, block/unblock, privacy settings, presence subscribe
@@ -74,7 +74,7 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 - **Custom webhook template** — Go template to format the webhook body for any consumer
 - **MCP server** — let Claude, Cursor and other AI apps read chats, send messages and manage groups, with 68 tools and optional read-only access
 - **IP allowlist** — restrict API access to specific IPs or CIDR ranges
-- **Webhook event filtering** — configure which event types are forwarded
+- **Webhook events** — choose from 11: incoming and sent messages, read receipts, reactions, edits, poll votes, group changes, calls, connection and more
 - **API key auth** — always required, with a global key or keys for one number
 - **API playground** — try every endpoint from the dashboard and copy the code as cURL, JavaScript or Python
 - **OpenAPI 3.1 / Swagger UI** — interactive docs at `/docs`, spec at `/openapi.json`

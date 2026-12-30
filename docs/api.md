@@ -74,8 +74,7 @@ new WebSocket("wss://relix.example.com/ws", ["relix", `key.${key}`])
 ```
 
 **Event types:**
-- `message` — incoming message (same schema as webhook payload)
-- `presence` — presence update from a contact
+- all [webhook events](webhooks.md#events), such as `message`, `receipt` and `connection`, with the same fields and whatever is chosen for the webhook
 - `chat` — a [saved message](#message-history) is new or changed (sent, received, edited, reacted to, revoked, starred, pinned); `message` holds it as in [Read a Chat](#read-a-chat). Its `chat` is `status@broadcast` for [your own status](#list-your-statuses)
 - `chats` — the chats of a number changed as a whole, so load them again. `read` names the chat when only its unread count was reset; `changed` names the chat whose [name or labels](#name-and-label-a-chat) changed. Without `device_id` it concerns all numbers
 - `history` — the phone answered a [request for older messages](#get-older-messages-from-the-phone); `added` is how many were new, and `status` what the phone says it has left: `more`, `end`, `no_access` (it has more but won't share them), or empty when it doesn't say
@@ -1369,7 +1368,7 @@ GET /api/integrations
 }
 ```
 
-`webhook.url` is for numbers without [their own](#change-the-webhook-url). Empty `events` means all. The secret and the API keys are never returned.
+`webhook.url` is for numbers without [their own](#change-the-webhook-url). [Events](webhooks.md#events) lists what `events` can hold; an empty list means `message` and `presence`. The secret and the API keys are never returned.
 
 ### Change the Settings
 
@@ -1384,6 +1383,17 @@ Content-Type: application/json
 ```
 
 Fields you leave out keep their value, and an empty URL turns that part off. Changing the URL of Chatwoot or n8n clears its saved `api_key`, so send the new one along. Applies from the next message. The response is the same as for `GET`.
+
+### Try a Webhook Template
+
+```http
+POST /api/integrations/webhook/preview
+Content-Type: application/json
+
+{ "event": "message", "template": "{\"text\": {{json .Message}}}" }
+```
+
+Shows what a [template](integrations.md#custom-webhook-payload-template) makes of an example event, and sends nothing. The response has the `body`, and in `fields` the template fields this event fills in. Without a `template`, `body` is the standard JSON. A template that doesn't work returns `400` with the reason.
 
 ---
 

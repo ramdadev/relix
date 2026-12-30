@@ -1307,11 +1307,20 @@ func buildOpenAPISpec() map[string]any {
 				"put": map[string]any{
 					"tags":        []any{"Integrations"},
 					"summary":     "Change the webhook, Chatwoot and n8n settings",
-					"description": "Fields you leave out keep their value. An empty URL turns that part off. Changing the URL of Chatwoot or n8n clears its saved `api_key`, so send the new one along.",
+					"description": "Fields you leave out keep their value. An empty URL turns that part off. `webhook.events` can hold `message`, `message_sent`, `message_edited`, `message_deleted`, `reaction`, `poll_vote`, `receipt`, `presence`, `group`, `call` and `connection`; empty means `message` and `presence`. Changing the URL of Chatwoot or n8n clears its saved `api_key`, so send the new one along.",
 					"requestBody": jsonBody(map[string]any{
 						"webhook": map[string]any{"url": "https://app.com/webhook", "secret": "your-signing-secret", "events": []any{"message"}},
 					}),
 					"responses": map[string]any{"200": resp(integrationsExample)},
+				},
+			},
+			"/api/integrations/webhook/preview": map[string]any{
+				"post": map[string]any{
+					"tags":        []any{"Integrations"},
+					"summary":     "See what a webhook template makes of an event",
+					"description": "Uses example data and sends nothing. Without a `template`, `body` is the standard JSON. `fields` are the template fields this event fills in.",
+					"requestBody": jsonBody(map[string]any{"event": "message", "template": `{"text": {{json .Message}}}`}),
+					"responses":   map[string]any{"200": resp(map[string]any{"body": `{"text": "Hello!"}`, "fields": []any{"Event", "MessageID", "DeviceID", "From", "Message", "Time"}})},
 				},
 			},
 			"/api/ai": map[string]any{

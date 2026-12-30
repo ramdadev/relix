@@ -9,6 +9,12 @@ The notes under a version become its GitHub release.
 - **Contacts:** the Contacts page lists the people in the phone's address book, and lets you add your own in Relix with an encrypted name. Pick them, also by label, when you send a message or a broadcast. Available in the [API](https://github.com/ramdadev/relix/blob/main/docs/api.md#list-contacts) and as the MCP tool `list_contacts`. See [Contacts](https://github.com/ramdadev/relix/blob/main/docs/dashboard.md#contacts).
 - **Video and voice statuses**, with a recorder for your voice, and a choice of who can see each status: everyone, only some contacts, or everyone except some.
 - **See and delete your statuses:** the Status page lists what the number posted in the last 24 hours, also from the phone. Files can be uploaded from your computer instead of only linked. Also in the [API](https://github.com/ramdadev/relix/blob/main/docs/api.md#list-your-statuses) and as MCP tools.
+- **More webhook events:** sent messages, delivered and read receipts, edits, deletions, reactions, poll votes, group changes, calls, and numbers that disconnect or are logged out. They are off until you choose them under **Integrations**, and an empty `events` list now means `message` and `presence`. The WebSocket sends all of them. See [Events](https://github.com/ramdadev/relix/blob/main/docs/webhooks.md#events).
+- The `message` event now also covers stickers, locations, contacts, polls and button replies, and has `quoted_id` for replies.
+- Polls that Relix sends include the key that votes are encrypted with.
+- Webhook servers that don't answer within 30 seconds count as failed.
+- **Custom webhook formats are easier:** click tags to insert values, start from an example, and see a preview for each event while you type. The new template function `json` takes care of quotes and escapes.
+- The webhook's signing secret can be generated with one click.
 - The top bar shows where you are, and keeps language, theme and password in one menu.
 - The Relix logo shows while a page opens.
 - Buttons are marked as experimental on the Send message page, because WhatsApp often hides them.

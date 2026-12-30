@@ -33,7 +33,7 @@ type Integrations struct {
 type WebhookSettings struct {
 	URL      string   `json:"url"`
 	Secret   string   `json:"secret"`   // signs the requests; empty = unsigned
-	Events   []string `json:"events"`   // empty = all
+	Events   []string `json:"events"`   // empty = defaultWebhookEvents
 	Template string   `json:"template"` // Go template for the body; empty = JSON
 }
 
@@ -50,9 +50,6 @@ type N8nSettings struct {
 	WebhookURL string `json:"webhook_url"`
 	APIKey     string `json:"api_key"` // optional
 }
-
-// WebhookEvents are the events a webhook can get.
-var WebhookEvents = []string{"message", "presence"}
 
 // InvalidIntegrations explains why settings were refused.
 type InvalidIntegrations string
@@ -85,13 +82,20 @@ func (s Integrations) normalized() Integrations {
 	return s
 }
 
+func (s WebhookSettings) chosenEvents() []string {
+	if len(s.Events) == 0 {
+		return defaultWebhookEvents
+	}
+	return s.Events
+}
+
 func (s WebhookSettings) validate() error {
 	if s.URL != "" && !IsWebURL(s.URL) {
 		return InvalidIntegrations("webhook.url must be a full URL that starts with http:// or https://")
 	}
 	for _, event := range s.Events {
 		if !slices.Contains(WebhookEvents, event) {
-			return InvalidIntegrations(fmt.Sprintf("webhook.events can hold %s, not %q", strings.Join(WebhookEvents, " and "), event))
+			return InvalidIntegrations(fmt.Sprintf("webhook.events can hold %s, not %q", strings.Join(WebhookEvents, ", "), event))
 		}
 	}
 	if _, err := parseWebhookTemplate(s.Template); err != nil {
@@ -126,7 +130,7 @@ func parseWebhookTemplate(text string) (*template.Template, error) {
 	if text == "" {
 		return nil, nil
 	}
-	t, err := template.New("webhook").Parse(text)
+	t, err := template.New("webhook").Funcs(webhookFuncs).Parse(text)
 	if err != nil {
 		return nil, err
 	}
@@ -230,7 +234,9 @@ func (m *Manager) importIntegrations(ctx context.Context, cfg config.Config) (In
 
 // Integrations returns a copy of the current settings.
 func (m *Manager) Integrations() Integrations {
-	return m.integrations.Load().normalized()
+	s := m.integrations.Load().normalized()
+	s.Webhook.Events = slices.Clone(s.Webhook.chosenEvents())
+	return s
 }
 
 // UpdateIntegrations changes the settings, saves them and uses them from the next message on.

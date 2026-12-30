@@ -25,6 +25,7 @@ import type {
   SendResult,
   Integrations,
   IntegrationsChange,
+  WebhookEvent,
   StatusUpdate,
 } from "@/lib/types"
 
@@ -284,6 +285,12 @@ export const api = {
   integrations: () => request<Integrations>("GET", "/api/integrations"),
   setIntegrations: (change: IntegrationsChange) =>
     request<Integrations>("PUT", "/api/integrations", change),
+  previewWebhook: (template: string, event: WebhookEvent) =>
+    request<{ body: string; fields: string[] }>(
+      "POST",
+      "/api/integrations/webhook/preview",
+      { template, event }
+    ),
 
   ai: () => request<AiState>("GET", "/api/ai"),
   setAi: (change: AiChange) => request<AiState>("PUT", "/api/ai", change),

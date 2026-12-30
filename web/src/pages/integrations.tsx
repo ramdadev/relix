@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import { ChevronDownIcon } from "lucide-react"
 import { useId, useState } from "react"
 
+import { CopyButton } from "@/components/copy-button"
 import { Page } from "@/components/page"
 import { QueryState } from "@/components/query-state"
 import { SubmitButton } from "@/components/submit-button"
@@ -15,6 +16,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Collapsible,
   CollapsibleContent,
@@ -26,10 +28,11 @@ import {
   FieldDescription,
   FieldGroup,
   FieldLabel,
+  FieldLegend,
+  FieldSet,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Switch } from "@/components/ui/switch"
-import { Textarea } from "@/components/ui/textarea"
+import { WebhookTemplateField } from "@/components/webhook-template-field"
 import { t } from "@/i18n"
 import { api } from "@/lib/api"
 import { keys, queryClient, useAction } from "@/lib/queries"
@@ -38,12 +41,60 @@ import type {
   IntegrationsChange,
   WebhookEvent,
 } from "@/lib/types"
+import { cn } from "@/lib/utils"
 
 const EVENTS: { value: WebhookEvent; label: string; description: string }[] = [
   {
     value: "message",
     label: t("Incoming messages"),
-    description: t("Text and media that people send to your numbers."),
+    description: t(
+      "Text, media and everything else people send to your numbers."
+    ),
+  },
+  {
+    value: "message_sent",
+    label: t("Sent messages"),
+    description: t("From the phone, the dashboard, the API or the AI."),
+  },
+  {
+    value: "receipt",
+    label: t("Delivered and read"),
+    description: t("When people get, read or play what you sent."),
+  },
+  {
+    value: "message_edited",
+    label: t("Edits"),
+    description: t("The new text of a changed message."),
+  },
+  {
+    value: "message_deleted",
+    label: t("Deletions"),
+    description: t("When a message is deleted for everyone."),
+  },
+  {
+    value: "reaction",
+    label: t("Reactions"),
+    description: t("An emoji on a message, or taken back."),
+  },
+  {
+    value: "poll_vote",
+    label: t("Poll votes"),
+    description: t("Which options someone chose."),
+  },
+  {
+    value: "group",
+    label: t("Group changes"),
+    description: t("Members, admins, name and settings."),
+  },
+  {
+    value: "call",
+    label: t("Calls"),
+    description: t("When someone calls, and when it ends."),
+  },
+  {
+    value: "connection",
+    label: t("Connection"),
+    description: t("A number connects, is logged out or banned."),
   },
   {
     value: "presence",
@@ -52,10 +103,10 @@ const EVENTS: { value: WebhookEvent; label: string; description: string }[] = [
   },
 ]
 
-const TEMPLATE_EXAMPLE = `{
-  "from": "{{.From}}",
-  "text": {{printf "%q" .Message}}
-}`
+const PRESETS: { label: string; events: WebhookEvent[] }[] = [
+  { label: t("Default"), events: ["message", "presence"] },
+  { label: t("All"), events: EVENTS.map(({ value }) => value) },
+]
 
 export default function IntegrationsPage() {
   const integrations = useQuery({
@@ -111,9 +162,7 @@ function WebhookCard({ saved }: { saved: Integrations["webhook"] }) {
   const id = useId()
   const [url, setUrl] = useState(saved.url)
   const [secret, setSecret] = useState("")
-  const [events, setEvents] = useState<WebhookEvent[]>(
-    saved.events.length > 0 ? saved.events : EVENTS.map(({ value }) => value)
-  )
+  const [events, setEvents] = useState<WebhookEvent[]>(saved.events)
   const [template, setTemplate] = useState(saved.template)
   const save = useSave("Webhook")
 
@@ -130,8 +179,7 @@ function WebhookCard({ saved }: { saved: Integrations["webhook"] }) {
             {
               webhook: {
                 url,
-                // All events also covers the ones a later version adds.
-                events: events.length === EVENTS.length ? [] : events,
+                events,
                 template,
                 ...(secret.trim() && { secret }),
               },
@@ -159,31 +207,58 @@ function WebhookCard({ saved }: { saved: Integrations["webhook"] }) {
             value={secret}
             onChange={setSecret}
             onRemove={() => save.mutate({ webhook: { secret: "" } })}
+            canGenerate
           />
-          {EVENTS.map(({ value, label, description }) => {
-            const on = events.includes(value)
-            return (
-              <Field key={value} orientation="horizontal">
-                <FieldContent>
-                  <FieldLabel htmlFor={`${id}-${value}`}>{label}</FieldLabel>
-                  <FieldDescription>{description}</FieldDescription>
-                </FieldContent>
-                <Switch
-                  id={`${id}-${value}`}
-                  checked={on}
-                  // To send nothing at all, there is the empty URL.
-                  disabled={on && events.length === 1}
-                  onCheckedChange={(next) =>
-                    setEvents(
-                      next
-                        ? [...events, value]
-                        : events.filter((item) => item !== value)
-                    )
-                  }
-                />
-              </Field>
-            )
-          })}
+          <FieldSet>
+            <FieldLegend variant="label">{t("Events to send")}</FieldLegend>
+            <div className="flex flex-wrap gap-2">
+              {PRESETS.map((preset) => {
+                const chosen =
+                  preset.events.length === events.length &&
+                  preset.events.every((event) => events.includes(event))
+                return (
+                  <Button
+                    key={preset.label}
+                    type="button"
+                    size="xs"
+                    variant={chosen ? "secondary" : "outline"}
+                    aria-pressed={chosen}
+                    onClick={() => setEvents(preset.events)}
+                  >
+                    {preset.label}
+                  </Button>
+                )
+              })}
+            </div>
+            <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+              {EVENTS.map(({ value, label, description }) => {
+                const on = events.includes(value)
+                return (
+                  <Field key={value} orientation="horizontal">
+                    <Checkbox
+                      id={`${id}-${value}`}
+                      checked={on}
+                      // To send nothing at all, there is the empty URL.
+                      disabled={on && events.length === 1}
+                      onCheckedChange={(next) =>
+                        setEvents(
+                          next
+                            ? [...events, value]
+                            : events.filter((item) => item !== value)
+                        )
+                      }
+                    />
+                    <FieldContent>
+                      <FieldLabel htmlFor={`${id}-${value}`}>
+                        {label}
+                      </FieldLabel>
+                      <FieldDescription>{description}</FieldDescription>
+                    </FieldContent>
+                  </Field>
+                )
+              })}
+            </div>
+          </FieldSet>
           <Collapsible defaultOpen={saved.template !== ""}>
             <CollapsibleTrigger
               render={
@@ -202,25 +277,13 @@ function WebhookCard({ saved }: { saved: Integrations["webhook"] }) {
               />
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <Field className="pt-4">
-                <FieldLabel htmlFor={`${id}-template`}>
-                  {t("Template")}
-                </FieldLabel>
-                <Textarea
-                  id={`${id}-template`}
-                  rows={6}
-                  className="max-h-96 font-mono"
-                  spellCheck={false}
+              <div className="pt-4">
+                <WebhookTemplateField
+                  events={EVENTS.filter(({ value }) => events.includes(value))}
                   value={template}
-                  placeholder={TEMPLATE_EXAMPLE}
-                  onChange={(event) => setTemplate(event.target.value)}
+                  onChange={setTemplate}
                 />
-                <FieldDescription>
-                  {t(
-                    "A Go template for the request body. Leave empty for the standard JSON."
-                  )}
-                </FieldDescription>
-              </Field>
+              </div>
             </CollapsibleContent>
           </Collapsible>
           <FieldDescription>
@@ -440,6 +503,12 @@ function UrlField({
   )
 }
 
+/** 32 random bytes in hex. Unlike randomUUID, this also works without HTTPS. */
+const randomSecret = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("")
+
 /** A saved secret can be replaced or removed, but the server never shows it. */
 function SecretField({
   label,
@@ -449,6 +518,7 @@ function SecretField({
   required,
   onChange,
   onRemove,
+  canGenerate = false,
 }: {
   label: string
   description: string
@@ -457,28 +527,57 @@ function SecretField({
   required?: boolean
   onChange: (value: string) => void
   onRemove?: () => void
+  /** For secrets that Relix itself uses, rather than ones from another app. */
+  canGenerate?: boolean
 }) {
   const id = useId()
+  const [generated, setGenerated] = useState<string>()
+  // A new secret is readable until it is saved, because the other app needs it too.
+  const isGenerated = value !== "" && value === generated
   return (
     <Field>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Input
           id={id}
-          type="password"
+          type={isGenerated ? "text" : "password"}
+          className={cn("min-w-40 flex-1", isGenerated && "font-mono")}
+          spellCheck={false}
           autoComplete="new-password"
           placeholder={saved ? t("Saved. Type a new one to replace it") : ""}
           value={value}
           required={required}
           onChange={(event) => onChange(event.target.value)}
         />
+        {isGenerated && <CopyButton value={value} label={t("Copy secret")} />}
+        {canGenerate && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              const next = randomSecret()
+              setGenerated(next)
+              onChange(next)
+            }}
+          >
+            {t("Generate")}
+          </Button>
+        )}
         {saved && onRemove && (
           <Button type="button" variant="outline" onClick={onRemove}>
             {t("Remove")}
           </Button>
         )}
       </div>
-      <FieldDescription>{description}</FieldDescription>
+      <FieldDescription>
+        {!isGenerated
+          ? description
+          : saved
+            ? t(
+                "Copy it to your app, then save. It replaces the current one, and Relix won't show it again."
+              )
+            : t("Copy it to your app, then save. Relix won't show it again.")}
+      </FieldDescription>
     </Field>
   )
 }

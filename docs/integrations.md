@@ -2,7 +2,7 @@
 
 ## Chatwoot
 
-Forward incoming WhatsApp messages to [Chatwoot](https://www.chatwoot.com/) so your support team can respond from the Chatwoot UI. When a message arrives, Relix:
+Forward incoming WhatsApp messages to [Chatwoot](https://www.chatwoot.com/) so your support team sees them there. Answers written in Chatwoot are **not** sent to WhatsApp yet; use the [inbox](dashboard.md) or your phone to reply. Only text messages are forwarded. When one arrives, Relix:
 
 1. Searches for an existing contact by phone number; creates one if not found.
 2. Finds the most recent open conversation for that contact; creates one if none exists.
@@ -50,24 +50,24 @@ The payload sent to n8n:
 
 Override the default webhook payload format with a [Go template](https://pkg.go.dev/text/template) to match any downstream system (Zapier, Make, custom APIs) without changing code.
 
-Enter it under **Automation → Integrations → Webhook → Custom format**. Relix refuses a template that doesn't work.
+Enter it under **Automation → Integrations → Webhook → Custom format**. **Start with an example** fills in a format to change. Click tags, such as **Message text**, to build the format, or write it yourself and click a tag to put that value at the cursor. The preview below shows the result with example data for each event. Relix refuses a template that doesn't work.
 
 ```
 {
   "type": "whatsapp_message",
-  "from": "{{.From}}",
-  "text": {{printf "%q" .Message}},
+  "from": {{json .From}},
+  "text": {{json .Message}},
   "timestamp": "{{.Time.Unix}}"
 }
 ```
 
-`printf "%q"` puts quotes around the text and escapes quotes and line breaks inside it.
+`json` writes a value as JSON, including the quotes around text and the escapes inside it, so don't add quotes yourself. It works with all fields. `{{.From}}` alone writes the bare value.
 
 **Available template fields:**
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `.Event` | string | Event type (`message`, `presence`) |
+| `.Event` | string | [Event type](webhooks.md#events) |
 | `.MessageID` | string | Unique message ID |
 | `.DeviceID` | string | Receiving WhatsApp number |
 | `.From` | string | Sender's phone number |
@@ -75,11 +75,14 @@ Enter it under **Automation → Integrations → Webhook → Custom format**. Re
 | `.Sender` | string | Full JID of the sender |
 | `.PushName` | string | Sender's display name |
 | `.Message` | string | Text content |
-| `.MediaType` | string | `image`, `audio`, `video`, `document`, or empty |
+| `.MediaType` | string | `image`, `audio`, `video`, `document`, `sticker`, `location`, `contact`, `poll`, or empty |
 | `.MediaMime` | string | MIME type of media |
 | `.Caption` | string | Media caption |
 | `.IsGroup` | bool | `true` for group messages |
-| `.Time` | time.Time | Message timestamp |
+| `.Time` | time.Time | Time of the event |
+| `.QuotedID`, `.FromMe`, `.Reaction`, `.Options`, `.MessageIDs`, `.Status`, `.Action`, `.Value`, `.Participants`, `.CallID`, `.Video`, `.Reason`, `.Available` | | As in [the other events](webhooks.md#events) |
+
+One template formats all events. To treat them differently, start with `{{if eq .Event "message"}}`.
 
 Leave it empty to use the standard JSON.
 

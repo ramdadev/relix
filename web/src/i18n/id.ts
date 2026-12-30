@@ -905,10 +905,72 @@ export default {
   "Write a message": "Tulis pesan",
   "Send a file or another message type": "Kirim file atau jenis pesan lain",
 
+  // components/webhook-template-field.tsx
+  All: "Semua",
+  Event: "Event",
+  "Message ID": "ID pesan",
+  "Message IDs": "Daftar ID pesan",
+  "Your number": "Nomor Anda",
+  "Sender's number": "Nomor pengirim",
+  Chat: "Chat",
+  "Sender's WhatsApp ID": "ID WhatsApp pengirim",
+  "Sender's name": "Nama pengirim",
+  "Sent by you": "Dikirim oleh Anda",
+  "Message text": "Isi pesan",
+  "File type": "Jenis file",
+  "File format": "Format file",
+  Caption: "Keterangan",
+  "Replied message ID": "ID pesan yang dibalas",
+  "In a group": "Di grup",
+  "Is online": "Sedang online",
+  Reaction: "Reaksi",
+  "Chosen options": "Pilihan yang diambil",
+  "What changed": "Yang berubah",
+  "New value": "Nilai baru",
+  "Call ID": "ID panggilan",
+  "Video call": "Panggilan video",
+  Reason: "Alasan",
+  Time: "Waktu",
+  "Start with an example": "Mulai dari contoh",
+  "Click tags to build the request, or write it yourself and click a tag to put that value at the cursor. Tags add the quotes themselves. Leave empty for the standard JSON.":
+    "Klik tag untuk menyusun isi permintaan, atau tulis sendiri lalu klik tag untuk menyisipkan nilainya di posisi kursor. Tanda kutip ditambahkan otomatis oleh tag. Kosongkan untuk JSON standar.",
+  Tags: "Tag",
+  Preview: "Pratinjau",
+  preview: "pratinjau",
+  "This isn't valid JSON, so most apps can't read it.":
+    "Ini bukan JSON yang valid, jadi kebanyakan aplikasi tidak bisa membacanya.",
+  "With example data. The tags change with the event.":
+    "Memakai data contoh. Tag menyesuaikan event yang dipilih.",
+
   // pages/integrations.tsx
+  "Events to send": "Event yang dikirim",
   "Incoming messages": "Pesan masuk",
-  "Text and media that people send to your numbers.":
-    "Teks dan media yang dikirim orang ke nomor Anda.",
+  "Text, media and everything else people send to your numbers.":
+    "Teks, media, dan apa pun yang dikirim orang ke nomor Anda.",
+  "Sent messages": "Pesan terkirim",
+  "From the phone, the dashboard, the API or the AI.":
+    "Dari ponsel, dashboard, API, atau AI.",
+  "Delivered and read": "Diterima dan dibaca",
+  "When people get, read or play what you sent.":
+    "Saat orang menerima, membaca, atau memutar yang Anda kirim.",
+  Edits: "Pesan diedit",
+  "The new text of a changed message.": "Teks baru dari pesan yang diubah.",
+  Deletions: "Pesan dihapus",
+  "When a message is deleted for everyone.":
+    "Saat pesan dihapus untuk semua orang.",
+  Reactions: "Reaksi",
+  "An emoji on a message, or taken back.":
+    "Emoji pada pesan, atau saat ditarik kembali.",
+  "Poll votes": "Suara polling",
+  "Which options someone chose.": "Pilihan yang diambil seseorang.",
+  "Group changes": "Perubahan grup",
+  "Members, admins, name and settings.": "Anggota, admin, nama, dan setelan.",
+  Calls: "Panggilan",
+  "When someone calls, and when it ends.":
+    "Saat seseorang menelepon, dan saat berakhir.",
+  Connection: "Koneksi",
+  "A number connects, is logged out or banned.":
+    "Nomor terhubung, keluar, atau diblokir.",
   "Online status": "Status online",
   "When someone you watch comes online or goes offline.":
     "Saat orang yang Anda pantau menjadi online atau offline.",
@@ -922,10 +984,14 @@ export default {
   "Signing secret (optional)": "Kunci tanda tangan (opsional)",
   "Relix signs each request with it, so your app can check that it came from here.":
     "Relix menandatangani setiap permintaan dengan kunci ini, supaya aplikasi Anda bisa memastikan asalnya dari sini.",
+  Generate: "Buat otomatis",
+  "Copy secret": "Salin kunci",
+  "Copy it to your app, then save. Relix won't show it again.":
+    "Salin ke aplikasi Anda, lalu simpan. Relix tidak akan menampilkannya lagi.",
+  "Copy it to your app, then save. It replaces the current one, and Relix won't show it again.":
+    "Salin ke aplikasi Anda, lalu simpan. Kunci ini menggantikan yang sekarang, dan Relix tidak akan menampilkannya lagi.",
   "Custom format": "Format khusus",
   Template: "Template",
-  "A Go template for the request body. Leave empty for the standard JSON.":
-    "Template Go untuk body permintaan. Kosongkan untuk JSON standar.",
   "The secret, events and format also apply to numbers with their own webhook.":
     "Kunci, event, dan format ini juga berlaku untuk nomor dengan webhook sendiri.",
   "Incoming texts open a conversation in your Chatwoot inbox.":

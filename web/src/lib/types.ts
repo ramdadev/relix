@@ -38,13 +38,23 @@ export type AiState = AiSettings & {
   }
 }
 
-export type WebhookEvent = "message" | "presence"
+export type WebhookEvent =
+  | "message"
+  | "message_sent"
+  | "receipt"
+  | "message_edited"
+  | "message_deleted"
+  | "reaction"
+  | "poll_vote"
+  | "group"
+  | "call"
+  | "connection"
+  | "presence"
 
 export type Integrations = {
   webhook: {
     url: string
     secret_set: boolean
-    /** Empty means all. */
     events: WebhookEvent[]
     template: string
   }
