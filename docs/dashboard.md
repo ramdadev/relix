@@ -35,7 +35,7 @@ The top bar shows the page you are on and the number you are working with, which
 | Overview | Connection state, messages sent and received today, webhooks delivered since the server started, shortcuts to common tasks, recent messages |
 | Devices | Link a number by QR code or pairing code, label it, change its webhook URL, see when it was added, reconnect, remove |
 | Server health | Whether the database, numbers, webhook, Chatwoot, n8n and AI work, what waits to be sent, and whether there is a new version |
-| Inbox | Saved chats, updated live: [write, send files and everything else](#writing-in-the-inbox), reply, react, edit, delete, star, pin, forward, mark as read, download media, load older messages, name and label chats, pin and archive chats, set the AI per chat |
+| Inbox | Saved chats, updated live: [write, send files and everything else](#writing-in-the-inbox), reply, react, edit, delete, star, pin, forward, mark as read, view photos large, download media, load older messages, name and label chats, pin and archive chats, set the AI per chat |
 | Send message | Text, image, video, audio, document, sticker, location, contact, poll, mention, buttons (experimental) |
 | Broadcast | Send a personal message to many people from a list or CSV file, pause or cancel it, see who got and read it |
 | Scheduled & queue | Schedule a message for later, [repeat one](#repeating-messages), or queue one until the number is online |

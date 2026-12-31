@@ -996,6 +996,7 @@ While `has_more` is `true`, get the ones before that by passing the `id` of the 
 | `media_mime` | Type of the attached file. [Download it](#download-media) with the message `id` |
 | `link` | Preview of the first link, as `{"url", "title", "description", "has_image"}`. Only present when the sender's app sent one. It is what the sender says about the page, so don't trust it blindly. [Get the picture](#get-the-picture-of-a-link) with the message `id` |
 | `quoted` | Text of the message this one replies to |
+| `mentions` | Names of the people tagged in `text` and `quoted`, such as `{"190000000000001": "Budi"}` for `@190000000000001`. WhatsApp puts a number or a hidden ID in the text, which Relix leaves as it is |
 | `reactions` | List of `{"sender", "emoji"}` |
 | `edited`, `revoked`, `starred`, `pinned` | Only present when `true`. A revoked message has no text |
 | `status` | How far a message from this number got: `sent`, `delivered` or `read`. In groups it stays `sent`. Missing for messages from others and when it isn't known |

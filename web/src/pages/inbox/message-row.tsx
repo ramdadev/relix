@@ -60,6 +60,7 @@ import {
   recipientError,
   toJid,
 } from "@/lib/format"
+import { nameMentions } from "@/lib/mentions"
 import { TYPE_LABEL } from "@/lib/message-preview"
 import { useAction, useDeviceApi } from "@/lib/queries"
 import type { ChatMessage } from "@/lib/types"
@@ -167,7 +168,7 @@ function MessageBubble({
         {sender}
         {message.quoted && (
           <span className="line-clamp-2 border-l-2 border-current pl-2 text-xs">
-            {message.quoted}
+            {nameMentions(message.quoted, message.mentions)}
           </span>
         )}
         {message.link && (
@@ -185,7 +186,9 @@ function MessageBubble({
           )
         )}
         <WithDetails message={message}>
-          {message.text && <MessageText text={message.text} />}
+          {message.text && (
+            <MessageText text={message.text} mentions={message.mentions} />
+          )}
         </WithDetails>
       </BubbleContent>
       {emoji.length > 0 && (
@@ -251,14 +254,20 @@ function WithDetails({
   )
 }
 
-function MessageText({ text }: { text: string }) {
+function MessageText({
+  text,
+  mentions,
+}: {
+  text: string
+  mentions: ChatMessage["mentions"]
+}) {
   const [open, setOpen] = useState(false)
   // Split by character, so an emoji is never cut in half.
   const characters = Array.from(text)
   if (characters.length <= PREVIEW_LENGTH) {
     return (
       <span className="wrap-anywhere whitespace-pre-wrap">
-        <LinkedText text={text} />
+        <LinkedText text={text} mentions={mentions} />
       </span>
     )
   }
@@ -267,7 +276,11 @@ function MessageText({ text }: { text: string }) {
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
       <span className="wrap-anywhere whitespace-pre-wrap">
-        <LinkedText text={text} end={open ? undefined : cut} />
+        <LinkedText
+          text={text}
+          mentions={mentions}
+          end={open ? undefined : cut}
+        />
         {!open && "…"}
       </span>
       <CollapsibleTrigger

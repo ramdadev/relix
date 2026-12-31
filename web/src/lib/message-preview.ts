@@ -1,4 +1,5 @@
 import { t } from "@/i18n"
+import { nameMentions } from "@/lib/mentions"
 import type { ChatMessage } from "@/lib/types"
 
 export const TYPE_LABEL = {
@@ -15,5 +16,8 @@ export const TYPE_LABEL = {
 
 export function messagePreview(message: ChatMessage) {
   if (message.revoked) return t("Deleted message")
-  return message.text || TYPE_LABEL[message.type]
+  return (
+    nameMentions(message.text ?? "", message.mentions) ||
+    TYPE_LABEL[message.type]
+  )
 }

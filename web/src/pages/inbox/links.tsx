@@ -6,11 +6,20 @@ import {
   ItemTitle,
 } from "@/components/ui/item"
 import { splitLinks } from "@/lib/links"
+import { splitMentions } from "@/lib/mentions"
 import { useDeviceApi } from "@/lib/queries"
 import type { ChatMessage } from "@/lib/types"
 
-/** A text whose web addresses can be clicked. */
-export function LinkedText({ text, end }: { text: string; end?: number }) {
+/** A text whose web addresses can be clicked, with the names of tagged people. */
+export function LinkedText({
+  text,
+  mentions,
+  end,
+}: {
+  text: string
+  mentions?: ChatMessage["mentions"]
+  end?: number
+}) {
   return splitLinks(text, end).map(({ text, url }, index) =>
     url ? (
       <a
@@ -23,7 +32,15 @@ export function LinkedText({ text, end }: { text: string; end?: number }) {
         {text}
       </a>
     ) : (
-      text
+      splitMentions(text, mentions).map(({ text, tagged }, part) =>
+        tagged ? (
+          <span key={`${index}-${part}`} className="font-semibold">
+            {text}
+          </span>
+        ) : (
+          text
+        )
+      )
     )
   )
 }

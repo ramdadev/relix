@@ -52,23 +52,24 @@ type Reaction struct {
 
 // Message is a stored message as the API shows it.
 type Message struct {
-	ID         string     `json:"id"`
-	Chat       string     `json:"chat"`
-	Sender     string     `json:"sender"`
-	SenderName string     `json:"sender_name,omitempty"`
-	FromMe     bool       `json:"from_me"`
-	Type       string     `json:"type"` // text, image, video, audio, document, sticker, location, contact, poll
-	Text       string     `json:"text,omitempty"`
-	MediaMime  string     `json:"media_mime,omitempty"`
-	Link       *Link      `json:"link,omitempty"` // the first link in the text, when its preview is known
-	Quoted     string     `json:"quoted,omitempty"`
-	Reactions  []Reaction `json:"reactions,omitempty"`
-	Edited     bool       `json:"edited,omitempty"`
-	Revoked    bool       `json:"revoked,omitempty"`
-	Starred    bool       `json:"starred,omitempty"`
-	Pinned     bool       `json:"pinned,omitempty"`
-	Status     string     `json:"status,omitempty"` // of messages from this number: sent, delivered or read
-	Time       time.Time  `json:"time"`
+	ID         string            `json:"id"`
+	Chat       string            `json:"chat"`
+	Sender     string            `json:"sender"`
+	SenderName string            `json:"sender_name,omitempty"`
+	FromMe     bool              `json:"from_me"`
+	Type       string            `json:"type"` // text, image, video, audio, document, sticker, location, contact, poll
+	Text       string            `json:"text,omitempty"`
+	MediaMime  string            `json:"media_mime,omitempty"`
+	Link       *Link             `json:"link,omitempty"` // the first link in the text, when its preview is known
+	Quoted     string            `json:"quoted,omitempty"`
+	Mentions   map[string]string `json:"mentions,omitempty"` // names of people tagged in text and quoted, by what stands after the @
+	Reactions  []Reaction        `json:"reactions,omitempty"`
+	Edited     bool              `json:"edited,omitempty"`
+	Revoked    bool              `json:"revoked,omitempty"`
+	Starred    bool              `json:"starred,omitempty"`
+	Pinned     bool              `json:"pinned,omitempty"`
+	Status     string            `json:"status,omitempty"` // of messages from this number: sent, delivered or read
+	Time       time.Time         `json:"time"`
 }
 
 // Chat is a conversation in the inbox.
@@ -368,7 +369,9 @@ func (m *Manager) Chats(ctx context.Context, deviceID string) ([]Chat, error) {
 	if err != nil {
 		return nil, err
 	}
+	last := make([]*Message, len(chats))
 	for i := range chats {
+		last[i] = &chats[i].LastMessage
 		chats[i].ChatInfo, chats[i].ChatPlace = infos[chats[i].Chat], places[chats[i].Chat]
 		if chats[i].Labels == nil {
 			chats[i].Labels = []Label{}
@@ -379,6 +382,7 @@ func (m *Manager) Chats(ctx context.Context, deviceID string) ([]Chat, error) {
 			chats[i].Name = name
 		}
 	}
+	m.addMentions(ctx, deviceID, last...)
 	return chats, nil
 }
 
@@ -446,6 +450,16 @@ func (d *device) contactName(ctx context.Context, chat string) string {
 // ChatMessages returns messages of a chat in the order they were sent: the latest ones,
 // or those just before the message with the ID in before.
 func (m *Manager) ChatMessages(ctx context.Context, deviceID, chat, before string, limit int) (messages []Message, more bool, err error) {
+	messages, more, err = m.loadMessages(ctx, deviceID, chat, before, limit)
+	shown := make([]*Message, len(messages))
+	for i := range messages {
+		shown[i] = &messages[i]
+	}
+	m.addMentions(ctx, deviceID, shown...)
+	return messages, more, err
+}
+
+func (m *Manager) loadMessages(ctx context.Context, deviceID, chat, before string, limit int) (messages []Message, more bool, err error) {
 	m.history.mu.RLock()
 	defer m.history.mu.RUnlock()
 	db := m.history.db
@@ -567,6 +581,7 @@ func (m *Manager) addMessage(ctx context.Context, deviceID string, s storedMessa
 	if added && (s.expires == 0 || s.expires > time.Now().Unix()) {
 		s.Time, s.Status = time.Unix(s.Time.Unix(), 0).UTC(), receiptStatus[s.receipt]
 		s.Link = linkPreview(s.raw, s.Text)
+		m.addMentions(ctx, deviceID, &s.Message)
 		m.announce("chat", deviceID, map[string]any{"message": s.Message, "new": true})
 	}
 	return err
@@ -623,6 +638,7 @@ func (m *Manager) announceMessage(ctx context.Context, deviceID, id string) {
 	m.history.mu.RUnlock()
 	if err == nil {
 		m.addLink(deviceID, &msg, raw)
+		m.addMentions(ctx, deviceID, &msg)
 		m.announce("chat", deviceID, map[string]any{"message": msg})
 	}
 }

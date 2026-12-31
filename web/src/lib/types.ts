@@ -318,6 +318,8 @@ export type ChatMessage = {
     has_image: boolean
   }
   quoted?: string
+  /** Names of the people tagged in text and quoted, by what stands after the @. */
+  mentions?: Record<string, string>
   reactions?: { sender: string; emoji: string }[]
   edited?: boolean
   revoked?: boolean

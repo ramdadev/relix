@@ -256,7 +256,7 @@ func (d *device) copyToChatwoot(chat types.JID, source string, evt *events.Messa
 			text = joinLines(text, fmt.Sprintf("https://maps.google.com/?q=%f,%f", l.GetDegreesLatitude(), l.GetDegreesLongitude()))
 		}
 	}
-	text = chatwoot.FromWhatsApp(text)
+	text = chatwoot.FromWhatsApp(d.mentions().replace(ctx, text))
 	prefix := ""
 	if chat.Server == types.GroupServer && !evt.Info.IsFromMe {
 		sender := d.senderAddress(&evt.Info)

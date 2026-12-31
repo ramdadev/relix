@@ -3,6 +3,7 @@ package whatsapp
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/matramdans/relix/config"
 	"go.mau.fi/whatsmeow/proto/waAdv"
@@ -83,6 +84,35 @@ func TestContacts(t *testing.T) {
 	renamed := Contact{Phone: sari.User, Name: "Zara", ChatInfo: ChatInfo{Name: "Zara"}, Saved: true}
 	check(false, labelled, added, saved, renamed)
 	check(true, labelled, added, saved, Contact{Phone: "628444", Name: "Stranger"}, renamed)
+
+	// Tagged people get the name used in Relix, or else their number.
+	must(store.LIDs.PutLIDMapping(ctx, hidden("9500001"), person("628777")))
+	must(store.LIDs.PutLIDMapping(ctx, hidden("9500002"), person("628555")))
+	store.PushName = "Shop"
+	for text, want := range map[string]string{
+		"hi @9500001":                      "hi @+628777",
+		"@9500002, @9500002 and @9500001!": "@Added in Relix, @Added in Relix and @+628777!",
+		"@" + budi.User:                    "@Budi Santoso",
+		"@" + own.User + " look":           "@Shop look",
+		"@9509999 @628000111":              "@9509999 @628000111", // nobody we know
+		"mail me@9500001 or x/@9500001":    "mail me@9500001 or x/@9500001",
+	} {
+		if got := d.mentions().replace(ctx, text); got != want {
+			t.Errorf("%q = %q, want %q", text, got, want)
+		}
+	}
+	tagged := incoming("MT1", group, budi, time.Now(), textMessage("ask @9500002"))
+	d.handleEvent(tagged)
+	list, _, err := m.ChatMessages(ctx, ownNumber, group.String(), "", 10)
+	must(err)
+	if len(list) != 1 || list[0].Text != "ask @9500002" || list[0].Mentions["9500002"] != "Added in Relix" {
+		t.Errorf("messages = %+v", list)
+	}
+	chats, err := m.Chats(ctx, ownNumber)
+	must(err)
+	if len(chats) != 1 || chats[0].LastMessage.Mentions["9500002"] != "Added in Relix" {
+		t.Errorf("chats = %+v", chats)
+	}
 
 	if _, err := m.Contacts(ctx, "nope", false); err == nil {
 		t.Error("an unknown device should fail")

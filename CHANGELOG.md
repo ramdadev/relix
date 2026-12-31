@@ -2,6 +2,11 @@
 
 The notes under a version become its GitHub release.
 
+## Unreleased
+
+- **Click a photo in the inbox to see it large,** with its text and a button to download it.
+- **Tagged people are shown by name** in the inbox, instead of a long number such as `@190000000000001`. This also works for messages you already have, and in Chatwoot for new ones. In the API the text stays as it was, with the names in the new field `mentions`.
+
 ## v1.6.1
 
 - **Profile photos in the inbox,** for people and groups, also on the overview and in the search. People without a photo, or who hide it from your number, get an icon instead of the initials used before.

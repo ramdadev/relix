@@ -977,6 +977,9 @@ export default {
 
   // pages/inbox/media-attachment.tsx
   "Download file": "Unduh file",
+  "Open photo": "Buka foto",
+  "Download photo": "Unduh foto",
+  You: "Anda",
   "Load {type}": "Muat {type}",
 
   // pages/inbox/message-row.tsx
