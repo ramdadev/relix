@@ -84,8 +84,27 @@ func TestUpdates(t *testing.T) {
 		t.Fatal("asked although it is turned off")
 	}
 
+	// By hand it works anyway, also right after the last time.
+	if u, err := m.CheckUpdates(ctx); err != nil || u.Enabled || !u.Available || asked.Load() != 3 {
+		t.Fatalf("by hand: %+v, %v, asked %d times", u, err, asked.Load())
+	}
+	status.Store(http.StatusForbidden)
+	if _, err := m.CheckUpdates(ctx); err != ErrUpdateCheck || !m.Updates().Available {
+		t.Errorf("GitHub refused: %v, %+v", err, m.Updates())
+	}
+	status.Store(http.StatusOK)
+	if u, err := m.SetUpdates(ctx, false); err != nil || u.Available {
+		t.Errorf("turned off again: %+v, %v", u, err)
+	}
+	if err := m.changeUpdates(ctx, func(s *updateState) { s.CheckedAt = time.Time{} }); err != nil {
+		t.Fatal(err)
+	}
+
 	// The choice survives a restart, and turning it on looks at once.
 	version.Version = oldVersion
+	if _, err := m.CheckUpdates(ctx); err != ErrOwnBuild {
+		t.Errorf("an own build by hand: %v", err)
+	}
 	again, err := NewManager(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -94,7 +113,7 @@ func TestUpdates(t *testing.T) {
 	if again.Updates().Enabled {
 		t.Error("turned on again by a restart")
 	}
-	if u, err := again.SetUpdates(ctx, true); err != nil || !u.Available || asked.Load() != 3 {
+	if u, err := again.SetUpdates(ctx, true); err != nil || !u.Available || asked.Load() != 5 {
 		t.Fatalf("turned on: %+v, %v, asked %d times", u, err, asked.Load())
 	}
 	version.Version = "1.5.0"

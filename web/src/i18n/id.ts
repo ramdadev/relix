@@ -1523,6 +1523,13 @@ export default {
   "{count} scheduled ones failed or were missed in the last 24 hours":
     "{count} pesan terjadwal gagal atau terlewat dalam 24 jam terakhir",
   "What's new": "Apa yang baru",
+  "Check for updates": "Cek pembaruan",
+  "Version {latest} is available": "Versi {latest} tersedia",
+  "You have the latest version": "Anda sudah memakai versi terbaru",
+  "GitHub didn't answer, so try again later":
+    "GitHub tidak menjawab, coba lagi nanti",
+  "this build has no version number to compare":
+    "build ini tidak punya nomor versi untuk dibandingkan",
   "Tell me about new versions": "Beri tahu saya jika ada versi baru",
   "Relix asks GitHub once a day. It sends nothing about your numbers or messages.":
     "Relix bertanya ke GitHub sekali sehari. Tidak ada data tentang nomor atau pesan Anda yang dikirim.",

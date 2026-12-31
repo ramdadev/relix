@@ -37,6 +37,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/health", rl(h.auth(h.serverHealth)))
 	s.mux.HandleFunc("GET /api/updates", rl(h.auth(h.getUpdates)))
 	s.mux.HandleFunc("PUT /api/updates", rl(h.auth(h.setUpdates)))
+	s.mux.HandleFunc("POST /api/updates/check", rl(h.auth(h.checkUpdates)))
 	s.mux.HandleFunc("POST /api/updates/install", rl(h.auth(h.installUpdate)))
 	s.mux.HandleFunc("GET /metrics", h.auth(promhttp.Handler().ServeHTTP)) // names the linked numbers
 	s.mux.HandleFunc("GET /ws", h.authWS(h.wsEvents))

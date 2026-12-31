@@ -147,6 +147,8 @@ To be warned when the server is down, point an uptime monitor at [`/health`](api
 
 Once a day, Relix asks GitHub for the number of the latest release. When there is a newer one, the menu marks **Server health** and that page links to the release notes.
 
+**Check for updates** at the bottom of that page asks right away, also when the daily check is off.
+
 **Update now** on that page installs it. Relix downloads the release from GitHub, compares its checksum, tries whether it runs on your server, and restarts with the same options. That takes a few seconds, your numbers stay linked, and you sign in again afterwards.
 
 - Relix never updates without you clicking the button.

@@ -242,6 +242,13 @@ function UpdateSettings() {
   const change = useAction(api.setUpdates, {
     onSuccess: (saved) => client.setQueryData(keys.updates, saved),
   })
+  const check = useAction(() => api.checkUpdates(), {
+    success: ({ available, latest = "" }) =>
+      available
+        ? t("Version {latest} is available", { latest })
+        : t("You have the latest version"),
+    onSuccess: (found) => client.setQueryData(keys.updates, found),
+  })
   if (!updates) return null
   return (
     <Card size="sm">
@@ -273,6 +280,18 @@ function UpdateSettings() {
             onCheckedChange={(enabled) => change.mutate(enabled)}
           />
         </Field>
+        <SubmitButton
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mt-3"
+          icon={RefreshCwIcon}
+          pending={check.isPending}
+          disabled={!updates.supported || change.isPending}
+          onClick={() => check.mutate()}
+        >
+          {t("Check for updates")}
+        </SubmitButton>
       </CardContent>
     </Card>
   )

@@ -83,13 +83,19 @@ Needs the global API key. Tells whether a newer release of Relix exists, from wh
 ```
 
 - `supported` is `false` for a build that isn't a release, such as one you made yourself. It never asks GitHub.
-- `latest`, `url` and `checked_at` are left out until GitHub has answered, and while this is off.
+- `latest`, `url` and `checked_at` are left out until GitHub has answered, and while this is off, unless you asked by hand.
 
 ```
 PUT /api/updates
 ```
 
 Turns it on or off with `{"enabled": false}`. See [New versions](dashboard.md#new-versions) for what is sent.
+
+```
+POST /api/updates/check
+```
+
+Asks GitHub right away, also while the daily check is off, and answers like `GET`. `409` means that this build isn't a release, and `502` that GitHub didn't answer.
 
 ```
 POST /api/updates/install

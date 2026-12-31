@@ -117,6 +117,18 @@ func buildOpenAPISpec() map[string]any {
 					"responses":   map[string]any{"200": resp(map[string]any{"current": "1.4.0", "supported": true, "enabled": true, "available": true, "latest": "1.5.0", "url": "https://github.com/ramdadev/relix/releases/tag/v1.5.0", "checked_at": "2026-01-15T08:00:00Z"})},
 				},
 			},
+			"/api/updates/check": map[string]any{
+				"post": map[string]any{
+					"tags":        []any{"System"},
+					"summary":     "Look for a new version now",
+					"description": "Asks GitHub right away, also when the daily check is off.",
+					"responses": map[string]any{
+						"200": resp(map[string]any{"current": "1.4.0", "supported": true, "enabled": true, "available": true, "latest": "1.5.0", "url": "https://github.com/ramdadev/relix/releases/tag/v1.5.0", "checked_at": "2026-01-15T08:00:00Z"}),
+						"409": map[string]any{"description": "This build isn't a release"},
+						"502": map[string]any{"description": "GitHub didn't answer"},
+					},
+				},
+			},
 			"/api/updates/install": map[string]any{
 				"post": map[string]any{
 					"tags":        []any{"System"},

@@ -295,6 +295,7 @@ export const api = {
   openApi: () => request<OpenApiSpec>("GET", "/openapi.json"),
   health: () => request<Health>("GET", "/api/health"),
   updates: () => request<Updates>("GET", "/api/updates"),
+  checkUpdates: () => request<Updates>("POST", "/api/updates/check"),
   setUpdates: (enabled: boolean) =>
     request<Updates>("PUT", "/api/updates", { enabled }),
   /** Answers once the new version is in place. Relix then restarts. */

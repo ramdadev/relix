@@ -9,6 +9,7 @@ The notes under a version become its GitHub release.
 - **Ticks in the inbox:** your messages show whether they were sent, delivered or read, in private chats. See [Ticks](https://github.com/ramdadev/relix/blob/main/docs/dashboard.md#ticks). Also in the [API](https://github.com/ramdadev/relix/blob/main/docs/api.md#read-a-chat) as `status`.
 - **Links can be clicked**, and show the preview that the sender's app sent along, also in messages you already have.
 - **Links you send get a preview** with the title, description and picture of the page. Relix opens the page for that; turn it off under Integrations if you send links that work only once. See [Links](https://github.com/ramdadev/relix/blob/main/docs/dashboard.md#links).
+- **Check for updates** on the Server health page looks for a new version right away, instead of once a day.
 
 ### Changed
 

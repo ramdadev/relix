@@ -153,6 +153,19 @@ func (h *handler) setUpdates(w http.ResponseWriter, r *http.Request) {
 	jsonOK(w, updates)
 }
 
+func (h *handler) checkUpdates(w http.ResponseWriter, r *http.Request) {
+	updates, err := h.mgr.CheckUpdates(r.Context())
+	if err != nil {
+		code := http.StatusBadGateway
+		if errors.Is(err, whatsapp.ErrOwnBuild) {
+			code = http.StatusConflict
+		}
+		jsonError(w, err.Error(), code)
+		return
+	}
+	jsonOK(w, updates)
+}
+
 // installUpdate answers before Relix restarts with the new version.
 func (h *handler) installUpdate(w http.ResponseWriter, r *http.Request) {
 	var body struct {

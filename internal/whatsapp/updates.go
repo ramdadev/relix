@@ -34,6 +34,7 @@ type updateState struct {
 	Off       bool      `json:"off"`
 	Latest    string    `json:"latest"`
 	CheckedAt time.Time `json:"checked_at"`
+	Asked     bool      `json:"asked,omitempty"` // someone looked by hand while Off, so the answer may be shown
 }
 
 type updateLog struct {
@@ -57,6 +58,12 @@ type Updates struct {
 
 var ErrNoUpdate = errors.New("that version isn't available")
 
+// ErrOwnBuild means there is no version number to compare with the releases.
+var ErrOwnBuild = errors.New("this build has no version number to compare")
+
+// ErrUpdateCheck means GitHub gave no useful answer.
+var ErrUpdateCheck = errors.New("GitHub didn't answer, so try again later")
+
 var errInstalling = errors.New("an update is already being installed")
 
 func (m *Manager) Updates() Updates {
@@ -65,7 +72,7 @@ func (m *Manager) Updates() Updates {
 	m.updates.mu.Unlock()
 	_, supported := parseVersion(version.Version)
 	u := Updates{Failed: update.Failed, Current: version.Version, Supported: supported, Enabled: !s.Off}
-	if !supported || s.Off || s.Latest == "" {
+	if !supported || s.Off && !s.Asked || s.Latest == "" {
 		return u
 	}
 	checked := s.CheckedAt.UTC()
@@ -92,11 +99,34 @@ func (m *Manager) InstallUpdate(ctx context.Context, wanted string) error {
 
 // SetUpdates turns looking for new releases on or off. Turning it on looks at once.
 func (m *Manager) SetUpdates(ctx context.Context, enabled bool) (Updates, error) {
-	if err := m.changeUpdates(ctx, func(s *updateState) { s.Off = !enabled }); err != nil {
+	if err := m.changeUpdates(ctx, func(s *updateState) { s.Off, s.Asked = !enabled, false }); err != nil {
 		return Updates{}, err
 	}
 	m.checkUpdates(ctx)
 	return m.Updates(), nil
+}
+
+// CheckUpdates asks GitHub right away, because someone wants to know. That also works while the
+// daily check is off.
+func (m *Manager) CheckUpdates(ctx context.Context) (Updates, error) {
+	if _, ok := parseVersion(version.Version); !ok {
+		return Updates{}, ErrOwnBuild
+	}
+	if err := m.askGitHub(ctx); err != nil {
+		slog.Warn("looking for a new version failed", "err", err)
+		return Updates{}, ErrUpdateCheck
+	}
+	return m.Updates(), nil
+}
+
+func (m *Manager) askGitHub(ctx context.Context) error {
+	latest, err := latestRelease(ctx)
+	if err != nil {
+		return err
+	}
+	return m.changeUpdates(ctx, func(s *updateState) {
+		s.Latest, s.CheckedAt, s.Asked = latest, time.Now().UTC(), s.Off
+	})
 }
 
 func (m *Manager) changeUpdates(ctx context.Context, change func(*updateState)) error {
@@ -145,11 +175,7 @@ func (m *Manager) checkUpdates(ctx context.Context) {
 	if age := time.Since(s.CheckedAt); s.Off || age >= 0 && age < updateEvery {
 		return
 	}
-	latest, err := latestRelease(ctx)
-	if err == nil {
-		err = m.changeUpdates(ctx, func(s *updateState) { s.Latest, s.CheckedAt = latest, time.Now().UTC() })
-	}
-	if err != nil {
+	if err := m.askGitHub(ctx); err != nil {
 		slog.Debug("looking for a new version failed", "err", err)
 	}
 }
