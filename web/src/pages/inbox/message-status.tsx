@@ -16,7 +16,7 @@ export function MessageStatus({
   onBubble = false,
 }: {
   status: ChatMessage["status"]
-  /** On the colored bubble, where blue needs a light background. */
+  /** On the colored bubble, which needs another blue to stand out. */
   onBubble?: boolean
 }) {
   if (!status) return null
@@ -30,7 +30,7 @@ export function MessageStatus({
         status !== "read"
           ? "opacity-70"
           : onBubble
-            ? "w-5 rounded-[3px] bg-white px-0.5 text-sky-600"
+            ? "stroke-[2.5] text-cyan-300 dark:text-blue-800"
             : "text-sky-600 dark:text-sky-400"
       )}
     />

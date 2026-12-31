@@ -2,6 +2,10 @@
 
 The notes under a version become its GitHub release.
 
+## Unreleased
+
+- The blue ticks of read messages no longer have a white box around them.
+
 ## v1.6.3
 
 - **Messages from while Relix was off now arrive.** WhatsApp keeps them, but sends more than the first few only when asked, batch by batch. Relix now asks, as WhatsApp Web does.
