@@ -96,7 +96,7 @@ func buildOpenAPISpec() map[string]any {
 					"summary":     "See how Relix and everything it talks to is doing",
 					"description": "Each part is `ok`, `warning`, `error` or `off` (not set up). `status` is the worst of them. Counts start with the server.",
 					"responses": map[string]any{"200": resp(map[string]any{
-						"status": "warning", "version": "1.6.2", "started_at": "2026-01-12T08:00:00Z", "memory": 48234496, "memory_of": "process",
+						"status": "warning", "version": "1.6.3", "started_at": "2026-01-12T08:00:00Z", "memory": 48234496, "memory_of": "process",
 						"database": map[string]any{"status": "ok", "type": "sqlite", "latency_ms": 0.4, "size": 12582912, "disk_free": 53687091200},
 						"numbers": []any{map[string]any{"id": "6281234567890", "label": "Shop", "status": "ok", "connection": "connected", "since": "2026-01-15T07:12:00Z", "drops": 1}},
 						"outbox":   map[string]any{"status": "ok", "queued": 0, "queue_failed": 0, "scheduled_overdue": 0, "scheduled_failed": 0, "broadcasts": 1, "broadcasts_paused": 0},

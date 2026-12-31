@@ -2,7 +2,7 @@
 
 The notes under a version become its GitHub release.
 
-## Unreleased
+## v1.6.3
 
 - **Messages from while Relix was off now arrive.** WhatsApp keeps them, but sends more than the first few only when asked, batch by batch. Relix now asks, as WhatsApp Web does.
 - **Messages that can't be read** are now also asked for from your phone, instead of only from the sender. Before, they could stay missing from the inbox without a trace.
