@@ -637,10 +637,8 @@ func broadcastKind(fileType string) whatsmeow.MediaType {
 	return whatsmeow.MediaDocument
 }
 
+// broadcastMessage is the message with a file.
 func broadcastMessage(b broadcastData, text string, up *whatsmeow.UploadResponse) *waE2E.Message {
-	if up == nil {
-		return &waE2E.Message{Conversation: proto.String(text)}
-	}
 	var caption *string
 	if text != "" {
 		caption = proto.String(text)

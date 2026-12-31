@@ -14,6 +14,7 @@ import (
 	"go.mau.fi/whatsmeow/appstate"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
+	"go.mau.fi/whatsmeow/proto/waWeb"
 	"go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
@@ -141,6 +142,7 @@ func (d *device) record(ctx context.Context, evt *events.Message) {
 	if err := d.recordIn(ctx, chat.String(), evt, msg); err != nil {
 		slog.Warn("storing a message failed", "device", d.number(), "id", evt.Info.ID, "err", err)
 	}
+	d.applyEarlyReceipt(ctx, evt.Info.ID)
 	if ok {
 		d.emit(change)
 	}
@@ -253,6 +255,7 @@ func (d *device) storedMessage(chat string, evt *events.Message) (storedMessage,
 		rawChat:   evt.Info.Chat.ToNonAD(),
 		rawSender: evt.Info.Sender.ToNonAD(),
 		raw:       evt.Message,
+		receipt:   firstReceipt(chat, evt.Info.IsFromMe, waWeb.WebMessageInfo_SERVER_ACK), // or it wouldn't be here
 	}
 	if s.FromMe {
 		s.SenderName = ""
@@ -381,6 +384,7 @@ func (d *device) handleHistoryEvent(evt any) {
 	case *events.HistorySync:
 		d.importHistory(ctx, v.Data, v.Notification.GetPeerDataRequestSessionID())
 	case *events.Receipt:
+		d.receiptToInbox(ctx, v)
 		if v.IsFromMe && (v.Type == types.ReceiptTypeRead || v.Type == types.ReceiptTypeReadSelf) {
 			err = d.mgr.MarkChatRead(ctx, id, d.phoneJID(v.Chat, v.RecipientAlt).String())
 		}
@@ -493,6 +497,7 @@ func (d *device) conversation(ctx context.Context, c *waHistorySync.Conversation
 			s.SenderName = name
 		}
 		s.Starred = web.GetStarred()
+		s.receipt = firstReceipt(s.Chat, s.FromMe, web.GetStatus())
 		for _, r := range web.GetReactions() {
 			if r.GetText() == "" {
 				continue

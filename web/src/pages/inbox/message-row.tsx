@@ -64,6 +64,8 @@ import { TYPE_LABEL } from "@/lib/message-preview"
 import { useAction, useDeviceApi } from "@/lib/queries"
 import type { ChatMessage } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { LinkedText, LinkPreview } from "@/pages/inbox/links"
+import { MessageStatus } from "@/pages/inbox/message-status"
 import { isMedia, MediaAttachment } from "@/pages/inbox/media-attachment"
 
 /** Emoji and the name screen readers announce. */
@@ -168,6 +170,13 @@ function MessageBubble({
             {message.quoted}
           </span>
         )}
+        {message.link && (
+          <LinkPreview
+            deviceId={deviceId}
+            id={message.id}
+            link={message.link}
+          />
+        )}
         {isMedia(type) ? (
           <MediaAttachment deviceId={deviceId} message={message} kind={type} />
         ) : (
@@ -231,11 +240,12 @@ function WithDetails({
       {children && <div className="mr-auto min-w-0">{children}</div>}
       <span
         className={cn(
-          "text-xs tabular-nums",
+          "flex items-center gap-1 text-xs tabular-nums",
           !message.from_me && "text-muted-foreground"
         )}
       >
         {details.join(" · ")}
+        {!message.revoked && <MessageStatus status={message.status} onBubble />}
       </span>
     </div>
   )
@@ -246,13 +256,19 @@ function MessageText({ text }: { text: string }) {
   // Split by character, so an emoji is never cut in half.
   const characters = Array.from(text)
   if (characters.length <= PREVIEW_LENGTH) {
-    return <span className="whitespace-pre-wrap">{text}</span>
+    return (
+      <span className="wrap-anywhere whitespace-pre-wrap">
+        <LinkedText text={text} />
+      </span>
+    )
   }
+  const cut = characters.slice(0, PREVIEW_LENGTH).join("").length
 
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
-      <span className="whitespace-pre-wrap">
-        {open ? text : `${characters.slice(0, PREVIEW_LENGTH).join("")}…`}
+      <span className="wrap-anywhere whitespace-pre-wrap">
+        <LinkedText text={text} end={open ? undefined : cut} />
+        {!open && "…"}
       </span>
       <CollapsibleTrigger
         render={

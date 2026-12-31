@@ -60,12 +60,14 @@ type Message struct {
 	Type       string     `json:"type"` // text, image, video, audio, document, sticker, location, contact, poll
 	Text       string     `json:"text,omitempty"`
 	MediaMime  string     `json:"media_mime,omitempty"`
+	Link       *Link      `json:"link,omitempty"` // the first link in the text, when its preview is known
 	Quoted     string     `json:"quoted,omitempty"`
 	Reactions  []Reaction `json:"reactions,omitempty"`
 	Edited     bool       `json:"edited,omitempty"`
 	Revoked    bool       `json:"revoked,omitempty"`
 	Starred    bool       `json:"starred,omitempty"`
 	Pinned     bool       `json:"pinned,omitempty"`
+	Status     string     `json:"status,omitempty"` // of messages from this number: sent, delivered or read
 	Time       time.Time  `json:"time"`
 }
 
@@ -118,6 +120,7 @@ func createMessages(ctx context.Context, db messageDB) error {
 			revoked     INTEGER NOT NULL DEFAULT 0,
 			starred     INTEGER NOT NULL DEFAULT 0,
 			pinned      INTEGER NOT NULL DEFAULT 0,
+			receipt     INTEGER NOT NULL DEFAULT 0,
 			unread      INTEGER NOT NULL,
 			pos         BIGINT NOT NULL,
 			expires     BIGINT NOT NULL,
@@ -133,7 +136,12 @@ func createMessages(ctx context.Context, db messageDB) error {
 			return err
 		}
 	}
-	return nil
+	// Databases from v1.5.1 and older lack this column.
+	if rows, err := db.QueryContext(ctx, `SELECT receipt FROM relix_messages LIMIT 1`); err == nil {
+		return rows.Close()
+	}
+	_, err := db.ExecContext(ctx, `ALTER TABLE relix_messages ADD COLUMN receipt INTEGER NOT NULL DEFAULT 0`)
+	return err
 }
 
 func openMemory(ctx context.Context) (messageDB, error) {
@@ -310,19 +318,22 @@ func (m *Manager) announce(event, deviceID string, fields map[string]any) {
 }
 
 const messageColumns = `m.id, m.chat, m.sender, m.sender_name, m.from_me, m.type, m.text, m.mime, m.quoted, m.reactions,
-	m.edited, m.revoked, m.starred, m.pinned, m.pos`
+	m.edited, m.revoked, m.starred, m.pinned, m.receipt, m.pos`
 
 func (m *Manager) scanMessage(deviceID string, scan func(...any) error, more ...any) (Message, error) {
 	var msg Message
 	var reactions string
-	var fromMe, edited, revoked, starred, pinned int
+	var fromMe, edited, revoked, starred, pinned, receipt int
 	var pos int64
 	err := scan(append([]any{&msg.ID, &msg.Chat, &msg.Sender, &msg.SenderName, &fromMe, &msg.Type, &msg.Text, &msg.MediaMime,
-		&msg.Quoted, &reactions, &edited, &revoked, &starred, &pinned, &pos}, more...)...)
+		&msg.Quoted, &reactions, &edited, &revoked, &starred, &pinned, &receipt, &pos}, more...)...)
 	if err != nil {
 		return msg, err
 	}
 	msg.FromMe, msg.Edited, msg.Revoked, msg.Starred, msg.Pinned = fromMe == 1, edited == 1, revoked == 1, starred == 1, pinned == 1
+	if receipt > 0 && receipt < len(receiptStatus) {
+		msg.Status = receiptStatus[receipt]
+	}
 	msg.Time = time.Unix(pos/posPerSecond, 0).UTC()
 	for column, value := range map[string]*string{"text": &msg.Text, "sender_name": &msg.SenderName, "quoted": &msg.Quoted, "reactions": &reactions} {
 		if *value, err = m.vault.open(*value, deviceID, msg.ID, column); err != nil {
@@ -438,7 +449,7 @@ func (m *Manager) ChatMessages(ctx context.Context, deviceID, chat, before strin
 	m.history.mu.RLock()
 	defer m.history.mu.RUnlock()
 	db := m.history.db
-	query := `SELECT ` + messageColumns + ` FROM relix_messages m WHERE m.device_id = ? AND m.chat = ? AND (m.expires = 0 OR m.expires > ?)`
+	query := `SELECT ` + messageColumns + `, CASE WHEN m.type = 'text' THEN m.raw END FROM relix_messages m WHERE m.device_id = ? AND m.chat = ? AND (m.expires = 0 OR m.expires > ?)`
 	args := []any{deviceID, parseJID(chat).String(), time.Now().Unix()}
 	if before != "" {
 		query += ` AND m.pos < (SELECT pos FROM relix_messages WHERE device_id = ? AND id = ?)`
@@ -452,10 +463,12 @@ func (m *Manager) ChatMessages(ctx context.Context, deviceID, chat, before strin
 	defer rows.Close()
 	messages = []Message{}
 	for rows.Next() {
-		msg, err := m.scanMessage(deviceID, rows.Scan)
+		var raw []byte
+		msg, err := m.scanMessage(deviceID, rows.Scan, &raw)
 		if err != nil {
 			return nil, false, err
 		}
+		m.addLink(deviceID, &msg, raw)
 		messages = append(messages, msg)
 	}
 	if len(messages) > limit {
@@ -489,6 +502,7 @@ func (m *Manager) changeMessages(ctx context.Context, query string, args ...any)
 type storedMessage struct {
 	Message
 	unread             bool
+	receipt            int // see receiptSent
 	expires            int64
 	rawChat, rawSender types.JID
 	raw                *waE2E.Message // nil when it must not be available later
@@ -527,12 +541,12 @@ func (m *Manager) insertMessage(ctx context.Context, db messageDB, tx execer, de
 	seal := func(text, column string) string { return m.vault.seal(clean(text), deviceID, id, column) }
 	second := s.Time.Unix() * posPerSecond
 	res, err := tx.ExecContext(ctx, db.sql(`INSERT INTO relix_messages (device_id, id, chat, sender, sender_name, from_me, type, text,
-			mime, quoted, reactions, edited, starred, unread, expires, raw_chat, raw_sender, raw, pos)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+			mime, quoted, reactions, edited, starred, receipt, unread, expires, raw_chat, raw_sender, raw, pos)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
 			(SELECT COALESCE(MAX(pos) + 1, ?) FROM relix_messages WHERE device_id = ? AND chat = ? AND pos >= ? AND pos < ?))
 		ON CONFLICT (device_id, id) DO NOTHING`),
 		deviceID, id, s.Chat, s.Sender, seal(s.SenderName, "sender_name"), flag(s.FromMe), s.Type, seal(s.Text, "text"),
-		clean(s.MediaMime), seal(s.Quoted, "quoted"), seal(reactions, "reactions"), flag(s.Edited), flag(s.Starred), flag(s.unread), s.expires,
+		clean(s.MediaMime), seal(s.Quoted, "quoted"), seal(reactions, "reactions"), flag(s.Edited), flag(s.Starred), s.receipt, flag(s.unread), s.expires,
 		s.rawChat.String(), s.rawSender.String(), m.vault.sealBytes(raw, deviceID, id, "raw"),
 		second, deviceID, s.Chat, second, second+posPerSecond)
 	if err != nil {
@@ -551,7 +565,8 @@ func (m *Manager) addMessage(ctx context.Context, deviceID string, s storedMessa
 	m.history.mu.RUnlock()
 	m.history.writeMu.Unlock()
 	if added && (s.expires == 0 || s.expires > time.Now().Unix()) {
-		s.Time = time.Unix(s.Time.Unix(), 0).UTC()
+		s.Time, s.Status = time.Unix(s.Time.Unix(), 0).UTC(), receiptStatus[s.receipt]
+		s.Link = linkPreview(s.raw, s.Text)
 		m.announce("chat", deviceID, map[string]any{"message": s.Message, "new": true})
 	}
 	return err
@@ -602,9 +617,12 @@ func (m *Manager) updateMessage(ctx context.Context, deviceID, id, assignments s
 func (m *Manager) announceMessage(ctx context.Context, deviceID, id string) {
 	m.history.mu.RLock()
 	db := m.history.db
-	msg, err := m.scanMessage(deviceID, db.QueryRowContext(ctx, db.sql(`SELECT `+messageColumns+` FROM relix_messages m WHERE m.device_id = ? AND m.id = ?`), deviceID, id).Scan)
+	var raw []byte
+	msg, err := m.scanMessage(deviceID, db.QueryRowContext(ctx, db.sql(`SELECT `+messageColumns+`, CASE WHEN m.type = 'text' THEN m.raw END
+		FROM relix_messages m WHERE m.device_id = ? AND m.id = ?`), deviceID, id).Scan, &raw)
 	m.history.mu.RUnlock()
 	if err == nil {
+		m.addLink(deviceID, &msg, raw)
 		m.announce("chat", deviceID, map[string]any{"message": msg})
 	}
 }

@@ -65,6 +65,30 @@ The dashboard plays a short sound when a message comes in, for all your numbers 
 - **Sound for new messages** in the account menu turns it off or on, for this browser only.
 - **The dashboard has to be open** in a tab, which may be in the background. Browsers allow sound only after you clicked or typed something on the page.
 
+## Links
+
+Web addresses in messages can be clicked and open in a new tab. When the sender's app sent a preview along, the title, description and picture show above the text.
+
+- **Relix doesn't open links that others send**, so nobody sees the address of your server that way.
+- **The preview is made by the sender** and can say something else than the page does. Look at the address under it before you click.
+
+Links **you send** from Relix get a preview too, for the first address with `https://`, `http://` or `www.` in a text message. This covers the inbox, the API, broadcasts, scheduled messages and Chatwoot. For AI replies, the exact link has to be in your instructions or skills.
+
+- **Relix opens the page to make it**, so that site sees the address of your server. Addresses in your own network are refused.
+- **The message waits up to 5 seconds.** Some sites don't let servers in, or have no title; the message then goes out without a preview.
+- **Links that work only once**, such as sign-in links, can be used up by this.
+- **Turn it off** under Automation → Integrations → Link previews.
+
+## Ticks
+
+Your own messages show how far they got, like on WhatsApp:
+
+- **One tick:** WhatsApp has the message.
+- **Two grey ticks:** it reached the phone of the other person.
+- **Two blue ticks:** the other person read it.
+
+Blue ticks need **Read receipts** to be on for both of you. You find yours under Profile & privacy. In groups there is always one tick, because each member reads at another time. Messages that v1.5.1 or older saved have no ticks.
+
 ## Pinned and archived chats
 
 Pinned chats stay at the top of the inbox, and archived ones move to **Archived** above the list. Both are the same as on WhatsApp: a chat you pin or archive on the phone changes in Relix too, and the other way round.

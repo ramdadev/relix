@@ -105,6 +105,14 @@ export default {
   "Empty, so this number uses the webhook from {link}: {url}":
     "Kosong, jadi nomor ini memakai webhook dari {link}: {url}",
   Integrations: "Integrasi",
+  "Link previews": "Pratinjau link",
+  "For links in the messages you send, from all your numbers.":
+    "Untuk link di pesan yang Anda kirim, dari semua nomor Anda.",
+  "Show a preview of the page": "Tampilkan pratinjau halaman",
+  "Relix opens the link to get the title and picture, so that site sees the address of this server. Turn it off if you send links that work only once.":
+    "Relix membuka link itu untuk mengambil judul dan gambarnya, jadi situs tersebut melihat alamat server ini. Matikan kalau Anda mengirim link yang hanya bisa dipakai sekali.",
+  "Link previews turned on": "Pratinjau link diaktifkan",
+  "Link previews turned off": "Pratinjau link dimatikan",
   "Leave empty to use the webhook from {link}, if there is one.":
     "Kosongkan untuk memakai webhook dari {link}, jika ada.",
   "Save webhook": "Simpan webhook",

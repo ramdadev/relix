@@ -268,7 +268,11 @@ func (m *Manager) sendAIReply(d *device, chat, sender types.JID, id, text string
 		return
 	}
 	if err == nil {
-		_, err = d.send(ctx, chat, &waE2E.Message{Conversation: proto.String(reply)})
+		msg := &waE2E.Message{Conversation: proto.String(reply)}
+		if m.ownLink(ctx, d, chat, findLink(reply)) {
+			msg = m.textWithPreview(ctx, reply)
+		}
+		_, err = d.send(ctx, chat, msg)
 	}
 
 	now := time.Now()
@@ -282,6 +286,20 @@ func (m *Manager) sendAIReply(d *device, chat, sender types.JID, id, text string
 	m.aiStatus.Replies++
 	m.aiStatus.LastReplyAt = &now
 	m.aiStatus.LastError, m.aiStatus.LastErrorAt = "", nil
+}
+
+// ownLink reports whether a link comes from the instructions for the AI. Other links may have been
+// put in its mouth by the person it answers, and Relix doesn't open those.
+func (m *Manager) ownLink(ctx context.Context, d *device, chat types.JID, address string) bool {
+	if address == "" {
+		return false
+	}
+	own, err := m.chatAI(ctx, d.number(), chat.String())
+	if err != nil {
+		return false
+	}
+	prompt, err := m.aiPrompt(ctx, m.AISettings().SystemPrompt, own)
+	return err == nil && strings.Contains(prompt, address)
 }
 
 // aiAnswer returns the reply to a message, or "" when it shouldn't get one. A private chat

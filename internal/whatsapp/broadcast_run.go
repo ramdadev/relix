@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 )
@@ -285,11 +286,15 @@ func (m *Manager) sendNext(ctx context.Context, d *device, b Broadcast) (pause t
 			to = number.ToNonAD() // some countries have numbers that can be written in two ways
 		}
 	}
-	var up *whatsmeow.UploadResponse
-	if b.FileType != "" {
-		if up, err = m.uploadBroadcast(ctx, d, b); err != nil {
+	var msg *waE2E.Message
+	if b.FileType == "" {
+		msg = m.textWithPreview(ctx, text)
+	} else {
+		up, err := m.uploadBroadcast(ctx, d, b)
+		if err != nil {
 			return later(err)
 		}
+		msg = broadcastMessage(b.broadcastData, text, up)
 	}
 
 	// Taken only while it still runs, so nothing goes out after someone pressed pause.
@@ -305,7 +310,7 @@ func (m *Manager) sendNext(ctx context.Context, d *device, b Broadcast) (pause t
 	m.broadcasts.early[d.id] = map[string]string{}
 	m.broadcasts.mu.Unlock()
 	sending, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	resp, sendErr := d.send(sending, to, broadcastMessage(b.broadcastData, text, up))
+	resp, sendErr := d.send(sending, to, msg)
 	cancel()
 
 	stop := context.WithoutCancel(ctx) // what happened is stored even while Relix stops

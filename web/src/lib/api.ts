@@ -360,6 +360,10 @@ export const api = {
       ? request<Label>("PUT", `/api/labels/${id}`, label)
       : request<Label>("POST", "/api/labels", label),
   deleteLabel: (id: string) => request<unknown>("DELETE", `/api/labels/${id}`),
+  linkPreviews: () =>
+    request<{ enabled: boolean }>("GET", "/api/link-previews"),
+  setLinkPreviews: (enabled: boolean) =>
+    request<{ enabled: boolean }>("PUT", "/api/link-previews", { enabled }),
   setHistory: (settings: HistorySettings) =>
     request<HistorySettings>("PUT", "/api/history", settings),
   metrics: async () => (await send("GET", "/metrics")).text(),
@@ -574,6 +578,8 @@ export function deviceApi(deviceId: string) {
       pinned: boolean,
       duration = 86400
     ) => post("/message/pin", { phone, message_id, pinned, duration }),
+    linkImageUrl: (messageId: string) =>
+      `${base}/message/${encodeURIComponent(messageId)}/link-image`,
     downloadMedia: (messageId: string) =>
       requestBlob(`${base}/message/${encodeURIComponent(messageId)}/download`),
 

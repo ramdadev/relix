@@ -31,6 +31,7 @@ export const keys = {
   health: ["health"] as const,
   updates: ["updates"] as const,
   integrations: ["integrations"] as const,
+  linkPreviews: ["link-previews"] as const,
   openApi: ["openapi"] as const,
   ai: ["ai"] as const,
   aiSkills: ["ai-skills"] as const,

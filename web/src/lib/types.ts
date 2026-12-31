@@ -310,12 +310,21 @@ export type ChatMessage = {
   type: MessageType
   text?: string
   media_mime?: string
+  /** The preview of the first link, made by the sender's app. */
+  link?: {
+    url: string
+    title?: string
+    description?: string
+    has_image: boolean
+  }
   quoted?: string
   reactions?: { sender: string; emoji: string }[]
   edited?: boolean
   revoked?: boolean
   starred?: boolean
   pinned?: boolean
+  /** How far a message from this number got; missing when that isn't known. */
+  status?: "sent" | "delivered" | "read"
   time: string
 }
 

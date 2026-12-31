@@ -106,6 +106,7 @@ type Manager struct {
 	aiSaveMu        sync.Mutex // one settings change at a time
 	chatwoot        chatwootBridge
 	broadcasts      broadcasts
+	links           linkFetcher
 	dbDriver        string // "sqlite" or "pgx"
 	dbFile          string // for sqlite
 }
@@ -293,6 +294,11 @@ func NewManager(ctx context.Context, cfg config.Config) (*Manager, error) {
 		dbFile:          databaseFile(dsn),
 	}
 	if err := m.initIntegrations(ctx, cfg); err != nil {
+		db.Close()
+		container.Close()
+		return nil, err
+	}
+	if err := m.initLinks(ctx); err != nil {
 		db.Close()
 		container.Close()
 		return nil, err
@@ -663,22 +669,20 @@ func (m *Manager) SendText(ctx context.Context, deviceID, phone, text, quotedID,
 			quotedMsg = &waE2E.Message{Conversation: proto.String("")}
 		}
 
-		resp, err := d.send(ctx, jid, &waE2E.Message{
-			ExtendedTextMessage: &waE2E.ExtendedTextMessage{
-				Text: proto.String(text),
-				ContextInfo: &waE2E.ContextInfo{
-					StanzaID:      proto.String(quotedID),
-					Participant:   proto.String(senderJID.String()),
-					QuotedMessage: quotedMsg,
-				},
-			},
-		})
+		reply := m.textWithPreview(ctx, text).GetExtendedTextMessage()
+		if reply == nil {
+			reply = &waE2E.ExtendedTextMessage{Text: proto.String(text)}
+		}
+		reply.ContextInfo = &waE2E.ContextInfo{
+			StanzaID:      proto.String(quotedID),
+			Participant:   proto.String(senderJID.String()),
+			QuotedMessage: quotedMsg,
+		}
+		resp, err := d.send(ctx, jid, &waE2E.Message{ExtendedTextMessage: reply})
 		return resp.ID, err
 	}
 
-	resp, err := d.send(ctx, jid, &waE2E.Message{
-		Conversation: proto.String(text),
-	})
+	resp, err := d.send(ctx, jid, m.textWithPreview(ctx, text))
 	return resp.ID, err
 }
 
@@ -1449,9 +1453,7 @@ func (m *Manager) SendBlast(ctx context.Context, deviceID string, phones []strin
 			}
 		}
 		jid := parseJID(phone)
-		_, err := d.send(ctx, jid, &waE2E.Message{
-			Conversation: proto.String(message),
-		})
+		_, err := d.send(ctx, jid, m.textWithPreview(ctx, message))
 		r := BlastResult{Phone: phone, Success: err == nil}
 		if err != nil {
 			r.Error = err.Error()

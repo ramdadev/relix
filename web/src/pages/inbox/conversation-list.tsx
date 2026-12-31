@@ -52,6 +52,7 @@ import type { Chat, Label } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ChatMenu } from "@/pages/inbox/chat-menu"
 import { HistoryDialog } from "@/pages/inbox/history-dialog"
+import { MessageStatus } from "@/pages/inbox/message-status"
 import { LabelsDialog } from "@/pages/inbox/labels-dialog"
 import { useChatName } from "@/lib/use-chat-name"
 
@@ -216,6 +217,8 @@ function ConversationItem({
             <RowLabels labels={labels} />
           </ItemTitle>
           <ItemDescription className="truncate">
+            {!message.revoked && <MessageStatus status={message.status} />}
+            {message.status && " "}
             {message.from_me
               ? t("You: ")
               : isGroup && message.sender_name

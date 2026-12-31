@@ -54,7 +54,9 @@ type device struct {
 	upload         func(ctx context.Context, data []byte, kind whatsmeow.MediaType) (whatsmeow.UploadResponse, error)
 	download       func(ctx context.Context, msg *waE2E.Message) ([]byte, error)
 	changeState    func(ctx context.Context, patch appstate.PatchInfo) error
-	placeMu        sync.Mutex // one pin or archive at a time, so the limit holds
+	receiptMu      sync.Mutex
+	receipts       map[string]earlyReceipt // by message ID; guarded by receiptMu
+	placeMu        sync.Mutex              // one pin or archive at a time, so the limit holds
 }
 
 // webhookPayload is what the webhook, its template and the WebSocket get. docs/webhooks.md says

@@ -145,6 +145,7 @@ export default function IntegrationsPage() {
                 key={JSON.stringify({ ...state.n8n, api_key_set: null })}
                 saved={state.n8n}
               />
+              <LinkPreviewCard />
             </div>
           </div>
         )}
@@ -550,6 +551,56 @@ function N8nCard({ saved }: { saved: Integrations["n8n"] }) {
         </FieldGroup>
       </form>
     </IntegrationCard>
+  )
+}
+
+function LinkPreviewCard() {
+  const id = useId()
+  const previews = useQuery({
+    queryKey: keys.linkPreviews,
+    queryFn: api.linkPreviews,
+  })
+  const save = useAction(api.setLinkPreviews, {
+    success: (state) =>
+      state.enabled
+        ? t("Link previews turned on")
+        : t("Link previews turned off"),
+    onSuccess: (state) => queryClient.setQueryData(keys.linkPreviews, state),
+  })
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("Link previews")}</CardTitle>
+        <CardDescription>
+          {t("For links in the messages you send, from all your numbers.")}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <QueryState query={previews}>
+          {({ enabled }) => (
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor={id}>
+                  {t("Show a preview of the page")}
+                </FieldLabel>
+                <FieldDescription>
+                  {t(
+                    "Relix opens the link to get the title and picture, so that site sees the address of this server. Turn it off if you send links that work only once."
+                  )}
+                </FieldDescription>
+              </FieldContent>
+              <Switch
+                id={id}
+                checked={enabled}
+                disabled={save.isPending}
+                onCheckedChange={(next) => save.mutate(next)}
+              />
+            </Field>
+          )}
+        </QueryState>
+      </CardContent>
+    </Card>
   )
 }
 

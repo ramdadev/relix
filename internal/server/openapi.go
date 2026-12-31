@@ -784,6 +784,25 @@ func buildOpenAPISpec() map[string]any {
 					},
 				},
 			},
+			"/api/devices/{id}/message/{msg_id}/link-image": map[string]any{
+				"get": map[string]any{
+					"tags":        []any{"Messages"},
+					"summary":     "Get the picture of a link preview",
+					"description": "For messages whose `link` has `has_image`. The sender's app made the picture.",
+					"parameters": []any{idParam, map[string]any{
+						"name": "msg_id", "in": "path", "required": true,
+						"description": "Message ID from the message history",
+						"schema":      map[string]any{"type": "string"},
+					}},
+					"responses": map[string]any{
+						"200": map[string]any{
+							"description": "A small JPEG or PNG",
+							"content":     map[string]any{"image/jpeg": map[string]any{}},
+						},
+						"404": map[string]any{"description": "No picture"},
+					},
+				},
+			},
 			"/api/devices/{id}/message/{msg_id}/download": map[string]any{
 				"get": map[string]any{
 					"tags":    []any{"Messages"},
@@ -1440,7 +1459,7 @@ func buildOpenAPISpec() map[string]any {
 				"get": map[string]any{
 					"tags":        []any{"History"},
 					"summary":     "Read the messages of a chat",
-					"description": "Returns the latest messages in the order they were sent. For the ones before that, pass the ID of the first message as `before` while `has_more` is true. `type` is text, image, video, audio, document, sticker, location, contact or poll.",
+					"description": "Returns the latest messages in the order they were sent. For the ones before that, pass the ID of the first message as `before` while `has_more` is true. `type` is text, image, video, audio, document, sticker, location, contact or poll. `status` tells how far a message from this number got: sent, delivered or read. In groups it stays sent.",
 					"parameters": []any{idParam, chatParam, map[string]any{
 						"name": "before", "in": "query", "required": false,
 						"description": "Only messages sent before the one with this ID",
@@ -1487,6 +1506,20 @@ func buildOpenAPISpec() map[string]any {
 						"200": resp(map[string]any{"since": "2026-01-15T00:00:00+07:00", "sent": 42, "received": 87, "saved": true}),
 						"400": map[string]any{"description": "`since` is not a time"},
 					},
+				},
+			},
+			"/api/link-previews": map[string]any{
+				"get": map[string]any{
+					"tags":      []any{"Messages"},
+					"summary":   "See whether sent links get a preview",
+					"responses": map[string]any{"200": resp(map[string]any{"enabled": true})},
+				},
+				"put": map[string]any{
+					"tags":        []any{"Messages"},
+					"summary":     "Turn previews for sent links on or off",
+					"description": "When on, Relix opens the first link of a text message you send, to show its title, description and picture. That site then sees the address of this server.",
+					"requestBody": jsonBody(map[string]any{"enabled": true}),
+					"responses":   map[string]any{"200": resp(map[string]any{"enabled": true})},
 				},
 			},
 			"/api/history": map[string]any{

@@ -145,7 +145,7 @@ new WebSocket("wss://relix.example.com/ws", ["relix", `key.${key}`])
 
 **Event types:**
 - all [webhook events](webhooks.md#events), such as `message`, `receipt` and `connection`, with the same fields and whatever is chosen for the webhook
-- `chat` — a [saved message](#message-history) is new or changed (sent, received, edited, reacted to, revoked, starred, pinned); `new` is `true` when it is new, and `message` holds it as in [Read a Chat](#read-a-chat). Its `chat` is `status@broadcast` for [your own status](#list-your-statuses)
+- `chat` — a [saved message](#message-history) is new or changed (sent, received, edited, reacted to, revoked, starred, pinned, delivered, read); `new` is `true` when it is new, and `message` holds it as in [Read a Chat](#read-a-chat). Its `chat` is `status@broadcast` for [your own status](#list-your-statuses)
 - `chats` — the chats of a number changed as a whole, so load them again. `read` names the chat when only its unread count was reset; `changed` names the chat whose [name or labels](#change-a-chat) changed. Without `device_id` it concerns all numbers
 - `history` — the phone answered a [request for older messages](#get-older-messages-from-the-phone); `added` is how many were new, and `status` what the phone says it has left: `more`, `end`, `no_access` (it has more but won't share them), or empty when it doesn't say
 
@@ -906,6 +906,26 @@ GET /api/devices/{id}/message/{msg_id}/download
 
 Downloads the photo, video, audio, sticker or file of a message, for as long as Relix has that message ([Message History](#message-history)). Returns raw bytes with the appropriate `Content-Type`. WhatsApp deletes files after a while; the request then fails.
 
+### Previews for Links You Send
+
+```
+GET /api/link-previews
+PUT /api/link-previews
+Content-Type: application/json
+
+{ "enabled": false }
+```
+
+Needs the global key and applies to all numbers. It is on by default: a text message gets a preview of its first link that starts with `http://`, `https://` or `www.`. Relix opens the page for that, which delays the message by 5 seconds at most, and sends it without a preview if that doesn't work. Turn it off if you send links that work only once, such as sign-in links, because opening one can use it up. See [Links](dashboard.md#links).
+
+### Get the Picture of a Link
+
+```
+GET /api/devices/{id}/message/{msg_id}/link-image
+```
+
+Returns the small picture (JPEG or PNG) of a message whose `link` has `has_image`, or `404`.
+
 ---
 
 ## Message History
@@ -966,9 +986,11 @@ While `has_more` is `true`, get the ones before that by passing the `id` of the 
 | `type` | `text`, `image`, `video`, `audio`, `document`, `sticker`, `location`, `contact` or `poll` |
 | `text` | The text or caption; the file name of a document without a caption; the details of a location, contact or poll |
 | `media_mime` | Type of the attached file. [Download it](#download-media) with the message `id` |
+| `link` | Preview of the first link, as `{"url", "title", "description", "has_image"}`. Only present when the sender's app sent one. It is what the sender says about the page, so don't trust it blindly. [Get the picture](#get-the-picture-of-a-link) with the message `id` |
 | `quoted` | Text of the message this one replies to |
 | `reactions` | List of `{"sender", "emoji"}` |
 | `edited`, `revoked`, `starred`, `pinned` | Only present when `true`. A revoked message has no text |
+| `status` | How far a message from this number got: `sent`, `delivered` or `read`. In groups it stays `sent`. Missing for messages from others and when it isn't known |
 
 ### Mark a Chat as Read
 

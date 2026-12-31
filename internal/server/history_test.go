@@ -29,3 +29,20 @@ func TestHistorySettings(t *testing.T) {
 	c.do("GET", "/api/devices/628/chats/629/messages", "", http.StatusNotFound)
 	c.do("POST", "/api/devices/628/chats/629/history", "", http.StatusNotFound)
 }
+
+func TestLinkPreviewSetting(t *testing.T) {
+	c, _ := newClient(t, "global")
+	const path = "/api/link-previews"
+	c.do("PUT", path, `{"enabled":false}`, http.StatusUnauthorized)
+	c.header.Set("X-API-Key", "global")
+	for _, step := range []struct{ body, want string }{{"", "true"}, {`{"enabled":false}`, "false"}, {"", "false"}} {
+		method := "PUT"
+		if step.body == "" {
+			method = "GET"
+		}
+		if body := c.do(method, path, step.body, http.StatusOK); strings.TrimSpace(body) != `{"enabled":`+step.want+`}` {
+			t.Errorf("%s %s = %s", method, step.body, body)
+		}
+	}
+	c.do("PUT", path, `{}`, http.StatusBadRequest)
+}

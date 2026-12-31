@@ -70,6 +70,8 @@ func (s *Server) routes() {
 
 	// message history
 	s.mux.HandleFunc("GET /api/stats", rl(h.auth(h.messageStats)))
+	s.mux.HandleFunc("GET /api/link-previews", rl(h.auth(h.getLinkPreviews)))
+	s.mux.HandleFunc("PUT /api/link-previews", rl(h.auth(h.setLinkPreviews)))
 	s.mux.HandleFunc("GET /api/history", rl(h.auth(h.getHistory)))
 	s.mux.HandleFunc("PUT /api/history", rl(h.auth(h.setHistory)))
 	s.mux.HandleFunc("GET /api/labels", rl(h.auth(h.listLabels)))
@@ -110,6 +112,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/devices/{id}/message/revoke",                     rl(h.authDevice(h.revokeMessage)))
 	s.mux.HandleFunc("POST /api/devices/{id}/message/react",                      rl(h.authDevice(h.reactMessage)))
 	s.mux.HandleFunc("POST /api/devices/{id}/message/edit",                       rl(h.authDevice(h.editMessage)))
+	s.mux.HandleFunc("GET /api/devices/{id}/message/{msg_id}/link-image",         rl(h.authDevice(h.linkImage)))
 	s.mux.HandleFunc("GET /api/devices/{id}/message/{msg_id}/download",           rl(h.authDevice(h.downloadMedia)))
 	// user
 	s.mux.HandleFunc("POST /api/devices/{id}/user/check", rl(h.authDevice(h.checkPhones)))
