@@ -376,11 +376,25 @@ export const api = {
     request<unknown>("DELETE", `/api/keys/${encodeURIComponent(key)}`),
 }
 
-export function deviceApi(deviceId: string) {
+export function deviceApi(
+  deviceId: string,
+  /** Makes everything sent with this a reply to that message. */
+  replyTo?: { id: string; sender: string }
+) {
   const base = `/api/devices/${encodeURIComponent(deviceId)}`
   const get = <T>(path: string) => request<T>("GET", base + path)
   const post = <T = SendResult>(path: string, body?: unknown) =>
     request<T>("POST", base + path, body)
+  const sendNew = <T = SendResult>(path: string, body: object) => {
+    const quote = { quoted_id: replyTo?.id, quoted_sender: replyTo?.sender }
+    if (!(body instanceof FormData)) {
+      return post<T>(path, replyTo ? { ...body, ...quote } : body)
+    }
+    for (const [name, value] of Object.entries(quote)) {
+      if (value) body.append(name, value)
+    }
+    return post<T>(path, body)
+  }
   const put = <T = { updated: boolean }>(path: string, body: unknown) =>
     request<T>("PUT", base + path, body)
   const query = (params: Record<string, string>) =>
@@ -425,19 +439,15 @@ export function deviceApi(deviceId: string) {
     requestHistory: (chat: string) =>
       post<unknown>(`/chats/${encodeURIComponent(chat)}/history`),
 
-    sendText: (body: {
-      phone: string
-      message: string
-      quoted_id?: string
-      quoted_sender?: string
-    }) => post("/send", body),
+    sendText: (body: { phone: string; message: string }) =>
+      sendNew("/send", body),
     sendMedia: (
       kind: MediaKind,
       phone: string,
       source: MediaSource,
       extra: { caption?: string; filename?: string; ptt?: boolean } = {}
     ) =>
-      post(
+      sendNew(
         `/send/${kind}`,
         source.file
           ? formData({
@@ -455,23 +465,23 @@ export function deviceApi(deviceId: string) {
       longitude: number
       name: string
       address: string
-    }) => post("/send/location", body),
+    }) => sendNew("/send/location", body),
     sendContact: (body: {
       phone: string
       contact_name: string
       contact_phone: string
-    }) => post("/send/contact", body),
+    }) => sendNew("/send/contact", body),
     sendPoll: (body: {
       phone: string
       question: string
       options: string[]
       selectable_count: number
-    }) => post("/send/poll", body),
+    }) => sendNew("/send/poll", body),
     sendMention: (body: {
       group_jid: string
       message: string
       mentions: string[]
-    }) => post<{ sent: boolean }>("/send/mention", body),
+    }) => sendNew<{ sent: boolean }>("/send/mention", body),
     sendButtons: (body: {
       phone: string
       body: string

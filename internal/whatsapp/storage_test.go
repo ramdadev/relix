@@ -95,6 +95,7 @@ func testStorage(t *testing.T, db config.DatabaseConfig) {
 	testReceipts(t, m)
 	testLinks(t, m)
 	testSentLinks(t, m)
+	testReplies(t, m)
 	testBroadcasts(t, m)
 	testScheduling(t, m)
 	testHealth(t, m)

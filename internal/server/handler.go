@@ -411,7 +411,22 @@ func (h *handler) sendMedia(w http.ResponseWriter, r *http.Request) {
 	h.sendMediaURL(w, r)
 }
 
+// quoteReq names the message that a new one replies to.
+type quoteReq struct {
+	QuotedID     string `json:"quoted_id"`
+	QuotedSender string `json:"quoted_sender"`
+}
+
+func (q quoteReq) quote(r *http.Request) context.Context {
+	return whatsapp.WithQuote(r.Context(), q.QuotedID, q.QuotedSender)
+}
+
+func formQuote(r *http.Request) context.Context {
+	return quoteReq{r.FormValue("quoted_id"), r.FormValue("quoted_sender")}.quote(r)
+}
+
 type sendMediaReq struct {
+	quoteReq
 	Phone   string `json:"phone"`
 	URL     string `json:"url"`
 	Caption string `json:"caption"`
@@ -423,7 +438,7 @@ func (h *handler) sendMediaURL(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "phone and url required", http.StatusBadRequest)
 		return
 	}
-	msgID, err := h.mgr.SendMedia(r.Context(), r.PathValue("id"), req.Phone, req.URL, req.Caption)
+	msgID, err := h.mgr.SendMedia(req.quote(r), r.PathValue("id"), req.Phone, req.URL, req.Caption)
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -462,7 +477,7 @@ func (h *handler) sendMediaUpload(w http.ResponseWriter, r *http.Request) {
 		mimeType = http.DetectContentType(data)
 	}
 
-	msgID, err := h.mgr.SendMediaData(r.Context(), r.PathValue("id"), phone, data, mimeType, header.Filename, caption)
+	msgID, err := h.mgr.SendMediaData(formQuote(r), r.PathValue("id"), phone, data, mimeType, header.Filename, caption)
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -536,7 +551,7 @@ func (h *handler) sendSticker(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, "failed to read file", http.StatusInternalServerError)
 			return
 		}
-		msgID, err := h.mgr.SendSticker(r.Context(), r.PathValue("id"), phone, b)
+		msgID, err := h.mgr.SendSticker(formQuote(r), r.PathValue("id"), phone, b)
 		if err != nil {
 			jsonError(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -545,6 +560,7 @@ func (h *handler) sendSticker(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
+		quoteReq
 		Phone string `json:"phone"`
 		URL   string `json:"url"`
 	}
@@ -563,7 +579,7 @@ func (h *handler) sendSticker(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "failed to read sticker", http.StatusInternalServerError)
 		return
 	}
-	msgID, err := h.mgr.SendSticker(r.Context(), r.PathValue("id"), req.Phone, data)
+	msgID, err := h.mgr.SendSticker(req.quote(r), r.PathValue("id"), req.Phone, data)
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -573,6 +589,7 @@ func (h *handler) sendSticker(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) sendLocation(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		quoteReq
 		Phone     string  `json:"phone"`
 		Latitude  float64 `json:"latitude"`
 		Longitude float64 `json:"longitude"`
@@ -583,7 +600,7 @@ func (h *handler) sendLocation(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "phone, latitude, and longitude required", http.StatusBadRequest)
 		return
 	}
-	msgID, err := h.mgr.SendLocation(r.Context(), r.PathValue("id"), req.Phone, req.Latitude, req.Longitude, req.Name, req.Address)
+	msgID, err := h.mgr.SendLocation(req.quote(r), r.PathValue("id"), req.Phone, req.Latitude, req.Longitude, req.Name, req.Address)
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -593,6 +610,7 @@ func (h *handler) sendLocation(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) sendContact(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		quoteReq
 		Phone        string `json:"phone"`
 		ContactName  string `json:"contact_name"`
 		ContactPhone string `json:"contact_phone"`
@@ -601,7 +619,7 @@ func (h *handler) sendContact(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "phone, contact_name, and contact_phone required", http.StatusBadRequest)
 		return
 	}
-	msgID, err := h.mgr.SendContact(r.Context(), r.PathValue("id"), req.Phone, req.ContactName, req.ContactPhone)
+	msgID, err := h.mgr.SendContact(req.quote(r), r.PathValue("id"), req.Phone, req.ContactName, req.ContactPhone)
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -611,6 +629,7 @@ func (h *handler) sendContact(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) sendPoll(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		quoteReq
 		Phone           string   `json:"phone"`
 		Question        string   `json:"question"`
 		Options         []string `json:"options"`
@@ -620,7 +639,7 @@ func (h *handler) sendPoll(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "phone, question, and at least 2 options required", http.StatusBadRequest)
 		return
 	}
-	msgID, err := h.mgr.SendPoll(r.Context(), r.PathValue("id"), req.Phone, req.Question, req.Options, req.SelectableCount)
+	msgID, err := h.mgr.SendPoll(req.quote(r), r.PathValue("id"), req.Phone, req.Question, req.Options, req.SelectableCount)
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -1283,6 +1302,7 @@ func (h *handler) revokeDeviceKey(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) sendMention(w http.ResponseWriter, r *http.Request) {
 	var body struct {
+		quoteReq
 		GroupJID string   `json:"group_jid"`
 		Message  string   `json:"message"`
 		Mentions []string `json:"mentions"`
@@ -1291,7 +1311,7 @@ func (h *handler) sendMention(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "group_jid and message required", http.StatusBadRequest)
 		return
 	}
-	if err := h.mgr.SendMention(r.Context(), r.PathValue("id"), body.GroupJID, body.Message, body.Mentions); err != nil {
+	if err := h.mgr.SendMention(body.quote(r), r.PathValue("id"), body.GroupJID, body.Message, body.Mentions); err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -1679,6 +1699,7 @@ func (h *handler) sendAudio(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
+		quoteReq
 		Phone string `json:"phone"`
 		URL   string `json:"url"`
 		PTT   bool   `json:"ptt"`
@@ -1687,7 +1708,7 @@ func (h *handler) sendAudio(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "phone and url required", http.StatusBadRequest)
 		return
 	}
-	msgID, err := h.mgr.SendAudio(r.Context(), r.PathValue("id"), req.Phone, req.URL, req.PTT)
+	msgID, err := h.mgr.SendAudio(req.quote(r), r.PathValue("id"), req.Phone, req.URL, req.PTT)
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -1721,7 +1742,7 @@ func (h *handler) sendAudioUpload(w http.ResponseWriter, r *http.Request) {
 	if mimeType == "" {
 		mimeType = http.DetectContentType(data)
 	}
-	msgID, err := h.mgr.SendAudioData(r.Context(), r.PathValue("id"), phone, data, mimeType, ptt)
+	msgID, err := h.mgr.SendAudioData(formQuote(r), r.PathValue("id"), phone, data, mimeType, ptt)
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -1735,6 +1756,7 @@ func (h *handler) sendDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
+		quoteReq
 		Phone    string `json:"phone"`
 		URL      string `json:"url"`
 		Filename string `json:"filename"`
@@ -1744,7 +1766,7 @@ func (h *handler) sendDocument(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "phone and url required", http.StatusBadRequest)
 		return
 	}
-	msgID, err := h.mgr.SendDocument(r.Context(), r.PathValue("id"), req.Phone, req.URL, req.Filename, req.Caption)
+	msgID, err := h.mgr.SendDocument(req.quote(r), r.PathValue("id"), req.Phone, req.URL, req.Filename, req.Caption)
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -1782,7 +1804,7 @@ func (h *handler) sendDocumentUpload(w http.ResponseWriter, r *http.Request) {
 	if filename == "" {
 		filename = header.Filename
 	}
-	msgID, err := h.mgr.SendDocumentData(r.Context(), r.PathValue("id"), phone, data, mimeType, filename, caption)
+	msgID, err := h.mgr.SendDocumentData(formQuote(r), r.PathValue("id"), phone, data, mimeType, filename, caption)
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return

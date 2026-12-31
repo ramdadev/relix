@@ -1043,7 +1043,38 @@ export default {
   "Replying to: {text}": "Membalas: {text}",
   "Cancel reply": "Batal membalas",
   "Write a message": "Tulis pesan",
-  "Send a file or another message type": "Kirim file atau jenis pesan lain",
+  // pages/inbox/composer.tsx, components/emoji-picker.tsx
+  "Voice message": "Pesan suara",
+  "Record one with your microphone.": "Rekam dengan mikrofon Anda.",
+  "{name} is over the 50 MB limit.": "{name} melebihi batas 50 MB.",
+  "You can send {max} files at a time.": "Maksimal {max} file sekali kirim.",
+  "Draft:": "Draf:",
+  "{count} files": "{count} file",
+  "Drop files to send to {name}": "Lepaskan file untuk dikirim ke {name}",
+  "Nothing is sent until you press Send.":
+    "Belum ada yang dikirim sampai Anda menekan Kirim.",
+  "Photos and videos": "Foto dan video",
+  Documents: "Dokumen",
+  Attach: "Lampirkan",
+  "Files to send": "File yang akan dikirim",
+  "Add a caption": "Tambahkan keterangan",
+  Emoji: "Emoji",
+  "Search emoji": "Cari emoji",
+  "Emoji groups": "Kelompok emoji",
+  "Recently used": "Terakhir dipakai",
+  Smileys: "Wajah",
+  "People and gestures": "Orang dan gerakan",
+  "Animals and nature": "Hewan dan alam",
+  "Food and drinks": "Makanan dan minuman",
+  "Travel and places": "Perjalanan dan tempat",
+  Activities: "Aktivitas",
+  Objects: "Benda",
+  Symbols: "Simbol",
+  Flags: "Bendera",
+  "Skin tone": "Warna kulit",
+  "Skin tone {number}": "Warna kulit {number}",
+  "No emoji found.": "Emoji tidak ditemukan.",
+  "The emoji couldn't be loaded.": "Emoji tidak bisa dimuat.",
 
   // components/webhook-template-field.tsx
   All: "Semua",
@@ -1455,7 +1486,7 @@ export default {
   "Start recording": "Mulai merekam",
   Stop: "Berhenti",
   "Record again": "Rekam ulang",
-  "Listen to it before you post. Nothing is sent until then.":
+  "Listen to it first. Nothing is sent until you choose to.":
     "Dengarkan dulu sebelum diposting. Belum ada yang dikirim sampai saat itu.",
   "This browser can't record here. Open Relix over HTTPS or on localhost, in a recent browser.":
     "Browser ini tidak bisa merekam di sini. Buka Relix lewat HTTPS atau localhost, dengan browser versi baru.",

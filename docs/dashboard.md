@@ -35,7 +35,7 @@ The top bar shows the page you are on and the number you are working with, which
 | Overview | Connection state, messages sent and received today, webhooks delivered since the server started, shortcuts to common tasks, recent messages |
 | Devices | Link a number by QR code or pairing code, label it, change its webhook URL, see when it was added, reconnect, remove |
 | Server health | Whether the database, numbers, webhook, Chatwoot, n8n and AI work, what waits to be sent, and whether there is a new version |
-| Inbox | Saved chats, updated live: reply, react, edit, delete, star, pin, forward, mark as read, download media, load older messages, name and label chats, pin and archive chats, set the AI per chat |
+| Inbox | Saved chats, updated live: [write, send files and everything else](#writing-in-the-inbox), reply, react, edit, delete, star, pin, forward, mark as read, download media, load older messages, name and label chats, pin and archive chats, set the AI per chat |
 | Send message | Text, image, video, audio, document, sticker, location, contact, poll, mention, buttons (experimental) |
 | Broadcast | Send a personal message to many people from a list or CSV file, pause or cancel it, see who got and read it |
 | Scheduled & queue | Schedule a message for later, [repeat one](#repeating-messages), or queue one until the number is online |
@@ -78,6 +78,15 @@ Links **you send** from Relix get a preview too, for the first address with `htt
 - **The message waits up to 5 seconds.** Some sites don't let servers in, or have no title; the message then goes out without a preview.
 - **Links that work only once**, such as sign-in links, can be used up by this.
 - **Turn it off** under Automation → Integrations → Link previews.
+
+## Writing in the inbox
+
+- **Files:** drag them onto the open chat, paste them, or use the **+** button. They wait above the text until you press Send, up to 30 at a time and 50 MB each. Your text becomes the caption of the first file that can have one.
+- **How files arrive:** JPEG and PNG as photos, MP4 as video, and MP3, M4A, AAC and OGG as audio. WebP, AVIF and BMP pictures are turned into JPEG. Everything else goes as a document. To send a photo in its original quality, choose **+ → Documents**.
+- **The + button** also has stickers, locations, contacts and polls, and mentions in groups. The microphone records a voice message.
+- **Emoji:** the smiley opens all of them. Search in English or Indonesian; Relix remembers the ones you use and your skin tone.
+- **Drafts:** text, files and the message you reply to stay with a chat when you open another one, and the list shows **Draft**. Text also survives a reload of the page, files don't. Closing the tab or signing out clears all drafts.
+- If a file fails, the ones after it stay in the box. Press Send to try again; what was already sent isn't sent twice.
 
 ## Ticks
 

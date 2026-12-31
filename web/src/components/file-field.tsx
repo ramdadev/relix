@@ -18,12 +18,14 @@ import { formatBytes } from "@/lib/format"
 /** The browser's file dialog without its own button: call `open` from any component. */
 export function useFileDialog({
   accept,
+  multiple,
   label,
   onPick,
 }: {
   accept?: string
+  multiple?: boolean
   label: string
-  onPick: (file: File) => void
+  onPick: (file: File, all: File[]) => void
 }) {
   const ref = useRef<HTMLInputElement>(null)
   return {
@@ -33,11 +35,12 @@ export function useFileDialog({
         ref={ref}
         type="file"
         accept={accept}
+        multiple={multiple}
         aria-label={label}
         className="hidden"
         onChange={(event) => {
-          const file = event.target.files?.[0]
-          if (file) onPick(file)
+          const files = [...(event.target.files ?? [])]
+          if (files.length) onPick(files[0], files)
           event.target.value = ""
         }}
       />

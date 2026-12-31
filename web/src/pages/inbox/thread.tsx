@@ -3,10 +3,7 @@ import {
   HistoryIcon,
   InfoIcon,
   MessageSquareIcon,
-  PaperclipIcon,
-  SendHorizontalIcon,
   UsersIcon,
-  XIcon,
 } from "lucide-react"
 import {
   Component,
@@ -22,13 +19,6 @@ import { ChatLabels } from "@/components/chat-label"
 import { ContactAvatar } from "@/components/contact-avatar"
 import { EmptyState, QueryState } from "@/components/query-state"
 import { Button } from "@/components/ui/button"
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupText,
-  InputGroupTextarea,
-} from "@/components/ui/input-group"
 import { ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item"
 import { Marker, MarkerContent } from "@/components/ui/marker"
 import {
@@ -42,16 +32,18 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { t } from "@/i18n"
 import { deviceApi } from "@/lib/api"
-import { threadKey, useChats, useThread } from "@/lib/chats"
+import { useChats, useThread } from "@/lib/chats"
 import { devicePath } from "@/lib/current-device"
 import { canSendTo, formatDay, formatPhone, isGroupJid } from "@/lib/format"
+import { setDraftReply } from "@/lib/drafts"
 import { historyAnswer, useLive } from "@/lib/live"
-import { messagePreview } from "@/lib/message-preview"
-import { useAction, useDeviceApi, useHistorySettings } from "@/lib/queries"
+import { useDeviceApi, useHistorySettings } from "@/lib/queries"
 import type { ChatMessage } from "@/lib/types"
 import { ChatAiDialog } from "@/pages/inbox/chat-ai-dialog"
 import { ChatDialog } from "@/components/chat-dialog"
 import { ChatMenu } from "@/pages/inbox/chat-menu"
+import { Composer } from "@/pages/inbox/composer"
+import { DropZone } from "@/pages/inbox/drop-zone"
 import { MessageRow } from "@/pages/inbox/message-row"
 import { useChatName } from "@/lib/use-chat-name"
 
@@ -106,11 +98,15 @@ function useReadChat(deviceId: string, chat: string) {
 export function Thread({ deviceId, chat }: { deviceId: string; chat: string }) {
   const thread = useThread(deviceId, chat)
   const name = useChatName(deviceId)(chat)
-  const [replyTo, setReplyTo] = useState<ChatMessage>()
   useReadChat(deviceId, chat)
 
   return (
-    <div className="flex h-full flex-col">
+    <DropZone
+      deviceId={deviceId}
+      chat={chat}
+      name={name}
+      disabled={!canSendTo(chat)}
+    >
       <ThreadHeader deviceId={deviceId} chat={chat} name={name} />
       <div className="min-h-0 flex-1 bg-card">
         {thread.data?.length ? (
@@ -145,7 +141,9 @@ export function Thread({ deviceId, chat }: { deviceId: string; chat: string }) {
                           <MessageRow
                             deviceId={deviceId}
                             messages={messages}
-                            onReply={setReplyTo}
+                            onReply={(message) =>
+                              setDraftReply(deviceId, chat, message)
+                            }
                           />
                         </MessageScrollerItem>
                       </Fragment>
@@ -173,18 +171,13 @@ export function Thread({ deviceId, chat }: { deviceId: string; chat: string }) {
         )}
       </div>
       {canSendTo(chat) ? (
-        <Composer
-          deviceId={deviceId}
-          chat={chat}
-          replyTo={replyTo}
-          onReplyDone={() => setReplyTo(undefined)}
-        />
+        <Composer deviceId={deviceId} chat={chat} />
       ) : (
         <Marker className="justify-center border-t bg-card p-4">
           <MarkerContent>{t("You can't reply here.")}</MarkerContent>
         </Marker>
       )}
-    </div>
+    </DropZone>
   )
 }
 
@@ -396,109 +389,5 @@ function ThreadHeader({
         </Button>
       )}
     </header>
-  )
-}
-
-function Composer({
-  deviceId,
-  chat,
-  replyTo,
-  onReplyDone,
-}: {
-  deviceId: string
-  chat: string
-  replyTo?: ChatMessage
-  onReplyDone: () => void
-}) {
-  const device = useDeviceApi(deviceId)
-  const [text, setText] = useState("")
-  const send = useAction(
-    (message: string) =>
-      device.sendText({
-        phone: chat,
-        message,
-        quoted_id: replyTo?.id,
-        quoted_sender: replyTo?.sender,
-      }),
-    {
-      invalidate: [threadKey(deviceId, chat)],
-      onSuccess: () => {
-        setText("")
-        onReplyDone()
-      },
-    }
-  )
-
-  const ready = text.trim() !== "" && !send.isPending
-  const submit = () => ready && send.mutate(text.trim())
-
-  return (
-    <form
-      className="border-t bg-card p-3"
-      onSubmit={(event) => {
-        event.preventDefault()
-        submit()
-      }}
-    >
-      <InputGroup className="h-auto">
-        {replyTo && (
-          <InputGroupAddon align="block-start">
-            <InputGroupText className="min-w-0 flex-1">
-              <span className="truncate">
-                {t("Replying to: {text}", { text: messagePreview(replyTo) })}
-              </span>
-            </InputGroupText>
-            <InputGroupButton
-              size="icon-xs"
-              aria-label={t("Cancel reply")}
-              onClick={onReplyDone}
-            >
-              <XIcon />
-            </InputGroupButton>
-          </InputGroupAddon>
-        )}
-        <InputGroupTextarea
-          aria-label={t("Message")}
-          placeholder={t("Write a message")}
-          rows={1}
-          className="max-h-40 min-h-10"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (
-              event.key === "Enter" &&
-              !event.shiftKey &&
-              !event.nativeEvent.isComposing
-            ) {
-              event.preventDefault()
-              submit()
-            }
-          }}
-        />
-        <InputGroupAddon align="block-end" className="justify-between">
-          <InputGroupButton
-            size="icon-sm"
-            aria-label={t("Send a file or another message type")}
-            render={
-              <Link
-                to={`${devicePath(deviceId, "send")}?${new URLSearchParams({ to: chat, type: "image" })}`}
-              />
-            }
-            nativeButton={false}
-          >
-            <PaperclipIcon />
-          </InputGroupButton>
-          <InputGroupButton
-            type="submit"
-            variant="default"
-            size="icon-sm"
-            aria-label={t("Send")}
-            disabled={!ready}
-          >
-            {send.isPending ? <Spinner /> : <SendHorizontalIcon />}
-          </InputGroupButton>
-        </InputGroupAddon>
-      </InputGroup>
-    </form>
   )
 }

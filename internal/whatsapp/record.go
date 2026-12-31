@@ -53,6 +53,7 @@ func (d *device) isOwn(jid types.JID) bool {
 
 // send sends a message and stores it. Everything Relix sends goes through here.
 func (d *device) send(ctx context.Context, to types.JID, msg *waE2E.Message) (whatsmeow.SendResponse, error) {
+	d.addQuote(ctx, to, msg)
 	resp, err := d.transmit(ctx, to, msg)
 	if err != nil {
 		return resp, err

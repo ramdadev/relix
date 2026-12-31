@@ -50,6 +50,7 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 - **Incoming webhook** — received messages forwarded to a configured URL with automatic retry
 - **Per-device webhook** — each number can have its own webhook URL, changeable at any time
 - **Message history** — chats are saved encrypted for 30 days (configurable), including what you send from the phone, and older ones can be fetched from the phone
+- **Everything from the inbox** — drop or paste files, record voice messages, pick emoji, send polls and locations, and keep a draft per chat
 - **Chat names and labels** — give chats your own name and coloured labels, and filter the inbox by them
 - **Pinned and archived chats** — the same in the inbox and on the phone, whichever you change
 - **Ticks and link previews** — see what was delivered and read, and show links with their title and picture

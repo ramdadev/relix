@@ -2,6 +2,19 @@
 
 The notes under a version become its GitHub release.
 
+## Unreleased
+
+### Highlights
+
+- **Send everything from the inbox:** photos, videos, documents, voice messages, stickers, locations, contacts, polls and mentions, without going to the Send message page. See [Writing in the inbox](https://github.com/ramdadev/relix/blob/main/docs/dashboard.md#writing-in-the-inbox).
+- **Drag and drop files** onto a chat, or paste them. Several at a time work too.
+- **An emoji button** with all emoji, search in English and Indonesian, and skin tones.
+- **Drafts:** what you write stays with its chat when you open another one.
+
+### Also new
+
+- Replies work with every type of message. In the API, `quoted_id` and `quoted_sender` are accepted by all of `/send`, except buttons. See [API](https://github.com/ramdadev/relix/blob/main/docs/api.md#send-text).
+
 ## v1.5.2
 
 ### Highlights

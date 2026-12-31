@@ -171,7 +171,7 @@ export function VoiceRecorder({
       {error && <FieldError>{error}</FieldError>}
       <FieldDescription>
         {canRecord
-          ? t("Listen to it before you post. Nothing is sent until then.")
+          ? t("Listen to it first. Nothing is sent until you choose to.")
           : t(
               "This browser can't record here. Open Relix over HTTPS or on localhost, in a recent browser."
             )}

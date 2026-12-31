@@ -1,6 +1,10 @@
 package server
 
-import "github.com/matramdans/relix/internal/version"
+import (
+	"strings"
+
+	"github.com/matramdans/relix/internal/version"
+)
 
 func buildOpenAPISpec() map[string]any {
 	idParam := map[string]any{
@@ -37,7 +41,7 @@ func buildOpenAPISpec() map[string]any {
 		"type": "text", "text": "Is size 42 still available?", "time": "2026-01-15T09:00:00Z",
 	}
 
-	return map[string]any{
+	spec := map[string]any{
 		"openapi": "3.1.0",
 		"info": map[string]any{
 			"title":       "Relix API",
@@ -1669,7 +1673,28 @@ func buildOpenAPISpec() map[string]any {
 			},
 		},
 	}
+	addQuoteFields(spec["paths"].(map[string]any))
+	return spec
 }
+
+// addQuoteFields documents replying for everything that can be sent as a reply.
+func addQuoteFields(paths map[string]any) {
+	for _, kind := range []string{"media", "image", "video", "audio", "document", "sticker", "location", "contact", "poll", "mention"} {
+		post := paths["/api/devices/{id}/send/"+kind].(map[string]any)["post"].(map[string]any)
+		text, _ := post["description"].(string)
+		post["description"] = strings.TrimSpace(text + " To reply to a message, add its ID as `quoted_id` and its sender as `quoted_sender`.")
+		for contentType, content := range post["requestBody"].(map[string]any)["content"].(map[string]any) {
+			if contentType == "application/json" {
+				example := content.(map[string]any)["example"].(map[string]any)
+				example["quoted_id"], example["quoted_sender"] = "", ""
+				continue
+			}
+			fields := content.(map[string]any)["schema"].(map[string]any)["properties"].(map[string]any)
+			fields["quoted_id"], fields["quoted_sender"] = map[string]any{"type": "string"}, map[string]any{"type": "string"}
+		}
+	}
+}
+
 
 // resp builds a 200 OK response object with a JSON example.
 func resp(example any) map[string]any {

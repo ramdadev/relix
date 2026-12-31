@@ -651,38 +651,7 @@ func (m *Manager) SendText(ctx context.Context, deviceID, phone, text, quotedID,
 
 	jid := parseJID(phone)
 
-	if quotedID != "" {
-		_, senderJID, _ := d.messageAddress(quotedID, phone, quotedSender)
-
-		// Look up the original message to populate the quoted preview.
-		var quotedMsg *waE2E.Message
-		if orig := d.lookup(quotedID); orig != nil {
-			// Extract just the text so WhatsApp renders the preview correctly.
-			if t := orig.Message.GetConversation(); t != "" {
-				quotedMsg = &waE2E.Message{Conversation: proto.String(t)}
-			} else if etm := orig.Message.GetExtendedTextMessage(); etm != nil && etm.Text != nil {
-				quotedMsg = &waE2E.Message{Conversation: proto.String(etm.GetText())}
-			} else {
-				quotedMsg = orig.Message
-			}
-		} else {
-			quotedMsg = &waE2E.Message{Conversation: proto.String("")}
-		}
-
-		reply := m.textWithPreview(ctx, text).GetExtendedTextMessage()
-		if reply == nil {
-			reply = &waE2E.ExtendedTextMessage{Text: proto.String(text)}
-		}
-		reply.ContextInfo = &waE2E.ContextInfo{
-			StanzaID:      proto.String(quotedID),
-			Participant:   proto.String(senderJID.String()),
-			QuotedMessage: quotedMsg,
-		}
-		resp, err := d.send(ctx, jid, &waE2E.Message{ExtendedTextMessage: reply})
-		return resp.ID, err
-	}
-
-	resp, err := d.send(ctx, jid, m.textWithPreview(ctx, text))
+	resp, err := d.send(WithQuote(ctx, quotedID, quotedSender), jid, m.textWithPreview(ctx, text))
 	return resp.ID, err
 }
 
@@ -830,6 +799,10 @@ func (m *Manager) uploadAndSendAudio(ctx context.Context, d *device, phone strin
 	if err != nil {
 		return "", fmt.Errorf("upload: %w", err)
 	}
+	var seconds *uint32 // for the length that the phone shows before it is played
+	if n := opusSeconds(data); n > 0 {
+		seconds = &n
+	}
 	resp, err := d.send(ctx, jid, &waE2E.Message{
 		AudioMessage: &waE2E.AudioMessage{
 			URL:           proto.String(up.URL),
@@ -840,6 +813,7 @@ func (m *Manager) uploadAndSendAudio(ctx context.Context, d *device, phone strin
 			FileLength:    proto.Uint64(up.FileLength),
 			Mimetype:      proto.String(mimeType),
 			PTT:           proto.Bool(ptt),
+			Seconds:       seconds,
 		},
 	})
 	return resp.ID, err

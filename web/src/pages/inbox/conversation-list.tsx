@@ -46,6 +46,7 @@ import {
   recipientError,
   toJid,
 } from "@/lib/format"
+import { useDraft } from "@/lib/drafts"
 import { messagePreview } from "@/lib/message-preview"
 import { useLabels } from "@/lib/queries"
 import type { Chat, Label } from "@/lib/types"
@@ -197,6 +198,9 @@ function ConversationItem({
 }) {
   const { chat, unread, labels, pinned, archived, last_message: message } = item
   const isGroup = isGroupJid(chat)
+  const draft = useDraft(deviceId, chat)
+  // The open chat has it in the box where you write.
+  const showDraft = !active && (draft.text.trim() || draft.files.length > 0)
   return (
     <div className="group/chat relative">
       <Item
@@ -217,14 +221,24 @@ function ConversationItem({
             <RowLabels labels={labels} />
           </ItemTitle>
           <ItemDescription className="truncate">
-            {!message.revoked && <MessageStatus status={message.status} />}
-            {message.status && " "}
-            {message.from_me
-              ? t("You: ")
-              : isGroup && message.sender_name
-                ? `${message.sender_name}: `
-                : ""}
-            {messagePreview(message)}
+            {showDraft ? (
+              <>
+                <span className="font-medium text-primary">{t("Draft:")}</span>{" "}
+                {draft.text.trim() ||
+                  t("{count} files", { count: draft.files.length })}
+              </>
+            ) : (
+              <>
+                {!message.revoked && <MessageStatus status={message.status} />}
+                {message.status && " "}
+                {message.from_me
+                  ? t("You: ")
+                  : isGroup && message.sender_name
+                    ? `${message.sender_name}: `
+                    : ""}
+                {messagePreview(message)}
+              </>
+            )}
           </ItemDescription>
         </ItemContent>
         <ItemActions className="flex-col items-end gap-1 self-start">

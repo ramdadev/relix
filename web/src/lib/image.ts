@@ -47,3 +47,22 @@ export async function toSticker(file: File) {
   const blob = await render(file, 512, "image/webp", "contain")
   return new File([blob], "sticker.webp", { type: "image/webp" })
 }
+
+/** Turns a picture that WhatsApp can't show, such as WebP, into a JPEG of the same size. */
+export async function toPhoto(file: File) {
+  const bitmap = await createImageBitmap(file)
+  const canvas = document.createElement("canvas")
+  canvas.width = bitmap.width
+  canvas.height = bitmap.height
+  const context = canvas.getContext("2d")!
+  context.fillStyle = "white"
+  context.fillRect(0, 0, bitmap.width, bitmap.height)
+  context.drawImage(bitmap, 0, 0)
+  bitmap.close()
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, "image/jpeg", 0.92)
+  )
+  if (!blob) throw new Error(t("This browser can't convert that image."))
+  const name = file.name.replace(/\.\w+$/, "") + ".jpg"
+  return new File([blob], name, { type: blob.type })
+}

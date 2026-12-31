@@ -345,6 +345,8 @@ To reply to a specific message, include `quoted_id` and `quoted_sender`:
 }
 ```
 
+The same two fields work for images, videos, audio, documents, stickers, locations, contacts, polls and mentions, in JSON and in file uploads. `quoted_sender` is only needed for messages that Relix has not saved.
+
 Response: `{"status": "sent", "message_id": "ABCD1234EFGH5678"}`
 
 ---

@@ -44,12 +44,13 @@ import {
 import { FieldGroup } from "@/components/ui/field"
 import { t } from "@/i18n"
 import { auth } from "@/lib/api"
+import { clearDrafts } from "@/lib/drafts"
 import { useAction } from "@/lib/queries"
 import { setSound, useSound } from "@/lib/sound"
 
 export function AccountMenu() {
   const [changing, setChanging] = useState(false)
-  const signOut = useAction(auth.logout)
+  const signOut = useAction(auth.logout, { onSuccess: clearDrafts })
   const sound = useSound()
 
   return (
