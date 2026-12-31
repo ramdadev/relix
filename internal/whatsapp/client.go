@@ -36,6 +36,8 @@ type device struct {
 	broadcast  func([]byte)
 	webhooks   serviceLog
 	connection connectionLog
+	missed     *catchUp
+	handling   atomic.Int32 // events being handled right now
 	qrMu       sync.RWMutex
 	latestQR   string
 	msgMu      sync.RWMutex
@@ -106,8 +108,14 @@ func (d *device) ownWebhookURL() string {
 }
 
 func (d *device) handleEvent(evt interface{}) {
+	d.handling.Add(1)
+	defer d.handling.Add(-1)
+	defer logPanic(evt)
 	switch v := evt.(type) {
 	case *events.Message:
+		if d.repeated(v) {
+			return
+		}
 		if v.Info.IsFromMe { // sent from the phone or another linked device
 			d.record(context.Background(), v)
 			d.toChatwoot(v, true)
@@ -155,7 +163,7 @@ func (d *device) handleEvent(evt interface{}) {
 			d.integrations().forward(payload)
 		}
 
-		if d.aiReply != nil && payload.Message != "" {
+		if d.aiReply != nil && payload.Message != "" && time.Since(v.Info.Timestamp) < aiMaxAge {
 			chat := sender
 			if v.Info.IsGroup {
 				chat = v.Info.Chat.ToNonAD()

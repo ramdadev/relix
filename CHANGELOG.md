@@ -2,6 +2,15 @@
 
 The notes under a version become its GitHub release.
 
+## Unreleased
+
+- **Messages from while Relix was off now arrive.** WhatsApp keeps them, but sends more than the first few only when asked, batch by batch. Relix now asks, as WhatsApp Web does.
+- **Messages that can't be read** are now also asked for from your phone, instead of only from the sender. Before, they could stay missing from the inbox without a trace.
+- **The AI doesn't answer messages older than 15 minutes,** so it won't reply to everything at once after Relix was off. Webhooks and n8n still get them.
+- **A number that can't connect when Relix starts keeps trying,** for example when the network isn't up yet. Before, it stayed offline until the next restart.
+- Relix finishes storing the messages it is receiving before it stops.
+- The log shows how many updates WhatsApp had waiting after a restart, which messages couldn't be read, and why a number can't connect.
+
 ## v1.6.2
 
 - **Click a photo in the inbox to see it large,** with its text and a button to download it.

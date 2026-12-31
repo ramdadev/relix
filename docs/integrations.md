@@ -170,6 +170,7 @@ These are the names in the [API](api.md#ai-auto-reply). The dashboard has all of
 - The AI waits 3 to 6 seconds before it replies, unless you change that. Messages someone sends in the meantime get one reply together. This makes for calmer conversations and fewer messages, but **it doesn't rule out a ban**: WhatsApp can restrict any number that uses an unofficial client.
 - Only text messages get a reply. Status updates and channels never do.
 - In a group, the reply goes to the group. Every text message there gets one, so leave groups off unless you want that, or choose [single groups](#skills-and-instructions-per-chat).
+- The AI doesn't answer messages older than 15 minutes, for example from while Relix was off.
 - In a private chat, the AI continues from the [saved messages](dashboard.md#message-history), also after a restart. That includes what you wrote yourself from the phone, the dashboard or the API, so it knows what a person already answered. Those messages are sent to your AI provider.
 - In a group, it remembers only its own exchange with each person, until the server restarts.
 - A failed reply is logged and not retried. Webhooks are not affected.

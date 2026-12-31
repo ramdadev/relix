@@ -84,7 +84,7 @@ The [dashboard](docs/dashboard.md) follows your system's light or dark mode. The
 - **API playground** — try every endpoint from the dashboard and copy the code as cURL, JavaScript or Python
 - **OpenAPI 3.1 / Swagger UI** — interactive docs at `/docs`, spec at `/openapi.json`
 - **Rate limiting** — cap requests per second
-- **Auto-reconnect** — previously linked devices reconnect automatically on restart
+- **Auto-reconnect** — previously linked devices reconnect automatically on restart, also when the network comes up later, and receive the messages they missed
 - **Single binary** — compile once, deploy anywhere
 
 ---

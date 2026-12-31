@@ -25,6 +25,7 @@ import (
 	"github.com/matramdans/relix/config"
 	"github.com/matramdans/relix/internal/ai"
 	"go.mau.fi/whatsmeow"
+	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/appstate"
 	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waAdv"
@@ -447,11 +448,13 @@ func (m *Manager) SetDeviceLabel(ctx context.Context, deviceID, label string) er
 
 // newDevice wraps a WhatsApp session. An empty webhookURL means the one for all numbers.
 func (m *Manager) newDevice(ds *store.Device, id, label, webhookURL string) *device {
+	missed := &catchUp{}
 	d := &device{
 		mgr:             m,
 		id:              id,
 		label:           label,
-		wac:             whatsmeow.NewClient(ds, waLog.Noop),
+		wac:             whatsmeow.NewClient(ds, nodeWatcher{waLog.Noop, missed.arrived}),
+		missed:          missed,
 		broadcast:       m.Hub.Broadcast,
 		msgCache:        make(map[string]*events.Message),
 		aiReply:         m.replyWithAI,
@@ -469,6 +472,16 @@ func (m *Manager) newDevice(ds *store.Device, id, label, webhookURL string) *dev
 	d.changeState = d.wac.SendAppState
 	d.online = func() bool { return d.wac.IsConnected() && d.wac.IsLoggedIn() }
 	d.limitStatuses()
+	missed.ask = func() error {
+		return d.wac.DangerousInternals().SendNode(context.Background(), waBinary.Node{
+			Tag: "ib", Content: []waBinary.Node{{Tag: "offline_batch", Attrs: waBinary.Attrs{"count": missedBatch}}},
+		})
+	}
+	d.wac.AutomaticMessageRerequestFromPhone = true // for messages that can't be read here
+	d.wac.AutoReconnectHook = func(err error) bool {
+		slog.Warn("no connection to WhatsApp, trying again", "device", d.number(), "err", err)
+		return true
+	}
 	d.wac.AddEventHandler(d.handleEvent)
 	return d
 }
@@ -493,14 +506,28 @@ func (m *Manager) ConnectAll(ctx context.Context) error {
 				slog.Warn("failed to set proxy for device", "phone", phone, "err", err)
 			}
 		}
-		if err := d.wac.Connect(); err != nil {
-			slog.Warn("failed to reconnect device", "phone", phone, "err", err)
-		} else {
-			metricDevicesConnected.Inc()
-		}
+		// Missed messages arrive as soon as there is a connection.
+		m.mu.Lock()
 		m.linked[phone] = d
+		m.mu.Unlock()
+		if err := m.connect(d); err != nil {
+			slog.Warn("failed to reconnect device", "phone", phone, "err", err)
+			continue
+		}
+		metricDevicesConnected.Inc()
 	}
 	return nil
+}
+
+// connect connects a linked number. Without a network, which may come up later than Relix, it
+// keeps trying in the background.
+func (m *Manager) connect(d *device) error {
+	d.wac.InitialAutoReconnect = true
+	err := d.wac.Connect()
+	if err == nil && !d.wac.IsConnected() {
+		slog.Warn("no connection to WhatsApp yet, trying again in the background", "device", d.number())
+	}
+	return err
 }
 
 func (m *Manager) DisconnectAll() {
@@ -511,6 +538,9 @@ func (m *Manager) DisconnectAll() {
 	}
 	for _, d := range m.pending {
 		d.wac.Disconnect()
+	}
+	for _, d := range m.linked {
+		d.finishEvents(5 * time.Second)
 	}
 	m.mu.RUnlock()
 	m.db.Close()

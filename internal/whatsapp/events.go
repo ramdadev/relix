@@ -195,6 +195,15 @@ func (d *device) handleOtherEvent(evt any) {
 	case *events.CallTerminate:
 		d.emitCall(v.BasicCallMeta, "ended", false, v.Reason)
 
+	case *events.OfflineSyncPreview:
+		slog.Info("WhatsApp has updates from while Relix was offline", "device", d.number(), "total", v.Total, "messages", v.Messages)
+		d.missed.start(v.Total)
+	case *events.OfflineSyncCompleted:
+		slog.Info("received the updates from while Relix was offline", "device", d.number(), "total", v.Count)
+	case *events.UndecryptableMessage:
+		slog.Warn("a message can't be read yet; asked for it again", "device", d.number(), "id", v.Info.ID,
+			"sent", v.Info.Timestamp, "missing", v.IsUnavailable, "type", v.UnavailableType)
+
 	case *events.Connected:
 		d.emitConnection("connected", "")
 	case *events.Disconnected:

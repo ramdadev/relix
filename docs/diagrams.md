@@ -99,8 +99,8 @@ flowchart TD
     C -- Yes --> E[Loop through each device]
     E --> F[Create whatsmeow client\nand connect]
     F --> G{Connect OK?}
-    G -- Failed --> H[Log warning\ncontinue to next device]
-    G -- Success --> I[Device active]
+    G -- Failed --> H[Log warning\nkeep trying in the background]
+    G -- Success --> I[Device active\nWhatsApp sends what was missed]
     H --> E
     I --> E
     E --> J[All devices processed]
