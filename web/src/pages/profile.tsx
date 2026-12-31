@@ -93,7 +93,6 @@ function ProfileCard() {
               <ContactAvatar
                 className="size-20 text-lg"
                 jid={deviceId}
-                name={label || deviceId}
                 src={avatar.data?.url || undefined}
                 alt={t("Current profile photo")}
               />

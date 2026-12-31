@@ -8,13 +8,12 @@ import {
   SendIcon,
   SmartphoneIcon,
   TriangleAlertIcon,
-  UsersIcon,
   WebhookIcon,
 } from "lucide-react"
 import { Link } from "react-router"
 
 import { AddDeviceDialog } from "@/components/add-device-dialog"
-import { ContactAvatar } from "@/components/contact-avatar"
+import { ChatAvatar } from "@/components/chat-avatar"
 import { DeviceAvatar } from "@/components/device-avatar"
 import { IconTile } from "@/components/icon-tile"
 import { Page } from "@/components/page"
@@ -334,11 +333,7 @@ function RecentChat({
       }
     >
       <ItemMedia>
-        <ContactAvatar
-          jid={chat}
-          name={title}
-          icon={isGroupJid(chat) ? UsersIcon : undefined}
-        />
+        <ChatAvatar deviceId={deviceId} chat={chat} />
       </ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle className="max-w-full">

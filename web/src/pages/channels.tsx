@@ -100,11 +100,7 @@ function ChannelItem({ channel }: { channel: Newsletter }) {
   return (
     <Item variant="outline" className="bg-card">
       <ItemMedia>
-        <ContactAvatar
-          jid={channel.id}
-          name={channelName(channel)}
-          icon={RadioIcon}
-        />
+        <ContactAvatar jid={channel.id} icon={RadioIcon} />
       </ItemMedia>
       <ItemContent className="min-w-44">
         <ItemTitle>

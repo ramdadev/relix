@@ -215,7 +215,7 @@ function ContactItem({ phone, picture }: { phone: string; picture?: string }) {
   return (
     <Item variant="muted">
       <ItemMedia>
-        <ContactAvatar size="lg" jid={phone} name={phone} src={picture} />
+        <ContactAvatar size="lg" jid={phone} src={picture} />
       </ItemMedia>
       <ItemContent className="min-w-44">
         <ItemTitle className="tabular-nums">{formatPhone(phone)}</ItemTitle>

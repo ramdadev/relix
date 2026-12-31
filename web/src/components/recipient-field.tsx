@@ -177,11 +177,7 @@ function RecipientOptions({
                 value={contact.jid}
                 onSelect={() => onPick(contact.phone)}
               >
-                <ContactAvatar
-                  size="sm"
-                  jid={contact.jid}
-                  name={contactName(contact)}
-                />
+                <ContactAvatar size="sm" jid={contact.jid} />
                 <span className="flex-1 truncate">{contactName(contact)}</span>
                 {contact.name && (
                   <span className="shrink-0 text-xs text-muted-foreground tabular-nums">

@@ -1416,8 +1416,8 @@ func (h *handler) cancelQueued(w http.ResponseWriter, r *http.Request) {
 // --- Profile & settings ---
 
 func (h *handler) getProfilePicture(w http.ResponseWriter, r *http.Request) {
-	phone := r.URL.Query().Get("phone")
-	url, err := h.mgr.GetProfilePicture(r.Context(), r.PathValue("id"), phone)
+	query := r.URL.Query()
+	url, err := h.mgr.GetProfilePicture(r.Context(), r.PathValue("id"), query.Get("phone"), query.Get("preview") == "true")
 	if err != nil {
 		jsonError(w, err.Error(), http.StatusInternalServerError)
 		return

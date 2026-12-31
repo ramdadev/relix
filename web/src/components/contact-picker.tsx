@@ -149,11 +149,7 @@ function Picker({
                           checked={picked.has(contact.phone)}
                           onCheckedChange={(on) => toggle([contact.phone], on)}
                         />
-                        <ContactAvatar
-                          size="sm"
-                          jid={contact.jid}
-                          name={contactName(contact)}
-                        />
+                        <ContactAvatar size="sm" jid={contact.jid} />
                         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                           <span className="truncate leading-5">
                             {contactName(contact)}

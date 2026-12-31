@@ -107,6 +107,7 @@ type Manager struct {
 	chatwoot        chatwootBridge
 	broadcasts      broadcasts
 	links           linkFetcher
+	photos          photoCache
 	dbDriver        string // "sqlite" or "pgx"
 	dbFile          string // for sqlite
 }
@@ -1964,32 +1965,6 @@ func (m *Manager) processQueue(ctx context.Context) {
 }
 
 // --- Profile & settings ---
-
-// GetProfilePicture returns the profile picture URL for a phone number, or own account if phone is "".
-func (m *Manager) GetProfilePicture(ctx context.Context, deviceID, phone string) (string, error) {
-	m.mu.RLock()
-	d, ok := m.find(deviceID)
-	m.mu.RUnlock()
-	if !ok {
-		return "", fmt.Errorf("device %q not found", deviceID)
-	}
-	jid := d.wac.Store.ID.ToNonAD()
-	if phone != "" {
-		jid = parseJID(phone)
-	}
-	pic, err := d.wac.GetProfilePictureInfo(ctx, jid, &whatsmeow.GetProfilePictureParams{Preview: false})
-	if err != nil {
-		// "no picture" is not a real error — return empty URL
-		if strings.Contains(err.Error(), "no picture") || strings.Contains(err.Error(), "does not have a profile picture") {
-			return "", nil
-		}
-		return "", err
-	}
-	if pic == nil {
-		return "", nil
-	}
-	return pic.URL, nil
-}
 
 // SetProfilePhoto sets the own account's profile photo. data must be JPEG bytes.
 func (m *Manager) SetProfilePhoto(ctx context.Context, deviceID string, data []byte) error {

@@ -401,12 +401,7 @@ function MemberRow({
     <TableRow>
       <TableCell className="tabular-nums">
         <div className="flex items-center gap-3">
-          <ContactAvatar
-            className="hidden sm:flex"
-            size="sm"
-            jid={phone}
-            name={name}
-          />
+          <ContactAvatar className="hidden sm:flex" size="sm" jid={phone} />
           <span>
             {name}
             {isSelf && (

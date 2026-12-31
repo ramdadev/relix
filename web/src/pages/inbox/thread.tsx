@@ -3,7 +3,6 @@ import {
   HistoryIcon,
   InfoIcon,
   MessageSquareIcon,
-  UsersIcon,
 } from "lucide-react"
 import {
   Component,
@@ -16,7 +15,7 @@ import {
 import { Link } from "react-router"
 
 import { ChatLabels } from "@/components/chat-label"
-import { ContactAvatar } from "@/components/contact-avatar"
+import { ChatAvatar } from "@/components/chat-avatar"
 import { EmptyState, QueryState } from "@/components/query-state"
 import { Button } from "@/components/ui/button"
 import { ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item"
@@ -349,11 +348,7 @@ function ThreadHeader({
       >
         <ArrowLeftIcon />
       </Button>
-      <ContactAvatar
-        jid={chat}
-        name={name}
-        icon={isGroupJid(chat) ? UsersIcon : undefined}
-      />
+      <ChatAvatar deviceId={deviceId} chat={chat} />
       <ItemContent className="min-w-0 gap-0">
         <ItemTitle className="block max-w-full truncate">{name}</ItemTitle>
         {detail && (

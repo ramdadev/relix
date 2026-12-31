@@ -98,11 +98,7 @@ export default function GroupsPage() {
                       render={<Link to={groupPath(deviceId, group.JID)} />}
                     >
                       <ItemMedia>
-                        <ContactAvatar
-                          jid={group.JID}
-                          name={group.Name}
-                          icon={UsersIcon}
-                        />
+                        <ContactAvatar jid={group.JID} icon={UsersIcon} />
                       </ItemMedia>
                       <ItemContent className="min-w-44">
                         <ItemTitle>

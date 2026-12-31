@@ -65,7 +65,7 @@ export function NumberSwitcher() {
           />
         }
       >
-        <DeviceAvatar device={current} className="size-6 text-xs" />
+        <DeviceAvatar device={current} className="size-6" />
         <span className="hidden max-w-40 truncate tabular-nums sm:block">
           {deviceName(current)}
         </span>
@@ -83,7 +83,7 @@ export function NumberSwitcher() {
               key={device.id}
               render={<Link to={linkTo(device.id)} />}
             >
-              <DeviceAvatar device={device} className="size-6 text-xs" />
+              <DeviceAvatar device={device} className="size-6" />
               <div className="grid min-w-0 flex-1 leading-tight tabular-nums">
                 <span className="truncate font-medium">
                   {deviceName(device)}

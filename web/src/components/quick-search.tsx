@@ -2,6 +2,7 @@ import { SearchIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 import { useNavigate } from "react-router"
 
+import { ChatAvatar } from "@/components/chat-avatar"
 import { ContactAvatar } from "@/components/contact-avatar"
 import { Button } from "@/components/ui/button"
 import {
@@ -148,10 +149,10 @@ function Results({ onDone }: { onDone: () => void }) {
                   )
                 }
               >
-                <ContactAvatar
-                  jid={chat}
-                  name={chatName(chat)}
-                  className="size-6 text-xs"
+                <ChatAvatar
+                  deviceId={deviceId}
+                  chat={chat}
+                  className="size-6"
                 />
                 <span className="truncate">{chatName(chat)}</span>
               </CommandItem>
@@ -181,11 +182,7 @@ function Results({ onDone }: { onDone: () => void }) {
                 value={`${deviceName(device)} ${device.id}`}
                 onSelect={() => open(devicePath(device.id))}
               >
-                <ContactAvatar
-                  jid={device.id}
-                  name={deviceName(device)}
-                  className="size-6 text-xs"
-                />
+                <ContactAvatar jid={device.id} className="size-6" />
                 <span className="truncate">{deviceName(device)}</span>
                 {device.label && (
                   <span className="truncate text-xs text-muted-foreground">

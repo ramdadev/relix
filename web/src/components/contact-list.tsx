@@ -180,7 +180,7 @@ function ContactRow({
   return (
     <Item variant="outline" size="sm" className="h-full flex-nowrap">
       <ItemMedia>
-        <ContactAvatar jid={contact.jid} name={name} />
+        <ContactAvatar jid={contact.jid} />
       </ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle className="max-w-full">

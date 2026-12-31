@@ -407,6 +407,10 @@ func (d *device) handleHistoryEvent(evt any) {
 		if v.Name == appstate.WAPatchRegularLow || v.Name == appstate.WAPatchRegularHigh { // pinned, archived and muted chats, after linking
 			d.mgr.announce("chats", id, nil)
 		}
+	case *events.Picture:
+		for _, jid := range []types.JID{v.JID.ToNonAD(), d.phoneJID(v.JID, types.EmptyJID)} {
+			d.mgr.photos.forget(photoKey{id, jid.String()})
+		}
 	case *events.ClearChat:
 		d.deleteChat(ctx, v.JID, v.Timestamp)
 	case *events.DeleteChat:

@@ -39,7 +39,7 @@ Needs the global API key, and shows the details behind the [Server health](dashb
 ```json
 {
   "status": "warning",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "started_at": "2026-01-12T08:00:00Z",
   "memory": 48234496,
   "memory_of": "process",
@@ -1194,7 +1194,9 @@ Response: `{"status": "subscribed"}`
 GET /api/devices/{id}/user/avatar?phone=628987654321
 ```
 
-Omit `phone` to get the own account's profile picture.
+Omit `phone` to get the own account's profile picture. It can also be the ID of a group. `url` is empty if there is no picture, or if it is hidden from this number.
+
+Add `preview=true` for the small picture. Use it to show many chats: Relix remembers these for up to 6 hours and asks WhatsApp for one at a time.
 
 Response: `{"url": "https://pps.whatsapp.net/v/..."}`
 

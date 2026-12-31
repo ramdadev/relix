@@ -4,7 +4,6 @@ import {
   InboxIcon,
   PinIcon,
   SquarePenIcon,
-  UsersIcon,
 } from "lucide-react"
 import { useState } from "react"
 import { Link, useNavigate } from "react-router"
@@ -13,7 +12,7 @@ import { ChatLabel } from "@/components/chat-label"
 import { SearchField } from "@/components/search-field"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { LabelFilter } from "@/components/label-filter"
-import { ContactAvatar } from "@/components/contact-avatar"
+import { ChatAvatar } from "@/components/chat-avatar"
 import { EmptyState, QueryState } from "@/components/query-state"
 import { RecipientField } from "@/components/recipient-field"
 import { Badge } from "@/components/ui/badge"
@@ -209,11 +208,7 @@ function ConversationItem({
         render={<Link to={chatPath(deviceId, chat)} />}
       >
         <ItemMedia>
-          <ContactAvatar
-            jid={chat}
-            name={name}
-            icon={isGroup ? UsersIcon : undefined}
-          />
+          <ChatAvatar deviceId={deviceId} chat={chat} />
         </ItemMedia>
         <ItemContent className="min-w-0">
           <ItemTitle className="max-w-full">

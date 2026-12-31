@@ -604,6 +604,9 @@ export function deviceApi(
       post("/user/presence/subscribe", { phone }),
     avatar: (phone = "") =>
       get<{ url: string }>(`/user/avatar${phone ? query({ phone }) : ""}`),
+    /** The small photo of a person or group. */
+    photo: (phone: string) =>
+      get<{ url: string }>(`/user/avatar${query({ phone, preview: "true" })}`),
     setAvatar: (file: Blob) => put("/user/avatar", formData({ file })),
     setAbout: (text: string) => put("/user/about", { text }),
     blocklist: () => get<{ blocked: string[] }>("/user/blocklist"),

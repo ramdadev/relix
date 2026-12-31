@@ -1,30 +1,18 @@
+import { UserIcon } from "lucide-react"
+
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { toneFor } from "@/lib/tone"
-import { cn } from "@/lib/utils"
 
-/** Initials for a name, or the last two digits for a bare phone number. */
-function initials(name: string) {
-  const text = name.replace(/[^\p{L}\p{N} ]/gu, "")
-  if (!/\p{L}/u.test(text)) return text.replaceAll(" ", "").slice(-2) || "?"
-  return text
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0].toUpperCase())
-    .join("")
-}
-
+/** A photo, or an icon in a color of its own while there is none. */
 export function ContactAvatar({
   jid,
-  name,
   src,
   alt = "",
-  icon: Icon,
+  icon: Icon = UserIcon,
   className,
   ...props
 }: Omit<React.ComponentProps<typeof Avatar>, "children"> & {
   jid: string
-  name: string
   src?: string
   alt?: string
   icon?: React.ComponentType<{ className?: string }>
@@ -32,8 +20,8 @@ export function ContactAvatar({
   return (
     <Avatar className={className} {...props}>
       {src && <AvatarImage src={src} alt={alt} referrerPolicy="no-referrer" />}
-      <AvatarFallback className={cn("font-medium", toneFor(jid))}>
-        {Icon ? <Icon className="size-4" /> : initials(name)}
+      <AvatarFallback className={toneFor(jid)}>
+        <Icon className="size-1/2" />
       </AvatarFallback>
     </Avatar>
   )

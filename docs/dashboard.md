@@ -88,6 +88,10 @@ Links **you send** from Relix get a preview too, for the first address with `htt
 - **Drafts:** text, files and the message you reply to stay with a chat when you open another one, and the list shows **Draft**. Text also survives a reload of the page, files don't. Closing the tab or signing out clears all drafts.
 - If a file fails, the ones after it stay in the box. Press Send to try again; what was already sent isn't sent twice.
 
+## Profile photos
+
+The inbox shows the WhatsApp photo of people and groups. Someone without a photo, or who hides it from your number, gets an icon instead. Relix only asks WhatsApp for the chats you can see, one at a time, so photos can appear a moment later. A changed photo can take up to an hour to show.
+
 ## Ticks
 
 Your own messages show how far they got, like on WhatsApp:

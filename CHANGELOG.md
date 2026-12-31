@@ -2,6 +2,11 @@
 
 The notes under a version become its GitHub release.
 
+## v1.6.1
+
+- **Profile photos in the inbox,** for people and groups, also on the overview and in the search. People without a photo, or who hide it from your number, get an icon instead of the initials used before.
+- In the API, `GET /api/devices/{id}/user/avatar` accepts `preview=true` for the small photo, and answers with an empty `url` instead of an error when someone hides their photo.
+
 ## v1.6.0
 
 ### Highlights
