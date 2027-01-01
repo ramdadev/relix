@@ -21,6 +21,7 @@ import type {
   HistorySettings,
   MessageStats,
   Label,
+  MessageInfo,
   MessagePage,
   Newsletter,
   PhoneCheck,
@@ -35,6 +36,7 @@ import type {
   SendResult,
   Integrations,
   IntegrationsChange,
+  Stickers,
   Updates,
   WebhookEvent,
   StatusUpdate,
@@ -461,6 +463,10 @@ export function deviceApi(
             })
           : { phone, url: source.url, ...extra }
       ),
+    stickers: () => get<Stickers>("/stickers"),
+    stickerUrl: (id: string) => `${base}/stickers/${id}`,
+    sendSticker: (phone: string, id: string) =>
+      sendNew("/send/sticker", { phone, sticker_id: id }),
     sendLocation: (body: {
       phone: string
       latitude: number
@@ -591,6 +597,8 @@ export function deviceApi(
       pinned: boolean,
       duration = 86400
     ) => post("/message/pin", { phone, message_id, pinned, duration }),
+    messageInfo: (messageId: string) =>
+      get<MessageInfo>(`/message/${encodeURIComponent(messageId)}/info`),
     linkImageUrl: (messageId: string) =>
       `${base}/message/${encodeURIComponent(messageId)}/link-image`,
     downloadMedia: (messageId: string) =>

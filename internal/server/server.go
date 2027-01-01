@@ -80,6 +80,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("PUT /api/labels/{label}", rl(h.auth(h.saveLabel)))
 	s.mux.HandleFunc("DELETE /api/labels/{label}", rl(h.auth(h.deleteLabel)))
 	s.mux.HandleFunc("GET /api/devices/{id}/contacts", rl(h.authDevice(h.listContacts)))
+	s.mux.HandleFunc("GET /api/devices/{id}/stickers", rl(h.authDevice(h.listStickers)))
+	s.mux.HandleFunc("GET /api/devices/{id}/stickers/{sticker}", h.authDevice(h.getSticker)) // the inbox shows dozens at once, so no rate limit
 	s.mux.HandleFunc("GET /api/devices/{id}/chats", rl(h.authDevice(h.listChats)))
 	s.mux.HandleFunc("PUT /api/devices/{id}/chats/{jid}", rl(h.authDevice(h.updateChat)))
 	s.mux.HandleFunc("DELETE /api/devices/{id}/chats/{jid}", rl(h.authDevice(h.deleteChat)))
@@ -116,6 +118,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/devices/{id}/message/edit",                       rl(h.authDevice(h.editMessage)))
 	s.mux.HandleFunc("GET /api/devices/{id}/message/{msg_id}/link-image",         rl(h.authDevice(h.linkImage)))
 	s.mux.HandleFunc("GET /api/devices/{id}/message/{msg_id}/download",           rl(h.authDevice(h.downloadMedia)))
+	s.mux.HandleFunc("GET /api/devices/{id}/message/{msg_id}/info",               rl(h.authDevice(h.messageInfo)))
 	// user
 	s.mux.HandleFunc("POST /api/devices/{id}/user/check", rl(h.authDevice(h.checkPhones)))
 	s.mux.HandleFunc("POST /api/devices/{id}/user/info", rl(h.authDevice(h.getContactInfo)))

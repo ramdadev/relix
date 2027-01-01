@@ -60,6 +60,9 @@ type device struct {
 	receipts       map[string]earlyReceipt   // by message ID; guarded by receiptMu
 	groupReceipts  map[string][]groupReceipt // the same for groups
 	groupMembers   func(ctx context.Context, group types.JID) ([]types.JID, error)
+	stickers       stickerState
+	phoneStickers  func(ctx context.Context) ([]*events.AppState, error)
+	fetchSticker   func(ctx context.Context, sticker *waE2E.StickerMessage) ([]byte, error)
 	placeMu        sync.Mutex // one pin or archive at a time, so the limit holds
 }
 

@@ -469,6 +469,7 @@ func (m *Manager) newDevice(ds *store.Device, id, label, webhookURL string) *dev
 	}
 	d.upload, d.download = d.wac.Upload, d.wac.DownloadAny
 	d.groupMembers = d.membersOf
+	d.phoneStickers, d.fetchSticker = d.readPhoneStickers, d.downloadSticker
 	d.findOnWhatsApp = d.wac.IsOnWhatsApp
 	d.changeState = d.wac.SendAppState
 	d.online = func() bool { return d.wac.IsConnected() && d.wac.IsLoggedIn() }
@@ -1029,17 +1030,19 @@ func (m *Manager) SendSticker(ctx context.Context, deviceID, phone string, data 
 	if err != nil {
 		return "", fmt.Errorf("upload: %w", err)
 	}
-	resp, err := d.send(ctx, jid, &waE2E.Message{
-		StickerMessage: &waE2E.StickerMessage{
-			URL:           proto.String(up.URL),
-			DirectPath:    proto.String(up.DirectPath),
-			MediaKey:      up.MediaKey,
-			FileEncSHA256: up.FileEncSHA256,
-			FileSHA256:    up.FileSHA256,
-			FileLength:    proto.Uint64(up.FileLength),
-			Mimetype:      proto.String("image/webp"),
-		},
-	})
+	sticker := &waE2E.StickerMessage{
+		URL:           proto.String(up.URL),
+		DirectPath:    proto.String(up.DirectPath),
+		MediaKey:      up.MediaKey,
+		FileEncSHA256: up.FileEncSHA256,
+		FileSHA256:    up.FileSHA256,
+		FileLength:    proto.Uint64(up.FileLength),
+		Mimetype:      proto.String("image/webp"),
+	}
+	if width, height, animated := webPInfo(data); width > 0 {
+		sticker.Width, sticker.Height, sticker.IsAnimated = &width, &height, &animated
+	}
+	resp, err := d.send(ctx, jid, &waE2E.Message{StickerMessage: sticker})
 	return resp.ID, err
 }
 
@@ -1229,7 +1232,7 @@ func (m *Manager) RemoveDevice(ctx context.Context, id string) error {
 	if _, err := m.changeMessages(context.WithoutCancel(ctx), `DELETE FROM relix_group_receipts WHERE device_id = ?`, id); err != nil {
 		slog.Warn("deleting receipts failed", "id", id, "err", err)
 	}
-	for _, table := range []string{"relix_chat_info", "relix_ai_chats", "relix_chatwoot_agents", "relix_broadcast_recipients", "relix_broadcasts", "relix_repeating_runs", "relix_repeating"} {
+	for _, table := range []string{"relix_chat_info", "relix_ai_chats", "relix_chatwoot_agents", "relix_broadcast_recipients", "relix_broadcasts", "relix_repeating_runs", "relix_repeating", "relix_stickers"} {
 		if _, err := m.db.ExecContext(context.WithoutCancel(ctx), m.rewrite(`DELETE FROM `+table+` WHERE device_id = ?`), id); err != nil {
 			slog.Warn("failed to delete what was set for the chats", "id", id, "table", table, "err", err)
 		}

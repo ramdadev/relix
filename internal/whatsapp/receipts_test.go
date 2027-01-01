@@ -2,7 +2,10 @@ package whatsapp
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -84,14 +87,64 @@ func testReceipts(t *testing.T, m *Manager) {
 	m.cleanHistory(ctx) // keeps what is still needed
 	from(hidden, types.ReceiptTypePlayed, "G1")
 	status(group, "G1", "read")
+	m.cleanHistory(ctx) // and who read it, and when
+
+	// The times come from WhatsApp, and the first of each kind counts.
+	at := func(minutes int) time.Time { return now.Add(time.Duration(minutes) * time.Minute).Truncate(time.Second) }
+	timed := func(chat, sender types.JID, kind types.ReceiptType, id string, minutes int) {
+		d.handleEvent(&events.Receipt{MessageSource: types.MessageSource{Chat: chat, Sender: sender, IsGroup: chat == group}, MessageIDs: []string{id}, Type: kind, Timestamp: at(minutes)})
+	}
+	info := func(id, status string, want ...string) {
+		t.Helper()
+		got, err := m.MessageInfo(ctx, ownNumber, id)
+		if err != nil || got.Status != status || !got.Time.Equal(now.Truncate(time.Second)) {
+			t.Errorf("info of %s = %+v, %v", id, got, err)
+		}
+		people := []string{}
+		for _, r := range got.Receipts {
+			line := parseJID(r.JID).User + " " + r.Status
+			for _, when := range []*time.Time{r.DeliveredAt, r.ReadAt} {
+				if when == nil {
+					line += " -"
+				} else {
+					line += fmt.Sprintf(" %d", int(when.Sub(at(0)).Minutes()))
+				}
+			}
+			people = append(people, line)
+		}
+		if !slices.Equal(people, want) {
+			t.Errorf("info of %s = %q, want %q", id, people, want)
+		}
+	}
+	timed(person, person, types.ReceiptTypeDelivered, "I1", 1) // faster than the message is stored
+	d.handleEvent(incoming("I1", person, own, now, textMessage("one")))
+	info("I1", "delivered", "628555002 delivered 1 -")
+	timed(person, person, types.ReceiptTypeRead, "I1", 2)
+	timed(person, person, types.ReceiptTypePlayed, "I1", 3)
+	timed(person, person, types.ReceiptTypeDelivered, "I1", 4) // from another device
+	info("I1", "read", "628555002 read 1 2")
+	d.handleEvent(incoming("I2", group, own, now, textMessage("to everyone")))
+	info("I2", "sent", "628555002 sent - -", "628555003 sent - -")
+	timed(group, other, types.ReceiptTypeRead, "I2", 5)
+	timed(group, other, types.ReceiptTypeDelivered, "I2", 6) // later than it was read, but sent before
+	info("I2", "sent", "628555003 read 6 5", "628555002 sent - -")
+	timed(group, person, types.ReceiptTypeDelivered, "I2", 7)
+	info("I2", "delivered", "628555003 read 6 5", "628555002 delivered 7 -")
+	for _, id := range []string{"T3", "nothing"} {
+		if _, err := m.MessageInfo(ctx, ownNumber, id); !errors.Is(err, ErrNotSent) {
+			t.Errorf("info of %s: %v", id, err)
+		}
+	}
+	m.deleteMessages(ctx, ownNumber, `id IN ('I1', 'I2')`)
 	m.cleanHistory(ctx)
 	var left int
-	if err := m.history.db.QueryRow(`SELECT COUNT(*) FROM relix_group_receipts`).Scan(&left); err != nil || left != 0 {
+	if err := m.history.db.QueryRow(`SELECT COUNT(*) FROM relix_group_receipts WHERE id IN ('I1', 'I2')`).Scan(&left); err != nil || left != 0 {
 		t.Errorf("%d receipts left, %v", left, err)
 	}
 
 	d.handleEvent(incoming("T6", own, own, now, textMessage("note to self")))
 	status(own, "T6", "read")
+	info("T6", "read")
 	m.deleteMessages(ctx, ownNumber, `id = ?`, "T6")
 
 	// Faster than the message is stored.
@@ -129,6 +182,11 @@ func TestReceiptColumnIsAdded(t *testing.T) {
 	linkedDevice(m).handleEvent(incoming("OLD", budi, own, time.Now(), textMessage("old")))
 	if _, err := m.db.Exec(`ALTER TABLE relix_messages DROP COLUMN receipt`); err != nil {
 		t.Fatal(err)
+	}
+	for _, column := range []string{"delivered_at", "read_at"} { // new in v1.6.8
+		if _, err := m.db.Exec(`ALTER TABLE relix_group_receipts DROP COLUMN ` + column); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for range 2 { // the second time the column is there
 		if m, err = NewManager(t.Context(), cfg); err != nil {

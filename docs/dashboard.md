@@ -84,7 +84,11 @@ Links **you send** from Relix get a preview too, for the first address with `htt
 - **Files:** drag them onto the open chat, paste them, or use the **+** button. They wait above the text until you press Send, up to 30 at a time and 50 MB each. Your text becomes the caption of the first file that can have one.
 - **How files arrive:** JPEG and PNG as photos, MP4 as video, and MP3, M4A, AAC and OGG as audio. WebP, AVIF and BMP pictures are turned into JPEG. Everything else goes as a document. To send a photo in its original quality, choose **+ → Documents**.
 - **The + button** also has stickers, locations, contacts and polls, and mentions in groups. The microphone records a voice message.
-- **Emoji:** the smiley opens all of them. Search in English or Indonesian; Relix remembers the ones you use and your skin tone.
+- **Emoji:** the smiley opens all of them. Search in English or Indonesian; Relix remembers the ones you use and your skin tone. The skin tones show where there are emoji that have them.
+- **Stickers:** the sticker button shows the favorites of your phone and the ones you used last. A click sends one right away.
+  - **Favorites** follow the phone when you add or remove one there. To get a sticker in here, make it a favorite on the phone.
+  - **Recently used** has up to 60 stickers sent from Relix, the phone or another linked device. What you used before linking the number only comes along when you link it.
+  - Some of WhatsApp's own animated stickers can't be shown in a browser and are left out, as are old ones that WhatsApp no longer has.
 - **Several in a row:** the box is empty as soon as you send, so you can go on writing. Messages go out in order. If one fails, it and the ones after it come back into the box.
 - **Drafts:** text, files and the message you reply to stay with a chat when you open another one, and the list shows **Draft**. Text also survives a reload of the page, files don't. Closing the tab or signing out clears all drafts.
 - If a file fails, the ones after it stay in the box. Press Send to try again; what was already sent isn't sent twice.
@@ -101,7 +105,9 @@ Your own messages show how far they got, like on WhatsApp:
 - **Two grey ticks:** it reached the phone of the other person.
 - **Two blue ticks:** the other person read it.
 
-In the chat with your own number, messages have blue ticks right away. Blue ticks need **Read receipts** to be on for both of you. You find yours under Profile & privacy. In groups, two grey ticks mean that **everyone** received it, and blue ticks that everyone read it, as on WhatsApp. So one member whose phone is off keeps it at one tick. Relix follows a group message for 14 days; those sent with v1.6.4 or older stay at one tick. Messages that v1.5.1 or older saved have no ticks.
+In the chat with your own number, messages have blue ticks right away. Blue ticks need **Read receipts** to be on for both of you. You find yours under Profile & privacy. In groups, two grey ticks mean that **everyone** received it, and blue ticks that everyone read it, as on WhatsApp. So one member whose phone is off keeps it at one tick. Relix follows a group message for 30 days; those sent with v1.6.4 or older stay at one tick. Messages that v1.5.1 or older saved have no ticks.
+
+**… → Message info** on a message you sent shows when it was sent, delivered and read. In a group it lists who read it, who only received it and who didn't get it yet, each with the time. Relix keeps these times for 30 days, for messages sent with v1.6.8 or newer. Someone who turned off read receipts stays under **Delivered to**, except in groups, where WhatsApp always sends them.
 
 ## Pinned and archived chats
 

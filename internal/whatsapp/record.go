@@ -145,6 +145,11 @@ func (d *device) record(ctx context.Context, evt *events.Message) {
 	}
 	d.applyEarlyReceipt(ctx, evt.Info.ID)
 	d.followGroupMessage(ctx, evt)
+	if s := msg.GetStickerMessage(); s != nil && evt.Info.IsFromMe && chat != types.StatusBroadcastJID {
+		d.stickerUsed(ctx, s, evt.Info.Timestamp)
+		d.mgr.pruneStickers(ctx, d.number())
+		d.loadStickers(false)
+	}
 	if ok {
 		d.emit(change)
 	}
@@ -385,6 +390,12 @@ func (d *device) handleHistoryEvent(evt any) {
 	switch v := evt.(type) {
 	case *events.HistorySync:
 		d.importHistory(ctx, v.Data, v.Notification.GetPeerDataRequestSessionID())
+		d.recentStickers(ctx, v.Data.GetRecentStickers())
+	case *events.AppState:
+		if favoriteID(v) != "" {
+			d.favoriteChanged(ctx, v)
+			d.loadStickers(false)
+		}
 	case *events.Receipt:
 		d.receiptToInbox(ctx, v)
 		if v.IsFromMe && (v.Type == types.ReceiptTypeRead || v.Type == types.ReceiptTypeReadSelf) {

@@ -68,6 +68,7 @@ import {
 import { formatBytes, isGroupJid } from "@/lib/format"
 import { messagePreview } from "@/lib/message-preview"
 import { useAction } from "@/lib/queries"
+import { StickerPicker } from "@/pages/inbox/sticker-picker"
 
 /** Files, and what is just text, are written in the box itself. */
 const OTHER_TYPES = MESSAGE_TYPES.filter(
@@ -221,6 +222,12 @@ export function Composer({ deviceId, chat }: Props) {
                 anchor={form}
                 onPick={insert}
                 onClose={() => textarea.current?.focus()}
+              />
+              <StickerPicker
+                key={chat}
+                anchor={form}
+                deviceId={deviceId}
+                chat={chat}
               />
               <InputGroupButton
                 size="icon-sm"

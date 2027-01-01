@@ -16,6 +16,7 @@ func buildOpenAPISpec() map[string]any {
 		"example":     "628123456789",
 	}
 
+	const stickerExample = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
 	chatParam := map[string]any{
 		"name":        "jid",
 		"in":          "path",
@@ -467,6 +468,7 @@ func buildOpenAPISpec() map[string]any {
 				"post": map[string]any{
 					"tags":       []any{"Send"},
 					"summary":    "Send a sticker (via URL or file upload)",
+					"description": "To send a favorite or recently used sticker, pass its ID from `GET /api/devices/{id}/stickers` as `sticker_id` instead of `url`.",
 					"parameters": []any{idParam},
 					"requestBody": withUpload(jsonBody(map[string]any{
 						"phone": "628987654321", "url": "https://example.com/sticker.webp",
@@ -836,6 +838,28 @@ func buildOpenAPISpec() map[string]any {
 							},
 						},
 						"404": map[string]any{"description": "Message not found"},
+					},
+				},
+			},
+			"/api/devices/{id}/message/{msg_id}/info": map[string]any{
+				"get": map[string]any{
+					"tags":        []any{"Messages"},
+					"summary":     "See who received and read a message, and when",
+					"description": "For messages sent from this number. `receipts` has the other person, or everyone who was in the group when the message was sent. The times are kept for 30 days, and are missing when they aren't known.",
+					"parameters": []any{idParam, map[string]any{
+						"name": "msg_id", "in": "path", "required": true,
+						"description": "ID of a message from this number",
+						"schema":      map[string]any{"type": "string"},
+					}},
+					"responses": map[string]any{
+						"200": resp(map[string]any{
+							"id": "ABCD1234EFGH5678", "chat": "120363000000000000@g.us", "status": "delivered", "time": "2026-01-01T09:00:00Z",
+							"receipts": []any{
+								map[string]any{"jid": "628987654321@s.whatsapp.net", "name": "Budi", "status": "read", "delivered_at": "2026-01-01T09:00:02Z", "read_at": "2026-01-01T09:05:00Z"},
+								map[string]any{"jid": "628555000111@s.whatsapp.net", "name": "Sari", "status": "delivered", "delivered_at": "2026-01-01T09:01:00Z"},
+							},
+						}),
+						"404": map[string]any{"description": "No such message from this number"},
 					},
 				},
 			},
@@ -1420,6 +1444,32 @@ func buildOpenAPISpec() map[string]any {
 					"responses": map[string]any{"200": resp(map[string]any{"chats": []any{map[string]any{
 						"chat": "628987654321@s.whatsapp.net", "name": "Budi", "custom_name": "", "labels": []any{labelExample}, "pinned": true, "archived": false, "muted": false, "unread": 1, "last_message": messageExample,
 					}}})},
+				},
+			},
+			"/api/devices/{id}/stickers": map[string]any{
+				"get": map[string]any{
+					"tags":        []any{"Messages"},
+					"summary":     "List the favorite and recently used stickers",
+					"description": "`favorites` are the ones on the phone, and `recent` the last 60 sent from this number. The first request reads the favorites from WhatsApp; while `loading` is true, ask again in a moment for the rest.",
+					"parameters":  []any{idParam},
+					"responses":   map[string]any{"200": resp(map[string]any{"favorites": []any{stickerExample}, "recent": []any{stickerExample}, "loading": false})},
+				},
+			},
+			"/api/devices/{id}/stickers/{sticker}": map[string]any{
+				"get": map[string]any{
+					"tags":    []any{"Messages"},
+					"summary": "Get the file of a sticker",
+					"parameters": []any{idParam, map[string]any{
+						"name": "sticker", "in": "path", "required": true,
+						"description": "The ID from the list of stickers",
+						"schema":      map[string]any{"type": "string"},
+					}},
+					"responses": map[string]any{
+						"200": map[string]any{
+							"description": "The sticker as WebP",
+							"content":     map[string]any{"image/webp": map[string]any{}},
+						},
+					},
 				},
 			},
 			"/api/devices/{id}/contacts": map[string]any{

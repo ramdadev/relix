@@ -136,6 +136,22 @@ function EmojiPanel({ onPick }: { onPick: (emoji: string) => void }) {
     onPick(emoji)
   }
 
+  const data = groups.data ?? []
+  const shown = search.trim()
+    ? findEmoji(data, search)
+    : group === RECENT
+      ? recent.map((emoji): Emoji => {
+          const known = data
+            .flat()
+            .find(
+              ([plain, , , , tones]) =>
+                plain === emoji || tones?.includes(emoji)
+            )
+          // Without tones, because these are sent the way they were picked.
+          return [emoji, known?.[1] ?? "", known?.[2] ?? "", ""]
+        })
+      : (data[Number(group)] ?? [])
+
   const tabs = [
     ...(recent.length
       ? [{ value: RECENT, icon: "🕘", label: t("Recently used") }]
@@ -172,56 +188,50 @@ function EmojiPanel({ onPick }: { onPick: (emoji: string) => void }) {
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      <ScrollArea key={search.trim() || group} className="h-64">
-        <QueryState query={groups} rows={5}>
-          {(data) => {
-            const shown = search.trim()
-              ? findEmoji(data, search)
-              : group === RECENT
-                ? recent.map((emoji): Emoji => {
-                    const known = data
-                      .flat()
-                      .find(
-                        ([plain, , , , tones]) =>
-                          plain === emoji || tones?.includes(emoji)
-                      )
-                    return [emoji, known?.[1] ?? "", known?.[2] ?? "", ""]
-                  })
-                : (data[Number(group)] ?? [])
-            return shown.length ? (
-              <EmojiGrid items={shown} tone={tone} onPick={pick} />
-            ) : (
-              <p className="p-6 text-center text-muted-foreground">
-                {t("No emoji found.")}
-              </p>
-            )
-          }}
-        </QueryState>
-      </ScrollArea>
-      <div className="flex items-center justify-between border-t pt-2">
-        <span className="text-xs text-muted-foreground">{t("Skin tone")}</span>
-        <ToggleGroup
-          aria-label={t("Skin tone")}
-          className="gap-0"
-          value={[String(tone)]}
-          onValueChange={([value]) => {
-            if (!value) return
-            setTone(Number(value))
-            localStorage.setItem(TONE_KEY, value)
-          }}
-        >
-          {TONES.map((hand, index) => (
-            <ToggleGroupItem
-              key={hand}
-              value={String(index)}
-              size="sm"
-              aria-label={t("Skin tone {number}", { number: index + 1 })}
-              className="px-1.5 aria-pressed:bg-primary/15"
+      {/* One height for all groups, so the tabs stay where they are. */}
+      <div className="flex h-75 flex-col gap-2">
+        <ScrollArea key={search.trim() || group} className="min-h-0 flex-1">
+          <QueryState query={groups} rows={5}>
+            {() =>
+              shown.length ? (
+                <EmojiGrid items={shown} tone={tone} onPick={pick} />
+              ) : (
+                <p className="p-6 text-center text-muted-foreground">
+                  {t("No emoji found.")}
+                </p>
+              )
+            }
+          </QueryState>
+        </ScrollArea>
+        {shown.some(([, , , , tones]) => tones?.length) && (
+          <div className="flex items-center justify-between border-t pt-2">
+            <span className="text-xs text-muted-foreground">
+              {t("Skin tone")}
+            </span>
+            <ToggleGroup
+              aria-label={t("Skin tone")}
+              className="gap-0"
+              value={[String(tone)]}
+              onValueChange={([value]) => {
+                if (!value) return
+                setTone(Number(value))
+                localStorage.setItem(TONE_KEY, value)
+              }}
             >
-              {hand}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+              {TONES.map((hand, index) => (
+                <ToggleGroupItem
+                  key={hand}
+                  value={String(index)}
+                  size="sm"
+                  aria-label={t("Skin tone {number}", { number: index + 1 })}
+                  className="px-1.5 aria-pressed:bg-primary/15"
+                >
+                  {hand}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+        )}
       </div>
     </>
   )

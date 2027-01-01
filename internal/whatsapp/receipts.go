@@ -69,6 +69,12 @@ func (d *device) receiptToInbox(ctx context.Context, v *events.Receipt) {
 		d.groupReceiptToInbox(ctx, v, level)
 		return
 	}
+	person := d.phoneJID(v.Chat, v.SenderAlt).String()
+	for _, id := range v.MessageIDs {
+		if err := d.mgr.storePrivateReceipt(ctx, d.number(), id, person, level, v.Timestamp); err != nil {
+			slog.Warn("storing when a message arrived failed", "device", d.number(), "id", id, "err", err)
+		}
+	}
 	now := time.Now()
 	d.receiptMu.Lock()
 	for id, early := range d.receipts {

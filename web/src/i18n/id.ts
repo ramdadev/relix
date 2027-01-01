@@ -1053,6 +1053,27 @@ export default {
   "Replying to: {text}": "Membalas: {text}",
   "Cancel reply": "Batal membalas",
   "Write a message": "Tulis pesan",
+  // pages/inbox/message-info.tsx
+  "Message info": "Info pesan",
+  "Read by {count}": "Dibaca oleh {count}",
+  "Delivered to {count}": "Sampai ke {count}",
+  "Not received by {count} yet": "Belum diterima {count}",
+  "Not yet": "Belum",
+  "Time unknown": "Waktu tidak diketahui",
+  "Delivered {time}": "Sampai {time}",
+  "Relix doesn't know who received this message.":
+    "Relix tidak tahu siapa saja yang menerima pesan ini.",
+
+  // pages/inbox/sticker-picker.tsx
+  Stickers: "Stiker",
+  Favorites: "Favorit",
+  "Send sticker {number}": "Kirim stiker {number}",
+  "Loading the stickers of your phone…": "Memuat stiker dari HP Anda…",
+  "No favorite stickers yet. Add one to your favorites on the phone, and it shows up here.":
+    "Belum ada stiker favorit. Tambahkan stiker ke favorit di HP, lalu stiker itu muncul di sini.",
+  "No stickers used yet. The ones you send show up here.":
+    "Belum ada stiker yang dipakai. Stiker yang Anda kirim muncul di sini.",
+
   // pages/inbox/composer.tsx, components/emoji-picker.tsx
   "Voice message": "Pesan suara",
   "Record one with your microphone.": "Rekam dengan mikrofon Anda.",
@@ -1631,6 +1652,9 @@ export default {
     "Hanya chat pribadi dan grup yang bisa disematkan, diarsipkan atau dihapus.",
   "this chat has no saved messages": "Chat ini tidak punya pesan tersimpan.",
   "device not found": "Perangkat tidak ditemukan.",
+  "this message was not sent from this number, or Relix no longer has it":
+    "Pesan ini tidak dikirim dari nomor ini, atau sudah tidak ada di Relix.",
+  "sticker not found": "Stiker tidak ditemukan.",
   "status not found": "Status tidak ditemukan.",
   "this is not a photo": "Ini bukan foto.",
   "this is not an MP4 video": "Ini bukan video MP4.",

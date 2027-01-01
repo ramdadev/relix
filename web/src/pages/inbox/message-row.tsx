@@ -4,6 +4,7 @@ import {
   CopyIcon,
   EllipsisIcon,
   ForwardIcon,
+  InfoIcon,
   PencilIcon,
   PinIcon,
   PinOffIcon,
@@ -66,6 +67,7 @@ import { useAction, useDeviceApi } from "@/lib/queries"
 import type { ChatMessage } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { LinkedText, LinkPreview } from "@/pages/inbox/links"
+import { MessageInfoPanel } from "@/pages/inbox/message-info"
 import { MessageStatus } from "@/pages/inbox/message-status"
 import { isMedia, MediaAttachment } from "@/pages/inbox/media-attachment"
 
@@ -304,7 +306,7 @@ function MessageText({
 function MessageMenu({ deviceId, message, onReply }: BubbleProps) {
   const device = useDeviceApi(deviceId)
   const { id, chat, sender } = message
-  const [dialog, setDialog] = useState<"edit" | "forward" | "delete">()
+  const [dialog, setDialog] = useState<"info" | "edit" | "forward" | "delete">()
   const closeDialog = (open: boolean) => !open && setDialog(undefined)
   const reacted = message.reactions?.some(
     (reaction) => reaction.sender === toJid(deviceId)
@@ -380,6 +382,12 @@ function MessageMenu({ deviceId, message, onReply }: BubbleProps) {
               <ForwardIcon />
               {t("Forward")}
             </DropdownMenuItem>
+            {message.from_me && (
+              <DropdownMenuItem onClick={() => setDialog("info")}>
+                <InfoIcon />
+                {t("Message info")}
+              </DropdownMenuItem>
+            )}
             {!message.from_me && (
               <DropdownMenuItem onClick={() => markRead.mutate()}>
                 <CheckCheckIcon />
@@ -456,6 +464,11 @@ function MessageMenu({ deviceId, message, onReply }: BubbleProps) {
         action={t("Delete")}
         onConfirm={() => revoke.mutateAsync()}
       />
+      <Dialog open={dialog === "info"} onOpenChange={closeDialog}>
+        <DialogContent>
+          <MessageInfoPanel deviceId={deviceId} message={message} />
+        </DialogContent>
+      </Dialog>
       <Dialog open={dialog === "edit"} onOpenChange={closeDialog}>
         <DialogContent>
           <EditForm

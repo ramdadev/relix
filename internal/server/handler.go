@@ -561,23 +561,32 @@ func (h *handler) sendSticker(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		quoteReq
-		Phone string `json:"phone"`
-		URL   string `json:"url"`
+		Phone     string `json:"phone"`
+		URL       string `json:"url"`
+		StickerID string `json:"sticker_id"` // one from listStickers, instead of url
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || req.URL == "" {
-		jsonError(w, "phone and url required", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || (req.URL == "") == (req.StickerID == "") {
+		jsonError(w, "phone and either url or sticker_id required", http.StatusBadRequest)
 		return
 	}
-	resp, err := http.Get(req.URL)
-	if err != nil {
-		jsonError(w, "download failed: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-	defer resp.Body.Close()
-	data, err = io.ReadAll(io.LimitReader(resp.Body, 10<<20))
-	if err != nil {
-		jsonError(w, "failed to read sticker", http.StatusInternalServerError)
-		return
+	if req.StickerID != "" {
+		var err error
+		if data, err = h.mgr.StickerFile(r.Context(), r.PathValue("id"), req.StickerID); err != nil {
+			stickerError(w, err)
+			return
+		}
+	} else {
+		resp, err := http.Get(req.URL)
+		if err != nil {
+			jsonError(w, "download failed: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		defer resp.Body.Close()
+		data, err = io.ReadAll(io.LimitReader(resp.Body, 10<<20))
+		if err != nil {
+			jsonError(w, "failed to read sticker", http.StatusInternalServerError)
+			return
+		}
 	}
 	msgID, err := h.mgr.SendSticker(req.quote(r), r.PathValue("id"), req.Phone, data)
 	if err != nil {
@@ -585,6 +594,38 @@ func (h *handler) sendSticker(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonOK(w, map[string]string{"status": "sent", "message_id": msgID})
+}
+
+func stickerError(w http.ResponseWriter, err error) {
+	if errors.Is(err, whatsapp.ErrStickerNotFound) {
+		jsonError(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	jsonError(w, err.Error(), http.StatusInternalServerError)
+}
+
+func (h *handler) listStickers(w http.ResponseWriter, r *http.Request) {
+	if !h.knownDevice(w, r) {
+		return
+	}
+	stickers, err := h.mgr.Stickers(r.Context(), r.PathValue("id"))
+	if err != nil {
+		stickerError(w, err)
+		return
+	}
+	jsonOK(w, stickers)
+}
+
+func (h *handler) getSticker(w http.ResponseWriter, r *http.Request) {
+	data, err := h.mgr.StickerFile(r.Context(), r.PathValue("id"), r.PathValue("sticker"))
+	if err != nil {
+		stickerError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "image/webp")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, max-age=604800, immutable") // the ID is the hash of the file
+	w.Write(data)
 }
 
 func (h *handler) sendLocation(w http.ResponseWriter, r *http.Request) {
@@ -737,6 +778,22 @@ func (h *handler) downloadMedia(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", mimeType)
 	w.Write(data)
+}
+
+func (h *handler) messageInfo(w http.ResponseWriter, r *http.Request) {
+	if !h.knownDevice(w, r) {
+		return
+	}
+	info, err := h.mgr.MessageInfo(r.Context(), r.PathValue("id"), r.PathValue("msg_id"))
+	if errors.Is(err, whatsapp.ErrNotSent) {
+		jsonError(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		jsonError(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	jsonOK(w, info)
 }
 
 // --- group handlers ---

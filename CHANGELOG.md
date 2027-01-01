@@ -2,6 +2,13 @@
 
 The notes under a version become its GitHub release.
 
+## Unreleased
+
+- **Stickers in the inbox:** a button next to the emoji shows the favorite stickers of your phone and the ones you used last. A click sends one. Also in the API.
+- **Message info:** the menu of a message you sent shows when it was delivered and read. In a group it lists this for every member. Also in the API and as the MCP tool `get_message_info`. This works for messages sent from this version on.
+- **Animated stickers** sent from Relix now tell WhatsApp that they move and how large they are.
+- **Skin tones** in the emoji picker only show where there are emoji that have them.
+
 ## v1.6.7
 
 - **Delete a whole chat** with the ⋮ menu in the inbox. It is removed from Relix and from your own WhatsApp; the other person keeps their messages. Also in the API and as the MCP tool `delete_chat`.

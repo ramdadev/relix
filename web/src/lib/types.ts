@@ -486,3 +486,29 @@ export type Health = {
   n8n: ServiceHealth
   ai: ServiceHealth
 }
+
+/** The stickers of a number, by ID. */
+export type Stickers = {
+  favorites: string[]
+  recent: string[]
+  /** More may follow in a moment. */
+  loading: boolean
+}
+
+/** How far a message from this number got. Times are missing when they aren't known. */
+export type MessageInfo = {
+  id: string
+  chat: string
+  status?: "sent" | "delivered" | "read"
+  time: string
+  /** Everyone in the chat when it was sent, those who read it first. */
+  receipts: PersonReceipt[]
+}
+
+export type PersonReceipt = {
+  jid: string
+  name?: string
+  status: "sent" | "delivered" | "read"
+  delivered_at?: string
+  read_at?: string
+}

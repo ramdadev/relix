@@ -115,6 +115,7 @@ var mcpTools = slices.Concat(
 			may("before", "string", "The id of a message, to get the ones before it"),
 		),
 		tool(reads, "get_media", "Open a file", "Open the photo, audio or document of a message that has media_mime. Files over 5 MB are not shown", "GET /api/devices/{id}/message/{message_id}/download", mcpDeviceID, mcpMessage),
+		tool(reads, "get_message_info", "See who read a message", "See who received and read a message from this number, and when. In a group that is everyone who was in it when the message was sent", "GET /api/devices/{id}/message/{message_id}/info", mcpDeviceID, mcpMessage),
 		tool(adds, "load_older_messages", "Load older messages", "Ask the phone for messages from before the oldest saved one. They arrive after some seconds; then use read_chat again", "POST /api/devices/{id}/chats/{jid}/history", mcpDeviceID, mcpChat),
 		tool(sets, "mark_read", "Mark as read", "Mark a message as read. The other person can see that", "POST /api/devices/{id}/message/read", mcpDeviceID, mcpPhone, mcpMessage, mcpSender),
 		tool(sets, "update_chat", "Change a chat", "Give a chat a name or labels, which only Relix shows, or pin or archive it, also on the phone. Archiving unpins a chat. WhatsApp allows 3 pinned chats", "PUT /api/devices/{id}/chats/{jid}",

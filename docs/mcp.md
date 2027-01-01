@@ -64,7 +64,7 @@ Linking and removing numbers, API keys, proxies, webhooks, the AI provider and i
 | Group | Tools |
 |-------|-------|
 | `numbers` | `list_devices`, `reconnect_device` |
-| `chats` | `list_chats`, `read_chat`, `get_media`, `load_older_messages`, `mark_read`, `update_chat`, `delete_chat`, `list_labels`*, `create_label`*, `update_label`*, `delete_label`* |
+| `chats` | `list_chats`, `read_chat`, `get_media`, `get_message_info`, `load_older_messages`, `mark_read`, `update_chat`, `delete_chat`, `list_labels`*, `create_label`*, `update_label`*, `delete_label`* |
 | `sending` | `send_message`, `send_media`, `send_location`, `send_contact`, `send_poll`, `send_mention`, `forward_message`, `send_to_many`, `list_broadcasts`, `get_broadcast`, `change_broadcast`, `set_typing`, `post_status`, `list_statuses`, `delete_status` |
 | `later` | `schedule_message`, `list_scheduled`, `cancel_scheduled`*, `repeat_message`, `list_repeating`, `change_repeating`, `delete_repeating`, `queue_message`, `list_queue`, `cancel_queued`* |
 | `messages` | `react_to_message`, `edit_message`, `delete_message`, `star_message`, `pin_message` |

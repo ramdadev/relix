@@ -139,6 +139,8 @@ func createMessages(ctx context.Context, db messageDB) error {
 			member    TEXT NOT NULL,
 			sent      BIGINT NOT NULL,
 			level     INTEGER NOT NULL,
+			delivered_at BIGINT NOT NULL DEFAULT 0,
+			read_at      BIGINT NOT NULL DEFAULT 0,
 			PRIMARY KEY (device_id, id, member)
 		)`,
 	} {
@@ -146,12 +148,22 @@ func createMessages(ctx context.Context, db messageDB) error {
 			return err
 		}
 	}
-	// Databases from v1.5.1 and older lack this column.
-	if rows, err := db.QueryContext(ctx, `SELECT receipt FROM relix_messages LIMIT 1`); err == nil {
-		return rows.Close()
+	for _, added := range []struct{ table, column, kind string }{ // later than the table
+		{"relix_messages", "receipt", "INTEGER"},           // v1.5.2
+		{"relix_group_receipts", "delivered_at", "BIGINT"}, // v1.6.8
+		{"relix_group_receipts", "read_at", "BIGINT"},
+	} {
+		if rows, err := db.QueryContext(ctx, `SELECT `+added.column+` FROM `+added.table+` LIMIT 1`); err == nil {
+			if err := rows.Close(); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := db.ExecContext(ctx, `ALTER TABLE `+added.table+` ADD COLUMN `+added.column+` `+added.kind+` NOT NULL DEFAULT 0`); err != nil {
+			return err
+		}
 	}
-	_, err := db.ExecContext(ctx, `ALTER TABLE relix_messages ADD COLUMN receipt INTEGER NOT NULL DEFAULT 0`)
-	return err
+	return nil
 }
 
 func openMemory(ctx context.Context) (messageDB, error) {
@@ -173,6 +185,9 @@ func (m *Manager) initHistory(ctx context.Context, dbCfg config.DatabaseConfig) 
 		return err
 	}
 	if err := m.initAISkills(ctx); err != nil {
+		return err
+	}
+	if err := m.initStickers(ctx); err != nil {
 		return err
 	}
 	if err := m.initVault(ctx, dbCfg); err != nil {

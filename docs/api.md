@@ -473,9 +473,24 @@ Content-Type: application/json
 }
 ```
 
-Or via `multipart/form-data` with `phone` and `file` fields.
+Or via `multipart/form-data` with `phone` and `file` fields. To send one of the [stickers of the number](#list-stickers), pass its ID as `sticker_id` instead of `url`.
 
 Response: `{"status": "sent", "message_id": "ABCD1234EFGH5678"}`
+
+### List Stickers
+
+```
+GET /api/devices/{id}/stickers
+GET /api/devices/{id}/stickers/{sticker}
+```
+
+The first returns the IDs of the stickers that are favorites on the phone, and of the last 60 that were sent from this number:
+
+```json
+{ "favorites": ["9f86d081…"], "recent": ["9f86d081…"], "loading": false }
+```
+
+Relix reads the favorites from WhatsApp the first time you ask, and then loads the files. While `loading` is `true`, ask again in a moment for the rest. The second returns one sticker as WebP. Lottie stickers, which are animations and not pictures, are left out.
 
 ---
 
@@ -913,6 +928,29 @@ GET /api/devices/{id}/message/{msg_id}/download
 ```
 
 Downloads the photo, video, audio, sticker or file of a message, for as long as Relix has that message ([Message History](#message-history)). Returns raw bytes with the appropriate `Content-Type`. WhatsApp deletes files after a while; the request then fails.
+
+### Message Info
+
+```
+GET /api/devices/{id}/message/{msg_id}/info
+```
+
+Tells who received and read a message sent from this number, and when:
+
+```json
+{
+  "id": "ABCD1234EFGH5678",
+  "chat": "120363000000000000@g.us",
+  "status": "delivered",
+  "time": "2026-01-01T09:00:00Z",
+  "receipts": [
+    { "jid": "628987654321@s.whatsapp.net", "name": "Budi", "status": "read", "delivered_at": "2026-01-01T09:00:02Z", "read_at": "2026-01-01T09:05:00Z" },
+    { "jid": "628555000111@s.whatsapp.net", "name": "Sari", "status": "delivered", "delivered_at": "2026-01-01T09:01:00Z" }
+  ]
+}
+```
+
+`receipts` has the other person, or everyone who was in the group when the message was sent. It is empty in the chat with your own number, and for group messages that Relix doesn't follow. `delivered_at` and `read_at` are missing when they aren't known, such as for messages sent with v1.6.7 or older. Relix keeps this for 30 days. Returns `404` for messages from others.
 
 ### Previews for Links You Send
 

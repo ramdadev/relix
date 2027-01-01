@@ -16,15 +16,16 @@ import (
 // read when that is so for everyone who was in the group when it was sent.
 
 const (
-	// groupReceiptDays is how long receipts of a message that not everyone has read are kept.
-	groupReceiptDays = 14
-	memberTimeout    = 5 * time.Second
+	// receiptDays is how long a message is followed, and who received and read it is kept.
+	receiptDays   = 30
+	memberTimeout = 5 * time.Second
 )
 
 type groupReceipt struct {
 	members []string // the addresses of one member
 	level   int
-	at      time.Time
+	at      time.Time // when it came in
+	sent    time.Time // when the member received or read the message
 }
 
 // membersOf returns who is in a group. It asks WhatsApp only once for each group.
@@ -71,7 +72,7 @@ func (d *device) followGroupMessage(ctx context.Context, evt *events.Message) {
 
 // groupReceiptToInbox handles what one member received or read.
 func (d *device) groupReceiptToInbox(ctx context.Context, v *events.Receipt, level int) {
-	r := groupReceipt{level: level, at: time.Now()}
+	r := groupReceipt{level: level, at: time.Now(), sent: v.Timestamp}
 	add := func(jid types.JID) {
 		if address := jid.ToNonAD().String(); !jid.IsEmpty() && !slices.Contains(r.members, address) {
 			r.members = append(r.members, address)
@@ -152,12 +153,16 @@ func (m *Manager) setGroupReceipt(ctx context.Context, deviceID, id string, r gr
 	m.history.mu.RLock()
 	defer m.history.mu.RUnlock()
 	db := m.history.db
-	args := []any{r.level, deviceID, id, r.level}
+	delivered, read := receiptTimes(r.level, r.sent)
+	args := []any{r.level, r.level, delivered, read, deviceID, id}
 	for _, member := range r.members {
 		args = append(args, member)
 	}
-	if _, err := db.ExecContext(ctx, db.sql(`UPDATE relix_group_receipts SET level = ? WHERE device_id = ? AND id = ? AND level < ?
-		AND member IN (?`+strings.Repeat(`, ?`, len(r.members)-1)+`)`), args...); err != nil {
+	if _, err := db.ExecContext(ctx, db.sql(`UPDATE relix_group_receipts SET
+			level = CASE WHEN level < ? THEN ? ELSE level END,
+			delivered_at = CASE WHEN delivered_at = 0 THEN ? ELSE delivered_at END,
+			read_at = CASE WHEN read_at = 0 THEN ? ELSE read_at END
+		WHERE device_id = ? AND id = ? AND member IN (?`+strings.Repeat(`, ?`, len(r.members)-1)+`)`), args...); err != nil {
 		return 0, false, err
 	}
 	var lowest sql.NullInt64
@@ -169,8 +174,8 @@ func (m *Manager) setGroupReceipt(ctx context.Context, deviceID, id string, r gr
 func (m *Manager) cleanGroupReceipts(ctx context.Context) {
 	db := m.history.db
 	if _, err := db.ExecContext(ctx, db.sql(`DELETE FROM relix_group_receipts WHERE sent < ? OR NOT EXISTS (
-		SELECT 1 FROM relix_messages m WHERE m.device_id = relix_group_receipts.device_id AND m.id = relix_group_receipts.id AND m.receipt < ?)`),
-		time.Now().AddDate(0, 0, -groupReceiptDays).Unix(), receiptRead); err != nil && ctx.Err() == nil {
+		SELECT 1 FROM relix_messages m WHERE m.device_id = relix_group_receipts.device_id AND m.id = relix_group_receipts.id)`),
+		time.Now().AddDate(0, 0, -receiptDays).Unix()); err != nil && ctx.Err() == nil {
 		slog.Warn("deleting old receipts failed", "err", err)
 	}
 }
