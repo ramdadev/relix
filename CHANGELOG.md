@@ -2,7 +2,7 @@
 
 The notes under a version become its GitHub release.
 
-## Unreleased
+## v1.6.4
 
 - The blue ticks of read messages no longer have a white box around them.
 
