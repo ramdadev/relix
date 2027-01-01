@@ -27,8 +27,8 @@ type earlyReceipt struct {
 	at    time.Time
 }
 
-// firstReceipt is what is known about a message when it is stored. Group members each send their
-// own receipts, so a message to a group stays at sent; the own status has no receipts here.
+// firstReceipt is what is known about a message when it is stored. For a group that is only that it
+// was sent, see followGroupMessage; the own status has no receipts here.
 func firstReceipt(chat string, fromMe bool, onPhone waWeb.WebMessageInfo_Status) int {
 	if !fromMe || chat == types.StatusBroadcastJID.String() {
 		return 0
@@ -44,7 +44,7 @@ func firstReceipt(chat string, fromMe bool, onPhone waWeb.WebMessageInfo_Status)
 	return receiptRead
 }
 
-// receiptToInbox follows messages from this number in private chats.
+// receiptToInbox follows messages from this number.
 func (d *device) receiptToInbox(ctx context.Context, v *events.Receipt) {
 	level := 0
 	switch v.Type {
@@ -53,7 +53,11 @@ func (d *device) receiptToInbox(ctx context.Context, v *events.Receipt) {
 	case types.ReceiptTypeRead, types.ReceiptTypePlayed:
 		level = receiptRead
 	}
-	if level == 0 || v.IsFromMe || v.IsGroup || v.Chat.Server == types.BroadcastServer {
+	if level == 0 || v.IsFromMe || v.Chat.Server == types.BroadcastServer {
+		return
+	}
+	if v.Chat.Server == types.GroupServer {
+		d.groupReceiptToInbox(ctx, v, level)
 		return
 	}
 	now := time.Now()
@@ -87,7 +91,7 @@ func (d *device) applyEarlyReceipt(ctx context.Context, id string) {
 
 func (d *device) storeReceipt(ctx context.Context, id string, level int) {
 	err := d.mgr.updateMessage(ctx, d.number(), id, `receipt = ?`, []any{level},
-		`receipt < ? AND from_me = 1 AND chat NOT LIKE '%@g.us' AND chat <> 'status@broadcast'`, level)
+		`receipt < ? AND from_me = 1 AND chat <> 'status@broadcast'`, level)
 	if err != nil {
 		slog.Warn("storing a receipt failed", "device", d.number(), "id", id, "err", err)
 	}

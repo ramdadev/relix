@@ -132,6 +132,14 @@ func createMessages(ctx context.Context, db messageDB) error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS relix_messages_chat ON relix_messages (device_id, chat, pos)`,
 		`CREATE INDEX IF NOT EXISTS relix_messages_pos ON relix_messages (pos)`,
+		`CREATE TABLE IF NOT EXISTS relix_group_receipts (
+			device_id TEXT NOT NULL,
+			id        TEXT NOT NULL,
+			member    TEXT NOT NULL,
+			sent      BIGINT NOT NULL,
+			level     INTEGER NOT NULL,
+			PRIMARY KEY (device_id, id, member)
+		)`,
 	} {
 		if _, err := db.ExecContext(ctx, query); err != nil {
 			return err
@@ -219,6 +227,7 @@ func (m *Manager) cleanHistory(ctx context.Context) {
 		m.history.settings.oldestPos(), time.Now().Unix()); err != nil && ctx.Err() == nil {
 		slog.Warn("deleting old messages failed", "err", err)
 	}
+	m.cleanGroupReceipts(ctx)
 }
 
 // HistorySettings returns how messages are kept.
@@ -264,6 +273,9 @@ func (m *Manager) UpdateHistorySettings(ctx context.Context, change func(*Histor
 	}
 	if err == nil && !s.Save {
 		_, err = tx.ExecContext(ctx, `DELETE FROM relix_messages`)
+		if err == nil {
+			_, err = tx.ExecContext(ctx, `DELETE FROM relix_group_receipts`)
+		}
 	}
 	if err == nil {
 		err = tx.Commit()

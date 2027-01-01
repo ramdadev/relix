@@ -1,6 +1,7 @@
 package whatsapp
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ func testReceipts(t *testing.T, m *Manager) {
 	ctx := t.Context()
 	d := linkedDevice(m)
 	defer delete(m.linked, ownNumber)
+	d.wac.Store.LIDs = m.container.LIDMap // what linking sets up
 	person := types.NewJID("628555002", types.DefaultUserServer)
 	group := types.NewJID("120363000000000088", types.GroupServer)
 	defer m.deleteMessages(ctx, ownNumber, `chat IN (?, ?)`, person.String(), group.String())
@@ -58,8 +60,35 @@ func testReceipts(t *testing.T, m *Manager) {
 	receipt(person, types.ReceiptTypeDelivered, false, "T1") // late, from another device
 	status(person, "T1", "read")
 	status(person, "T2", "delivered")
-	receipt(group, types.ReceiptTypeRead, false, "T4")
+	receipt(group, types.ReceiptTypeRead, false, "T4") // the members couldn't be read
 	status(group, "T4", "sent")
+
+	// In a group it takes everyone.
+	hidden, other := types.NewJID("190000000000077", types.HiddenUserServer), types.NewJID("628555003", types.DefaultUserServer)
+	if err := d.wac.Store.LIDs.PutLIDMapping(ctx, hidden, other); err != nil {
+		t.Fatal(err)
+	}
+	d.groupMembers = func(context.Context, types.JID) ([]types.JID, error) { return []types.JID{own, person, hidden}, nil }
+	from := func(sender types.JID, kind types.ReceiptType, id string) {
+		sender.Device = 3
+		d.handleEvent(&events.Receipt{MessageSource: types.MessageSource{Chat: group, Sender: sender, IsGroup: true}, MessageIDs: []string{id}, Type: kind})
+	}
+	from(person, types.ReceiptTypeDelivered, "G1") // faster than the message is stored
+	d.handleEvent(incoming("G1", group, own, now, textMessage("to everyone")))
+	from(person, types.ReceiptTypeRead, "G1")
+	from(person, types.ReceiptTypeDelivered, "G1")
+	from(types.NewJID("628555009", types.DefaultUserServer), types.ReceiptTypeRead, "G1") // joined later
+	status(group, "G1", "sent")
+	from(other, types.ReceiptTypeDelivered, "G1") // listed by hidden ID
+	status(group, "G1", "delivered")
+	m.cleanHistory(ctx) // keeps what is still needed
+	from(hidden, types.ReceiptTypePlayed, "G1")
+	status(group, "G1", "read")
+	m.cleanHistory(ctx)
+	var left int
+	if err := m.history.db.QueryRow(`SELECT COUNT(*) FROM relix_group_receipts`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("%d receipts left, %v", left, err)
+	}
 
 	// Faster than the message is stored.
 	receipt(person, types.ReceiptTypeRead, false, "T5")

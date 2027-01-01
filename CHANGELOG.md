@@ -2,6 +2,10 @@
 
 The notes under a version become its GitHub release.
 
+## Unreleased
+
+- **Ticks in groups** now go further than one: two grey ticks when everyone received your message, and blue when everyone read it, as on WhatsApp. This works for messages sent from this version on.
+
 ## v1.6.4
 
 - The blue ticks of read messages no longer have a white box around them.

@@ -100,7 +100,7 @@ Your own messages show how far they got, like on WhatsApp:
 - **Two grey ticks:** it reached the phone of the other person.
 - **Two blue ticks:** the other person read it.
 
-Blue ticks need **Read receipts** to be on for both of you. You find yours under Profile & privacy. In groups there is always one tick, because each member reads at another time. Messages that v1.5.1 or older saved have no ticks.
+Blue ticks need **Read receipts** to be on for both of you. You find yours under Profile & privacy. In groups, two grey ticks mean that **everyone** received it, and blue ticks that everyone read it, as on WhatsApp. So one member whose phone is off keeps it at one tick. Relix follows a group message for 14 days; those sent with v1.6.4 or older stay at one tick. Messages that v1.5.1 or older saved have no ticks.
 
 ## Pinned and archived chats
 

@@ -468,6 +468,7 @@ func (m *Manager) newDevice(ds *store.Device, id, label, webhookURL string) *dev
 		return d.wac.SendMessage(ctx, to, msg)
 	}
 	d.upload, d.download = d.wac.Upload, d.wac.DownloadAny
+	d.groupMembers = d.membersOf
 	d.findOnWhatsApp = d.wac.IsOnWhatsApp
 	d.changeState = d.wac.SendAppState
 	d.online = func() bool { return d.wac.IsConnected() && d.wac.IsLoggedIn() }
@@ -1225,6 +1226,9 @@ func (m *Manager) RemoveDevice(ctx context.Context, id string) error {
 	}
 	d.wac.Disconnect()
 	m.deleteMessages(context.WithoutCancel(ctx), id, "")
+	if _, err := m.changeMessages(context.WithoutCancel(ctx), `DELETE FROM relix_group_receipts WHERE device_id = ?`, id); err != nil {
+		slog.Warn("deleting receipts failed", "id", id, "err", err)
+	}
 	for _, table := range []string{"relix_chat_info", "relix_ai_chats", "relix_chatwoot_agents", "relix_broadcast_recipients", "relix_broadcasts", "relix_repeating_runs", "relix_repeating"} {
 		if _, err := m.db.ExecContext(context.WithoutCancel(ctx), m.rewrite(`DELETE FROM `+table+` WHERE device_id = ?`), id); err != nil {
 			slog.Warn("failed to delete what was set for the chats", "id", id, "table", table, "err", err)

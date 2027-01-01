@@ -144,6 +144,7 @@ func (d *device) record(ctx context.Context, evt *events.Message) {
 		slog.Warn("storing a message failed", "device", d.number(), "id", evt.Info.ID, "err", err)
 	}
 	d.applyEarlyReceipt(ctx, evt.Info.ID)
+	d.followGroupMessage(ctx, evt)
 	if ok {
 		d.emit(change)
 	}

@@ -1480,7 +1480,7 @@ func buildOpenAPISpec() map[string]any {
 				"get": map[string]any{
 					"tags":        []any{"History"},
 					"summary":     "Read the messages of a chat",
-					"description": "Returns the latest messages in the order they were sent. For the ones before that, pass the ID of the first message as `before` while `has_more` is true. `type` is text, image, video, audio, document, sticker, location, contact or poll. `status` tells how far a message from this number got: sent, delivered or read. In groups it stays sent.",
+					"description": "Returns the latest messages in the order they were sent. For the ones before that, pass the ID of the first message as `before` while `has_more` is true. `type` is text, image, video, audio, document, sticker, location, contact or poll. `status` tells how far a message from this number got: sent, delivered or read. In groups it is what every member has reached.",
 					"parameters": []any{idParam, chatParam, map[string]any{
 						"name": "before", "in": "query", "required": false,
 						"description": "Only messages sent before the one with this ID",
