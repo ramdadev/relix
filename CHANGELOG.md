@@ -2,7 +2,7 @@
 
 The notes under a version become its GitHub release.
 
-## Unreleased
+## v1.6.8
 
 - **Stickers in the inbox:** a button next to the emoji shows the favorite stickers of your phone and the ones you used last. A click sends one. Also in the API.
 - **Message info:** the menu of a message you sent shows when it was delivered and read. In a group it lists this for every member. Also in the API and as the MCP tool `get_message_info`. This works for messages sent from this version on.
