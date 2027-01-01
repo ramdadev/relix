@@ -2,7 +2,7 @@
 
 The notes under a version become its GitHub release.
 
-## Unreleased
+## v1.6.6
 
 - **Writing quickly in the inbox:** the box is empty as soon as you send, so the next message no longer gets added to the previous one. You can send several in a row; they go out in order. If one fails, its text comes back.
 
