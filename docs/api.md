@@ -39,7 +39,7 @@ Needs the global API key, and shows the details behind the [Server health](dashb
 ```json
 {
   "status": "warning",
-  "version": "1.6.4",
+  "version": "1.6.5",
   "started_at": "2026-01-12T08:00:00Z",
   "memory": 48234496,
   "memory_of": "process",

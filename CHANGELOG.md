@@ -2,7 +2,7 @@
 
 The notes under a version become its GitHub release.
 
-## Unreleased
+## v1.6.5
 
 - **Ticks in groups** now go further than one: two grey ticks when everyone received your message, and blue when everyone read it, as on WhatsApp. This works for messages sent from this version on.
 
