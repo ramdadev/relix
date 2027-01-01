@@ -2,7 +2,7 @@
 
 The notes under a version become its GitHub release.
 
-## Unreleased
+## v1.6.7
 
 - **Delete a whole chat** with the ⋮ menu in the inbox. It is removed from Relix and from your own WhatsApp; the other person keeps their messages. Also in the API and as the MCP tool `delete_chat`.
 - **Members of a group are shown by name,** with their number and labels, instead of only the number.
