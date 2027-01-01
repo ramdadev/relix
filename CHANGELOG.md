@@ -2,6 +2,14 @@
 
 The notes under a version become its GitHub release.
 
+## Unreleased
+
+- **Delete a whole chat** with the ⋮ menu in the inbox. It is removed from Relix and from your own WhatsApp; the other person keeps their messages. Also in the API and as the MCP tool `delete_chat`.
+- **Members of a group are shown by name,** with their number and labels, instead of only the number.
+- **People have the same name everywhere:** the one you gave them in Relix, else the one in the phone's address book, else the one they chose themselves. Before, messages in groups always showed the last one. This also works for messages you already have.
+- **The chat with your own number** shows your name with "(you)" instead of only the number, and its messages have blue ticks, as on the phone.
+- The bar at the top no longer has an icon next to the name of the page.
+
 ## v1.6.6
 
 - **Writing quickly in the inbox:** the box is empty as soon as you send, so the next message no longer gets added to the previous one. You can send several in a row; they go out in order. If one fails, its text comes back.

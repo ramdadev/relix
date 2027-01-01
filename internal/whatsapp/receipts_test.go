@@ -90,6 +90,10 @@ func testReceipts(t *testing.T, m *Manager) {
 		t.Errorf("%d receipts left, %v", left, err)
 	}
 
+	d.handleEvent(incoming("T6", own, own, now, textMessage("note to self")))
+	status(own, "T6", "read")
+	m.deleteMessages(ctx, ownNumber, `id = ?`, "T6")
+
 	// Faster than the message is stored.
 	receipt(person, types.ReceiptTypeRead, false, "T5")
 	receipt(person, types.ReceiptTypeDelivered, false, "T5")

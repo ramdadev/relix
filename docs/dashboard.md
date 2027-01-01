@@ -35,7 +35,7 @@ The top bar shows the page you are on and the number you are working with, which
 | Overview | Connection state, messages sent and received today, webhooks delivered since the server started, shortcuts to common tasks, recent messages |
 | Devices | Link a number by QR code or pairing code, label it, change its webhook URL, see when it was added, reconnect, remove |
 | Server health | Whether the database, numbers, webhook, Chatwoot, n8n and AI work, what waits to be sent, and whether there is a new version |
-| Inbox | Saved chats, updated live: [write, send files and everything else](#writing-in-the-inbox), reply, react, edit, delete, star, pin, forward, mark as read, view photos large, download media, load older messages, name and label chats, pin and archive chats, set the AI per chat |
+| Inbox | Saved chats, updated live: [write, send files and everything else](#writing-in-the-inbox), reply, react, edit, delete, star, pin, forward, mark as read, view photos large, download media, load older messages, name and label chats, pin, archive and delete chats, set the AI per chat |
 | Send message | Text, image, video, audio, document, sticker, location, contact, poll, mention, buttons (experimental) |
 | Broadcast | Send a personal message to many people from a list or CSV file, pause or cancel it, see who got and read it |
 | Scheduled & queue | Schedule a message for later, [repeat one](#repeating-messages), or queue one until the number is online |
@@ -101,7 +101,7 @@ Your own messages show how far they got, like on WhatsApp:
 - **Two grey ticks:** it reached the phone of the other person.
 - **Two blue ticks:** the other person read it.
 
-Blue ticks need **Read receipts** to be on for both of you. You find yours under Profile & privacy. In groups, two grey ticks mean that **everyone** received it, and blue ticks that everyone read it, as on WhatsApp. So one member whose phone is off keeps it at one tick. Relix follows a group message for 14 days; those sent with v1.6.4 or older stay at one tick. Messages that v1.5.1 or older saved have no ticks.
+In the chat with your own number, messages have blue ticks right away. Blue ticks need **Read receipts** to be on for both of you. You find yours under Profile & privacy. In groups, two grey ticks mean that **everyone** received it, and blue ticks that everyone read it, as on WhatsApp. So one member whose phone is off keeps it at one tick. Relix follows a group message for 14 days; those sent with v1.6.4 or older stay at one tick. Messages that v1.5.1 or older saved have no ticks.
 
 ## Pinned and archived chats
 
@@ -114,11 +114,21 @@ Pinned chats stay at the top of the inbox, and archived ones move to **Archived*
 
 A pinned or archived chat shows up once Relix has a message of it. If you turned off **Keep chats archived** on the phone, a chat that comes back there after a new message can still be in the archive in Relix.
 
+## Deleting a chat
+
+**Delete chat** in the ⋮ menu of a chat removes the whole conversation from Relix and from your own WhatsApp, after you confirm it. The number has to be connected.
+
+- **The other person keeps their messages.** To take back a single message for everyone, delete that message instead.
+- **You stay in a group** whose chat you delete.
+- **The name and labels stay,** and the chat comes back when a new message arrives.
+- **It can't be undone.** A chat you delete on the phone disappears from Relix too.
+
 ## Chat names and labels
 
 Give a chat your own name, or sort chats with coloured labels such as "New order" or "Paid". Only Relix shows them; nothing changes on WhatsApp.
 
 - **The tag button in an open chat** sets its name and labels. Leave the name empty to go back to the one from WhatsApp.
+- **The name is used everywhere:** in the inbox, in groups and their list of members, and for tagged people. Without one, Relix uses the name from the phone's address book, else the one the person chose.
 - **The tags button above the list** creates, changes and deletes labels. All numbers share the same labels.
 - **The labels under the search box** show only the chats that have them.
 

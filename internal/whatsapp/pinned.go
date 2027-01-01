@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strings"
 	"time"
 
 	"go.mau.fi/whatsmeow/appstate"
 	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -20,12 +22,13 @@ const (
 	maxPinnedPlus = 20
 )
 
-// These explain why a chat can't be pinned or archived.
+// These explain why a chat can't be pinned, archived or deleted.
 var (
 	ErrOffline       = errors.New("this number is not connected")
 	ErrTooManyPinned = errors.New("WhatsApp allows no more pinned chats; unpin one first")
 	ErrPinArchived   = errors.New("a chat can't be both pinned and archived")
-	ErrNotPinnable   = errors.New("only private chats and groups can be pinned or archived")
+	ErrNotPinnable   = errors.New("only private chats and groups can be pinned, archived or deleted")
+	ErrChatNotFound  = errors.New("this chat has no saved messages")
 )
 
 // ChatPlace is where WhatsApp shows a chat. The phone and Relix keep it the same.
@@ -168,7 +171,7 @@ func (m *Manager) PlaceChat(ctx context.Context, deviceID, chat string, pinned, 
 	if after == before {
 		return before, nil
 	}
-	if jid.User == "" || strings.Trim(jid.User, "0123456789-") != "" { // such as status@broadcast
+	if !placeable(jid) {
 		return before, ErrNotPinnable
 	}
 	if after.Pinned && !before.Pinned {
@@ -196,15 +199,8 @@ func (m *Manager) PlaceChat(ctx context.Context, deviceID, chat string, pinned, 
 	// Phones differ in which address they keep a chat by, and ignore the other one.
 	for _, address := range d.chatAddresses(ctx, jid) {
 		if after.Archived != before.Archived {
-			var key *waCommon.MessageKey
-			if last != nil {
-				key = &waCommon.MessageKey{RemoteJID: proto.String(address.String()), FromMe: proto.Bool(last.Info.IsFromMe), ID: proto.String(last.Info.ID)}
-				if last.Info.IsGroup && !last.Info.IsFromMe {
-					key.Participant = proto.String(last.Info.Sender.ToNonAD().String())
-				}
-			}
 			// This unpins too when archiving.
-			patch.Mutations = append(patch.Mutations, appstate.BuildArchive(address, after.Archived, at, key).Mutations...)
+			patch.Mutations = append(patch.Mutations, appstate.BuildArchive(address, after.Archived, at, lastKey(address, last)).Mutations...)
 		}
 		if after.Pinned != before.Pinned && !after.Archived {
 			patch.Mutations = append(patch.Mutations, appstate.BuildPin(address, after.Pinned).Mutations...)
@@ -217,4 +213,69 @@ func (m *Manager) PlaceChat(ctx context.Context, deviceID, chat string, pinned, 
 		slog.Warn("storing where a chat is shown failed", "device", deviceID, "err", err)
 	}
 	return after, nil
+}
+
+// DeleteChat deletes a chat on this number's own WhatsApp, and its saved messages in Relix. The
+// other person keeps theirs. The name and labels stay, for when the chat starts again.
+func (m *Manager) DeleteChat(ctx context.Context, deviceID, chat string) error {
+	m.mu.RLock()
+	d, ok := m.find(deviceID)
+	m.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("device %q not found", deviceID)
+	}
+	d.placeMu.Lock()
+	defer d.placeMu.Unlock()
+	jid := d.phoneJID(parseJID(chat), types.EmptyJID)
+	if !placeable(jid) {
+		return ErrNotPinnable
+	}
+	last := m.loadOriginal(`chat = ? ORDER BY pos DESC LIMIT 1`, deviceID, jid.String())
+	if last == nil {
+		return ErrChatNotFound
+	}
+	if !d.online() {
+		return ErrOffline
+	}
+	at := last.Info.Timestamp
+	patch := appstate.PatchInfo{Type: appstate.WAPatchRegularHigh}
+	for _, address := range d.chatAddresses(ctx, jid) {
+		patch.Mutations = append(patch.Mutations, appstate.BuildDeleteChat(address, at, lastKey(address, last), false).Mutations...)
+	}
+	if err := d.changeState(ctx, patch); err != nil {
+		return err
+	}
+
+	// It is gone on the phone now, so finish here even when the caller left.
+	ctx = context.WithoutCancel(ctx)
+	if _, err := m.changeMessages(ctx, `DELETE FROM relix_messages WHERE device_id = ? AND chat = ? AND pos < ?`, deviceID, jid.String(), (at.Unix()+1)*posPerSecond); err != nil {
+		return fmt.Errorf("the chat was deleted on WhatsApp, but not in Relix: %w", err)
+	}
+	// A chat that starts again is neither pinned nor archived.
+	if err := d.storePlace(ctx, jid, proto.Bool(false), proto.Bool(false)); err != nil {
+		slog.Warn("storing where a chat is shown failed", "device", deviceID, "err", err)
+	}
+	// In groups the AI keeps what it talked about with each member in memory.
+	d.histMu.Lock()
+	maps.DeleteFunc(d.history, func(key string, _ *chatHistory) bool { return strings.HasPrefix(key, jid.String()+"|") })
+	d.histMu.Unlock()
+	m.announce("chats", deviceID, nil)
+	return nil
+}
+
+// placeable tells whether a chat is a private chat or group, and not such as status@broadcast.
+func placeable(chat types.JID) bool {
+	return chat.User != "" && strings.Trim(chat.User, "0123456789-") == ""
+}
+
+// lastKey names the last message of a chat, which tells the phone how far a change goes.
+func lastKey(address types.JID, last *events.Message) *waCommon.MessageKey {
+	if last == nil {
+		return nil
+	}
+	key := &waCommon.MessageKey{RemoteJID: proto.String(address.String()), FromMe: proto.Bool(last.Info.IsFromMe), ID: proto.String(last.Info.ID)}
+	if last.Info.IsGroup && !last.Info.IsFromMe {
+		key.Participant = proto.String(last.Info.Sender.ToNonAD().String())
+	}
+	return key
 }

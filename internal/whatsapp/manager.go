@@ -1305,14 +1305,44 @@ func (m *Manager) AddDeviceWithPairing(ctx context.Context, phone, webhookURL, l
 
 // --- Group operations ---
 
-func (m *Manager) GetGroupInfo(ctx context.Context, deviceID, groupJID string) (*types.GroupInfo, error) {
+// Group is a group as WhatsApp describes it, with what its members are called in Relix.
+type Group struct {
+	*types.GroupInfo
+	Participants []GroupMember
+}
+
+type GroupMember struct {
+	types.GroupParticipant
+	Name   string  // empty when unknown
+	Labels []Label // given in Relix
+}
+
+func (m *Manager) GetGroupInfo(ctx context.Context, deviceID, groupJID string) (*Group, error) {
 	m.mu.RLock()
 	d, ok := m.find(deviceID)
 	m.mu.RUnlock()
 	if !ok {
 		return nil, fmt.Errorf("device %q not found", deviceID)
 	}
-	return d.wac.GetGroupInfo(ctx, parseJID(groupJID))
+	info, err := d.wac.GetGroupInfo(ctx, parseJID(groupJID))
+	if err != nil {
+		return nil, err
+	}
+	return d.withNames(ctx, info), nil
+}
+
+func (d *device) withNames(ctx context.Context, info *types.GroupInfo) *Group {
+	group := &Group{GroupInfo: info, Participants: make([]GroupMember, len(info.Participants))}
+	names := d.mentions()
+	for i, p := range info.Participants {
+		jid := d.phoneJID(p.JID, p.PhoneNumber)
+		member := GroupMember{GroupParticipant: p, Name: names.person(ctx, jid), Labels: names.info(ctx, jid).Labels}
+		if member.Labels == nil {
+			member.Labels = []Label{}
+		}
+		group.Participants[i] = member
+	}
+	return group
 }
 
 func (m *Manager) CreateGroup(ctx context.Context, deviceID, subject string, participants []string) (*types.GroupInfo, error) {

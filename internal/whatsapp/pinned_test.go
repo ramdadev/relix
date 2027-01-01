@@ -147,4 +147,62 @@ func testPlaces(t *testing.T, m *Manager) {
 		pin(n + 10)
 	}
 	change(types.NewJID("628555199", types.DefaultUserServer), yes, nil, ChatPlace{}, ErrTooManyPinned)
+
+	// Deleting a chat, for both addresses. A refused or offline delete keeps everything.
+	deleted := []string{}
+	d.changeState = func(_ context.Context, patch appstate.PatchInfo) error {
+		deleted = nil
+		for _, change := range patch.Mutations {
+			keys := change.Value.GetDeleteChatAction().GetMessageRange().GetMessages()
+			if len(keys) != 1 || keys[0].Key.GetID() != "PLACE2" || keys[0].Key.GetRemoteJID() != change.Index[1] {
+				t.Errorf("deleting names the messages %v", keys)
+			}
+			deleted = append(deleted, change.Index[0]+" "+change.Index[1])
+		}
+		return sendError
+	}
+	wantDelete := func(chat types.JID, want error, left int) {
+		t.Helper()
+		if err := m.DeleteChat(ctx, ownNumber, chat.String()); !errors.Is(err, want) {
+			t.Errorf("DeleteChat = %v, want %v", err, want)
+		}
+		messages, _, err := m.ChatMessages(ctx, ownNumber, person.String(), "", 50)
+		must(err)
+		if len(messages) != left {
+			t.Errorf("%d messages left, want %d", len(messages), left)
+		}
+	}
+	other := types.NewJID("628555002", types.DefaultUserServer)
+	now := time.Now()
+	d.handleEvent(incoming("PLACE2", person, person, now.Add(time.Second), textMessage("bye")))
+	d.handleEvent(incoming("PLACE3", other, other, now, textMessage("someone else")))
+	defer m.deleteMessages(ctx, ownNumber, `id IN (?, ?)`, "PLACE3", "PLACE4")
+	name := "Budi"
+	_, err := m.UpdateChat(ctx, ownNumber, person.String(), &name, nil)
+	must(err)
+	online = false
+	wantDelete(person, ErrOffline, 2)
+	online, sendError = true, errors.New("refused")
+	wantDelete(person, sendError, 2)
+	sendError = nil
+	wantDelete(types.StatusBroadcastJID, ErrNotPinnable, 2)
+	wantDelete(hidden, nil, 0)
+	if want := []string{"deleteChat " + hidden.String(), "deleteChat " + person.String()}; !slices.Equal(deleted, want) {
+		t.Errorf("deleted %q, want %q", deleted, want)
+	}
+	wantDelete(person, ErrChatNotFound, 0)
+	d.handleEvent(incoming("PLACE4", person, person, now.Add(time.Minute), textMessage("hi again")))
+	if got := place(); got != (ChatPlace{}) {
+		t.Errorf("a chat that started again = %+v", got)
+	}
+	chats, err := m.Chats(ctx, ownNumber)
+	must(err)
+	for _, want := range []types.JID{person, other} {
+		if !slices.ContainsFunc(chats, func(c Chat) bool { return c.Chat == want.String() && (want != person || c.ChatInfo.Name == name) }) {
+			t.Errorf("%s is missing or lost its name", want)
+		}
+	}
+	name = ""
+	_, err = m.UpdateChat(ctx, ownNumber, person.String(), &name, nil)
+	must(err)
 }

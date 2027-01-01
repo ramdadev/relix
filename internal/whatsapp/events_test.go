@@ -27,6 +27,7 @@ func TestEvents(t *testing.T) {
 	}
 	defer m.db.Close()
 	d := linkedDevice(m)
+	d.wac.Store.LIDs = m.container.LIDMap // what linking sets up
 	var got []string
 	d.broadcast = func(data []byte) {
 		var fields map[string]any

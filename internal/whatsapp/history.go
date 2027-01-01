@@ -1,6 +1,7 @@
 package whatsapp
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -345,7 +346,7 @@ func (m *Manager) scanMessage(deviceID string, scan func(...any) error, more ...
 	}
 	msg.FromMe, msg.Edited, msg.Revoked, msg.Starred, msg.Pinned = fromMe == 1, edited == 1, revoked == 1, starred == 1, pinned == 1
 	if receipt > 0 && receipt < len(receiptStatus) {
-		msg.Status = receiptStatus[receipt]
+		msg.Status = statusOf(deviceID, msg.Chat, receipt)
 	}
 	msg.Time = time.Unix(pos/posPerSecond, 0).UTC()
 	for column, value := range map[string]*string{"text": &msg.Text, "sender_name": &msg.SenderName, "quoted": &msg.Quoted, "reactions": &reactions} {
@@ -381,6 +382,8 @@ func (m *Manager) Chats(ctx context.Context, deviceID string) ([]Chat, error) {
 	if err != nil {
 		return nil, err
 	}
+	names := d.mentions()
+	names.infos = infos
 	last := make([]*Message, len(chats))
 	for i := range chats {
 		last[i] = &chats[i].LastMessage
@@ -388,13 +391,9 @@ func (m *Manager) Chats(ctx context.Context, deviceID string) ([]Chat, error) {
 		if chats[i].Labels == nil {
 			chats[i].Labels = []Label{}
 		}
-		if custom := chats[i].ChatInfo.Name; custom != "" {
-			chats[i].Name = custom
-		} else if name := d.contactName(ctx, chats[i].Chat); name != "" {
-			chats[i].Name = name
-		}
+		chats[i].Name = cmp.Or(names.person(ctx, parseJID(chats[i].Chat)), chats[i].Name)
 	}
-	m.addMentions(ctx, deviceID, last...)
+	m.addNames(ctx, deviceID, last...)
 	return chats, nil
 }
 
@@ -447,16 +446,15 @@ func (d *device) contactName(ctx context.Context, chat string) string {
 			addresses = append(addresses, lid)
 		}
 	}
+	var same types.ContactInfo
 	for _, address := range addresses {
 		contact, err := d.wac.Store.Contacts.GetContact(ctx, address)
 		if err != nil {
 			continue
 		}
-		if name := whatsappName(contact); name != "" {
-			return name
-		}
+		same = mergeContacts(same, contact)
 	}
-	return ""
+	return whatsappName(same)
 }
 
 // ChatMessages returns messages of a chat in the order they were sent: the latest ones,
@@ -467,7 +465,7 @@ func (m *Manager) ChatMessages(ctx context.Context, deviceID, chat, before strin
 	for i := range messages {
 		shown[i] = &messages[i]
 	}
-	m.addMentions(ctx, deviceID, shown...)
+	m.addNames(ctx, deviceID, shown...)
 	return messages, more, err
 }
 
@@ -591,9 +589,9 @@ func (m *Manager) addMessage(ctx context.Context, deviceID string, s storedMessa
 	m.history.mu.RUnlock()
 	m.history.writeMu.Unlock()
 	if added && (s.expires == 0 || s.expires > time.Now().Unix()) {
-		s.Time, s.Status = time.Unix(s.Time.Unix(), 0).UTC(), receiptStatus[s.receipt]
+		s.Time, s.Status = time.Unix(s.Time.Unix(), 0).UTC(), statusOf(deviceID, s.Chat, s.receipt)
 		s.Link = linkPreview(s.raw, s.Text)
-		m.addMentions(ctx, deviceID, &s.Message)
+		m.addNames(ctx, deviceID, &s.Message)
 		m.announce("chat", deviceID, map[string]any{"message": s.Message, "new": true})
 	}
 	return err
@@ -650,7 +648,7 @@ func (m *Manager) announceMessage(ctx context.Context, deviceID, id string) {
 	m.history.mu.RUnlock()
 	if err == nil {
 		m.addLink(deviceID, &msg, raw)
-		m.addMentions(ctx, deviceID, &msg)
+		m.addNames(ctx, deviceID, &msg)
 		m.announce("chat", deviceID, map[string]any{"message": msg})
 	}
 }

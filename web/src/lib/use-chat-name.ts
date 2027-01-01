@@ -11,7 +11,7 @@ export function useChatName(deviceId: string) {
   const hasGroup = chats.some(({ chat }) => isGroupJid(chat))
   const groups = useGroups(deviceId, hasGroup)
 
-  return (jid: string) => {
+  const nameOf = (jid: string) => {
     const known = chats.find(({ chat }) => chat === jid)
     if (known?.custom_name) return known.custom_name
     if (isGroupJid(jid)) {
@@ -24,4 +24,8 @@ export function useChatName(deviceId: string) {
     const isNumber = name?.replace(/[\s()+-]/g, "") === jidUser(jid)
     return name && !isNumber ? name : formatPhone(jid)
   }
+  return (jid: string) =>
+    !isGroupJid(jid) && jidUser(jid) === deviceId
+      ? `${nameOf(jid)} ${t("(you)")}`
+      : nameOf(jid)
 }

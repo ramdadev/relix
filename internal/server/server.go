@@ -82,6 +82,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/devices/{id}/contacts", rl(h.authDevice(h.listContacts)))
 	s.mux.HandleFunc("GET /api/devices/{id}/chats", rl(h.authDevice(h.listChats)))
 	s.mux.HandleFunc("PUT /api/devices/{id}/chats/{jid}", rl(h.authDevice(h.updateChat)))
+	s.mux.HandleFunc("DELETE /api/devices/{id}/chats/{jid}", rl(h.authDevice(h.deleteChat)))
 	s.mux.HandleFunc("GET /api/devices/{id}/chats/{jid}/messages", rl(h.authDevice(h.listMessages)))
 	s.mux.HandleFunc("POST /api/devices/{id}/chats/{jid}/read", rl(h.authDevice(h.markChatRead)))
 	s.mux.HandleFunc("POST /api/devices/{id}/chats/{jid}/history", rl(h.authDevice(h.requestHistory)))

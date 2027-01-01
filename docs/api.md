@@ -999,6 +999,7 @@ While `has_more` is `true`, get the ones before that by passing the `id` of the 
 | `mentions` | Names of the people tagged in `text` and `quoted`, such as `{"190000000000001": "Budi"}` for `@190000000000001`. WhatsApp puts a number or a hidden ID in the text, which Relix leaves as it is |
 | `reactions` | List of `{"sender", "emoji"}` |
 | `edited`, `revoked`, `starred`, `pinned` | Only present when `true`. A revoked message has no text |
+| `sender_name` | The name given in Relix, else the one in the phone's address book, else the one they chose |
 | `status` | How far a message from this number got: `sent`, `delivered` or `read`. In groups it is what every member has reached. Missing for messages from others and when it isn't known |
 
 ### Mark a Chat as Read
@@ -1028,6 +1029,16 @@ The name and labels exist in Relix only. `pinned` and `archived` also change on 
 | `archived` | Archives the chat or takes it out of the archive. Archiving unpins it |
 
 `pinned` and `archived` answer with `409` when the number isn't connected or WhatsApp allows no more pinned chats: 3, or 20 with WhatsApp Plus. Relix notices Plus by a fourth chat pinned on the phone.
+
+### Delete a Chat
+
+```
+DELETE /api/devices/{id}/chats/{jid}
+```
+
+Deletes the whole chat in Relix and on this number's own WhatsApp. The other person keeps their messages, and you stay in a group. The name and labels stay, and the chat comes back when a new message arrives. This can't be undone.
+
+Returns `{"status": "ok"}`, `404` when the chat has no saved messages, and `409` when the number isn't connected.
 
 ### Manage Labels
 
@@ -1317,6 +1328,8 @@ GET /api/devices/{id}/group/list
 ```
 GET /api/devices/{id}/group?jid=120363000000000001@g.us
 ```
+
+Each entry of `Participants` has a `Name`: the one given in Relix, else the one in the phone's address book, else the one they chose. It is empty when none is known. `Labels` are the labels given in Relix.
 
 ---
 

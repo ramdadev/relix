@@ -95,18 +95,23 @@ func (d *device) knownContacts(ctx context.Context, all bool) (map[types.JID]typ
 			continue
 		}
 		jid = jid.ToNonAD()
-		same := known[jid]
-		known[jid] = types.ContactInfo{
-			FullName:     cmp.Or(same.FullName, info.FullName),
-			FirstName:    cmp.Or(same.FirstName, info.FirstName),
-			BusinessName: cmp.Or(same.BusinessName, info.BusinessName),
-			PushName:     cmp.Or(same.PushName, info.PushName),
-		}
+		known[jid] = mergeContacts(known[jid], info)
 	}
 	if own := d.wac.Store.ID; own != nil {
 		delete(known, own.ToNonAD())
 	}
 	return known, nil
+}
+
+// mergeContacts combines what is known about one person under the number and the hidden ID. Each
+// can have only part of the names.
+func mergeContacts(a, b types.ContactInfo) types.ContactInfo {
+	return types.ContactInfo{
+		FullName:     cmp.Or(a.FullName, b.FullName),
+		FirstName:    cmp.Or(a.FirstName, b.FirstName),
+		BusinessName: cmp.Or(a.BusinessName, b.BusinessName),
+		PushName:     cmp.Or(a.PushName, b.PushName),
+	}
 }
 
 func inAddressBook(info types.ContactInfo) bool { return info.FullName != "" || info.FirstName != "" }

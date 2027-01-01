@@ -897,7 +897,14 @@ export default {
   "Manage skills": "Kelola skill",
 
   // pages/inbox/chat-menu.tsx, and the archive in conversation-list.tsx
-  "Pin or archive": "Sematkan atau arsipkan",
+  "Chat options": "Opsi chat",
+  "Delete chat": "Hapus chat",
+  "Chat deleted": "Chat dihapus",
+  "Delete the chat with {name}?": "Hapus chat dengan {name}?",
+  "All messages disappear from Relix and from your own WhatsApp. The other person keeps theirs. This can't be undone.":
+    "Semua pesan hilang dari Relix dan dari WhatsApp Anda sendiri. Pesan di HP lawan bicara tetap ada. Ini tidak bisa dibatalkan.",
+  "All messages disappear from Relix and from your own WhatsApp. You stay in the group, and the other members keep their messages. This can't be undone.":
+    "Semua pesan hilang dari Relix dan dari WhatsApp Anda sendiri. Anda tetap di dalam grup, dan pesan di HP anggota lain tetap ada. Ini tidak bisa dibatalkan.",
   "Pin chat": "Sematkan chat",
   "Unpin chat": "Lepas sematan chat",
   "Archive chat": "Arsipkan chat",
@@ -1620,8 +1627,9 @@ export default {
     "WhatsApp tidak mengizinkan lebih banyak chat yang disematkan. Lepas satu dulu.",
   "a chat can't be both pinned and archived":
     "Chat tidak bisa disematkan sekaligus diarsipkan.",
-  "only private chats and groups can be pinned or archived":
-    "Hanya chat pribadi dan grup yang bisa disematkan atau diarsipkan.",
+  "only private chats and groups can be pinned, archived or deleted":
+    "Hanya chat pribadi dan grup yang bisa disematkan, diarsipkan atau dihapus.",
+  "this chat has no saved messages": "Chat ini tidak punya pesan tersimpan.",
   "device not found": "Perangkat tidak ditemukan.",
   "status not found": "Status tidak ditemukan.",
   "this is not a photo": "Ini bukan foto.",

@@ -14,6 +14,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group"
+import { ChatLabels } from "@/components/chat-label"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { ContactAvatar } from "@/components/contact-avatar"
 import { CopyButton } from "@/components/copy-button"
@@ -395,19 +396,26 @@ function MemberRow({
   const phone = personId(person)
   const isSelf = jidUser(phone) === deviceId
   const personIsAdmin = person.IsAdmin || person.IsSuperAdmin
-  const name = person.DisplayName || formatPhone(phone)
+  const number = person.DisplayName || formatPhone(phone)
+  const name = person.Name || number
 
   return (
     <TableRow>
-      <TableCell className="tabular-nums">
+      <TableCell className="whitespace-normal tabular-nums">
         <div className="flex items-center gap-3">
           <ContactAvatar className="hidden sm:flex" size="sm" jid={phone} />
-          <span>
-            {name}
-            {isSelf && (
-              <span className="text-muted-foreground"> {t("(you)")}</span>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="wrap-anywhere">
+              {name}
+              {isSelf && (
+                <span className="text-muted-foreground"> {t("(you)")}</span>
+              )}
+            </span>
+            {person.Name && (
+              <span className="text-xs text-muted-foreground">{number}</span>
             )}
-          </span>
+            <ChatLabels labels={person.Labels} />
+          </div>
         </div>
       </TableCell>
       <TableCell className="text-right">

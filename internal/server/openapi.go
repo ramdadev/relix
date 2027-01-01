@@ -1013,11 +1013,11 @@ func buildOpenAPISpec() map[string]any {
 					}},
 					"responses": map[string]any{
 						"200": resp(map[string]any{
-							"jid": "120363000000000001@g.us", "name": "My Group",
-							"owner": "628123456789@s.whatsapp.net",
-							"participants": []any{
-								map[string]any{"jid": "628123456789@s.whatsapp.net", "is_admin": true},
-								map[string]any{"jid": "628987654321@s.whatsapp.net", "is_admin": false},
+							"JID": "120363000000000001@g.us", "Name": "My Group",
+							"OwnerJID": "628123456789@s.whatsapp.net",
+							"Participants": []any{
+								map[string]any{"JID": "628123456789@s.whatsapp.net", "PhoneNumber": "628123456789@s.whatsapp.net", "IsAdmin": true, "Name": "Sari", "Labels": []any{}},
+								map[string]any{"JID": "628987654321@s.whatsapp.net", "PhoneNumber": "628987654321@s.whatsapp.net", "IsAdmin": false, "Name": "Budi", "Labels": []any{}},
 							},
 						}),
 					},
@@ -1445,6 +1445,13 @@ func buildOpenAPISpec() map[string]any {
 					"parameters":  []any{idParam, chatParam},
 					"requestBody": jsonBody(map[string]any{"name": "Budi (reseller)", "labels": []any{labelExample["id"]}, "pinned": true, "archived": false}),
 					"responses":   map[string]any{"200": resp(map[string]any{"custom_name": "Budi (reseller)", "labels": []any{labelExample}, "pinned": true, "archived": false, "muted": false})},
+				},
+				"delete": map[string]any{
+					"tags":        []any{"History"},
+					"summary":     "Delete a chat",
+					"description": "Deletes the whole chat in Relix and on this number's own WhatsApp, so the number has to be connected. The other person keeps their messages. The name and labels in Relix stay. This can't be undone.",
+					"parameters":  []any{idParam, chatParam},
+					"responses":   map[string]any{"200": resp(`{"status":"ok"}`)},
 				},
 			},
 			"/api/labels": map[string]any{

@@ -1,7 +1,11 @@
 package whatsapp
 
 import (
+	"encoding/json"
+	"maps"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -85,6 +89,35 @@ func TestContacts(t *testing.T) {
 	check(false, labelled, added, saved, renamed)
 	check(true, labelled, added, saved, Contact{Phone: "628444", Name: "Stranger"}, renamed)
 
+	// Members of a group and who wrote there are called the same as in the contacts.
+	members := d.withNames(ctx, &types.GroupInfo{JID: group, GroupName: types.GroupName{Name: "Shop team"}, Participants: []types.GroupParticipant{
+		{JID: hidden("91"), LID: hidden("91")}, {JID: hidden("92"), PhoneNumber: sari}, {JID: person("628444")}, {JID: person("628666")}, {JID: hidden("99"), DisplayName: "+62***9"},
+	}})
+	for i, want := range []string{"Budi Santoso", "Zara", "Stranger", "", ""} {
+		if got := members.Participants[i]; got.Name != want || len(got.Labels) != flag(i == 3) {
+			t.Errorf("member %d = %q %v, want %q", i, got.Name, got.Labels, want)
+		}
+	}
+	if data, err := json.Marshal(members); err != nil || !strings.Contains(string(data), `"Name":"Shop team"`) || strings.Count(string(data), `"Participants"`) != 1 || !strings.Contains(string(data), `"Name":"Zara"`) {
+		t.Errorf("group = %s, %v", data, err)
+	}
+	must(store.Contacts.PutContactName(ctx, hidden("96"), "", "From the address book"))
+	must(store.LIDs.PutLIDMapping(ctx, hidden("96"), person("628999")))
+	push(person("628999"), "chosen by themselves")
+	for id, sender := range map[string]types.JID{"WN1": budi, "WN2": sari, "WN3": person("628999"), "WN4": person("628000222")} {
+		d.handleEvent(incoming(id, group, sender, time.Now(), textMessage("hi")))
+	}
+	written, _, err := m.ChatMessages(ctx, ownNumber, group.String(), "", 10)
+	must(err)
+	writers := map[string]string{}
+	for _, msg := range written {
+		writers[msg.ID] = msg.SenderName
+	}
+	if want := (map[string]string{"WN1": "Budi Santoso", "WN2": "Zara", "WN3": "From the address book", "WN4": "Name of 628000222"}); !maps.Equal(writers, want) {
+		t.Errorf("writers = %v, want %v", writers, want)
+	}
+	m.deleteMessages(ctx, ownNumber, `chat = ?`, group.String())
+
 	// Tagged people get the name used in Relix, or else their number.
 	must(store.LIDs.PutLIDMapping(ctx, hidden("9500001"), person("628777")))
 	must(store.LIDs.PutLIDMapping(ctx, hidden("9500002"), person("628555")))
@@ -101,6 +134,14 @@ func TestContacts(t *testing.T) {
 			t.Errorf("%q = %q, want %q", text, got, want)
 		}
 	}
+	// So does the chat with yourself.
+	d.handleEvent(incoming("ME1", own, own, time.Now(), textMessage("a note")))
+	chats, err := m.Chats(ctx, ownNumber)
+	must(err)
+	if i := slices.IndexFunc(chats, func(c Chat) bool { return c.Chat == own.String() }); i < 0 || chats[i].Name != "Shop" {
+		t.Errorf("own chat is missing or has another name: %+v", chats)
+	}
+	m.deleteMessages(ctx, ownNumber, `id = ?`, "ME1")
 	tagged := incoming("MT1", group, budi, time.Now(), textMessage("ask @9500002"))
 	d.handleEvent(tagged)
 	list, _, err := m.ChatMessages(ctx, ownNumber, group.String(), "", 10)
@@ -108,7 +149,7 @@ func TestContacts(t *testing.T) {
 	if len(list) != 1 || list[0].Text != "ask @9500002" || list[0].Mentions["9500002"] != "Added in Relix" {
 		t.Errorf("messages = %+v", list)
 	}
-	chats, err := m.Chats(ctx, ownNumber)
+	chats, err = m.Chats(ctx, ownNumber)
 	must(err)
 	if len(chats) != 1 || chats[0].LastMessage.Mentions["9500002"] != "Added in Relix" {
 		t.Errorf("chats = %+v", chats)

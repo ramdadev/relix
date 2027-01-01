@@ -248,8 +248,11 @@ export type GroupParticipant = {
   PhoneNumber: string
   IsAdmin: boolean
   IsSuperAdmin: boolean
+  /** A hidden number, as far as WhatsApp shows it. */
   DisplayName: string
   Error: number
+  Name: string
+  Labels: Label[]
 }
 
 export type Group = {

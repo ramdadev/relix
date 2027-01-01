@@ -110,6 +110,16 @@ export const setDraftReply = (
   replyTo?: ChatMessage
 ) => update(deviceId, chat, () => ({ replyTo }))
 
+/** Forgets what was being written to a chat, for when it is deleted. */
+export function clearDraft(deviceId: string, chat: string) {
+  const key = keyOf(deviceId, chat)
+  getDraft(deviceId, chat).files.forEach(release)
+  drafts.delete(key)
+  outgoing.delete(key)
+  save()
+  listeners.forEach((listener) => listener())
+}
+
 /** Forgets all drafts, for when someone signs out. */
 export function clearDrafts() {
   for (const { files } of drafts.values()) files.forEach(release)

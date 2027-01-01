@@ -124,6 +124,7 @@ var mcpTools = slices.Concat(
 			may("pinned", "boolean", "Pin or unpin the chat"),
 			may("archived", "boolean", "Archive the chat or take it out of the archive"),
 		),
+		tool(destroys, "delete_chat", "Delete a chat", "Delete a whole chat in Relix and on the phone of this number. The other person keeps their messages. It can't be undone", "DELETE /api/devices/{id}/chats/{jid}", mcpDeviceID, mcpChat),
 		tool(reads, "list_labels", "List labels", "List the labels for chats", "GET /api/labels").with(needsGlobalKey),
 		tool(adds, "create_label", "Create a label", "Create a label for chats", "POST /api/labels",
 			need("name", "string", "Up to 30 characters"), mcpColor,

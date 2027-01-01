@@ -19,6 +19,15 @@ const (
 
 var receiptStatus = [...]string{"", "sent", "delivered", "read"}
 
+// statusOf returns what the API calls a receipt. In the chat with oneself nobody else can receive or
+// read a message, so what was sent counts as read, as on the phone.
+func statusOf(deviceID, chat string, receipt int) string {
+	if receipt > 0 && chat == types.NewJID(deviceID, types.DefaultUserServer).String() {
+		receipt = receiptRead
+	}
+	return receiptStatus[receipt]
+}
+
 // earlyReceipts is how long a receipt waits for its message, which can be stored a little later.
 const earlyReceipts = time.Minute
 

@@ -426,6 +426,8 @@ export function deviceApi(
         `${base}/chats/${encodeURIComponent(chat)}`,
         change
       ),
+    deleteChat: (chat: string) =>
+      request<unknown>("DELETE", `${base}/chats/${encodeURIComponent(chat)}`),
     chatAi: (chat: string) =>
       get<ChatAi>(`/chats/${encodeURIComponent(chat)}/ai`),
     setChatAi: (chat: string, change: ChatAi) =>

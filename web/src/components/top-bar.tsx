@@ -46,7 +46,7 @@ export function TopBar() {
 function CurrentPage() {
   const { current, pathname } = useCurrentPlace()
   if (!current) return null
-  const { section, label, path, icon: Icon } = current
+  const { section, label, path } = current
 
   return (
     <Breadcrumb aria-label={t("Current page")} className="min-w-0">
@@ -56,7 +56,6 @@ function CurrentPage() {
         </BreadcrumbItem>
         <BreadcrumbSeparator className="hidden lg:block" />
         <BreadcrumbItem className="min-w-0 text-foreground">
-          <Icon className="size-4 shrink-0 text-primary" />
           {pathname === path ? (
             <BreadcrumbPage className="truncate font-medium">
               {label}

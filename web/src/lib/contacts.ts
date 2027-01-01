@@ -5,18 +5,22 @@ import { formatPhone } from "@/lib/format"
 import { keys, queryClient } from "@/lib/queries"
 import type { Contact } from "@/lib/types"
 
-const contactsKey = (deviceId: string) => keys.device(deviceId, "contacts")
-
 /** The phone's address book, and the people named or labelled in Relix. */
 export const useContacts = (deviceId: string, enabled = true) =>
   useQuery({
-    queryKey: contactsKey(deviceId),
+    queryKey: keys.device(deviceId, "contacts"),
     queryFn: deviceApi(deviceId).contacts,
     enabled,
   })
 
+/** Reloads the contacts, and where else their names are shown. */
 export const refreshContacts = (deviceId: string) =>
-  queryClient.invalidateQueries({ queryKey: contactsKey(deviceId) })
+  queryClient.invalidateQueries({
+    predicate: ({ queryKey: [scope, id, kind] }) =>
+      scope === "device" &&
+      id === deviceId &&
+      ["contacts", "messages", "group"].includes(String(kind)),
+  })
 
 export const contactName = (contact: Contact) =>
   contact.name || formatPhone(contact.phone)
