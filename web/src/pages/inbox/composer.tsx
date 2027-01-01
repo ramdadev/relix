@@ -108,7 +108,7 @@ export function Composer({ deviceId, chat }: Props) {
     if (replyId) textarea.current?.focus()
   }, [replyId])
 
-  const ready = !sending && (text.trim() !== "" || files.length > 0)
+  const ready = text.trim() !== "" || files.some(({ sending }) => !sending)
   const submit = () => ready && send.mutate()
 
   function insert(emoji: string) {
@@ -168,8 +168,7 @@ export function Composer({ deviceId, chat }: Props) {
                     <FileToSend
                       key={item.id}
                       item={item}
-                      sending={sending}
-                      active={sending && index === 0}
+                      active={!!item.sending && index === 0}
                       onRemove={() => removeDraftFile(deviceId, chat, item.id)}
                     />
                   ))}
@@ -181,7 +180,7 @@ export function Composer({ deviceId, chat }: Props) {
             ref={textarea}
             aria-label={t("Message")}
             placeholder={
-              files.some(({ kind }) => kind !== "audio")
+              files.some(({ kind, sending }) => kind !== "audio" && !sending)
                 ? t("Add a caption")
                 : t("Write a message")
             }
@@ -239,7 +238,7 @@ export function Composer({ deviceId, chat }: Props) {
               aria-label={t("Send")}
               disabled={!ready}
             >
-              {sending ? <Spinner /> : <SendHorizontalIcon />}
+              {sending && !ready ? <Spinner /> : <SendHorizontalIcon />}
             </InputGroupButton>
           </InputGroupAddon>
         </InputGroup>
@@ -263,13 +262,11 @@ const FILE_ICON = {
 }
 
 function FileToSend({
-  item: { file, kind, url },
-  sending,
+  item: { file, kind, url, sending },
   active,
   onRemove,
 }: {
   item: DraftFile
-  sending: boolean
   active: boolean
   onRemove: () => void
 }) {

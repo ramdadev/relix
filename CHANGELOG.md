@@ -2,6 +2,10 @@
 
 The notes under a version become its GitHub release.
 
+## Unreleased
+
+- **Writing quickly in the inbox:** the box is empty as soon as you send, so the next message no longer gets added to the previous one. You can send several in a row; they go out in order. If one fails, its text comes back.
+
 ## v1.6.5
 
 - **Ticks in groups** now go further than one: two grey ticks when everyone received your message, and blue when everyone read it, as on WhatsApp. This works for messages sent from this version on.

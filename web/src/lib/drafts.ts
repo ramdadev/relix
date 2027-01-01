@@ -19,7 +19,11 @@ export type DraftFile = {
   kind: "image" | "video" | "audio" | "document"
   /** Shows a photo; released when the file leaves the draft. */
   url?: string
+  sending?: boolean
 }
+
+/** What was sent off, and not yet accepted by the server. */
+type Outgoing = { message: string; files: DraftFile[]; replyTo?: ChatMessage }
 
 const STORAGE_KEY = "relix_drafts"
 const MAX_BYTES = 50 * 1024 * 1024
@@ -27,6 +31,7 @@ const MAX_FILES = 30
 
 const EMPTY: Draft = { text: "", files: [], sending: false }
 const drafts = new Map<string, Draft>(restore())
+const outgoing = new Map<string, Outgoing[]>() // in the order they have to arrive
 const listeners = new Set<() => void>()
 
 const keyOf = (deviceId: string, chat: string) => `${deviceId}/${chat}`
@@ -48,8 +53,12 @@ function restore(): [string, Draft][] {
 
 function save() {
   const texts = [...drafts]
+    // The first one is on its way. Those behind it would be lost in a reload.
+    .map(([key, { text, replyTo }]) => {
+      const waiting = (outgoing.get(key) ?? []).slice(1)
+      return [key, { text: joinTexts(waiting, text), replyTo }] as const
+    })
     .filter(([, { text, replyTo }]) => text || replyTo)
-    .map(([key, { text, replyTo }]) => [key, { text, replyTo }])
   try {
     sessionStorage.setItem(
       STORAGE_KEY,
@@ -59,6 +68,9 @@ function save() {
     // The storage is full; the draft still lasts until a reload.
   }
 }
+
+const joinTexts = (jobs: Outgoing[], text: string) =>
+  [...jobs.map(({ message }) => message), text].filter(Boolean).join("\n")
 
 const getDraft = (deviceId: string, chat: string) =>
   drafts.get(keyOf(deviceId, chat)) ?? EMPTY
@@ -102,6 +114,7 @@ export const setDraftReply = (
 export function clearDrafts() {
   for (const { files } of drafts.values()) files.forEach(release)
   drafts.clear()
+  outgoing.clear()
   save()
   listeners.forEach((listener) => listener())
 }
@@ -173,40 +186,67 @@ export const removeDraftFile = (deviceId: string, chat: string, id: string) =>
   })
 
 /**
- * Sends the files one by one and then the text, unless a file takes it along as its caption.
- * What was sent leaves the draft at once, so after a failure nothing goes out twice.
+ * Sends what is written, and empties the box at once so the next message can be typed. Messages
+ * to one chat go out one after the other. When one fails, it and those behind it come back.
  */
 export async function sendDraft(deviceId: string, chat: string) {
-  const { text, files, replyTo, sending } = getDraft(deviceId, chat)
-  let message = text.trim()
-  if (sending || (!message && files.length === 0)) return
-  let quoted = replyTo
-
-  const api = () => deviceApi(deviceId, quoted)
-  const sent = (withText: boolean) => {
-    const reply = quoted
-    quoted = undefined
-    if (withText) message = ""
-    update(deviceId, chat, (draft) => ({
-      // Leave alone what was written in the meantime.
-      text: withText && draft.text === text ? "" : draft.text,
-      replyTo: draft.replyTo?.id === reply?.id ? undefined : draft.replyTo,
-    }))
+  const key = keyOf(deviceId, chat)
+  const draft = getDraft(deviceId, chat)
+  const job: Outgoing = {
+    message: draft.text.trim(),
+    files: draft.files.filter(({ sending }) => !sending),
+    replyTo: draft.replyTo,
   }
+  if (!job.message && job.files.length === 0) return
 
-  update(deviceId, chat, () => ({ sending: true }))
+  const queue = outgoing.get(key) ?? []
+  queue.push(job)
+  outgoing.set(key, queue)
+  update(deviceId, chat, ({ files }) => ({
+    text: "",
+    files: files.map((file) => ({ ...file, sending: true })),
+    replyTo: undefined,
+    sending: true,
+  }))
+  if (queue.length > 1) return // the one being sent takes this one along
+
   try {
-    for (const { id, file, kind } of files) {
-      const caption = kind === "audio" ? "" : message
-      await api().sendMedia(kind, chat, { file }, { caption })
-      removeDraftFile(deviceId, chat, id)
-      sent(caption !== "")
+    while (queue.length > 0 && outgoing.get(key) === queue) {
+      await sendJob(deviceId, chat, queue[0])
+      queue.shift()
+      save()
     }
-    if (message) {
-      await api().sendText({ phone: chat, message })
-      sent(true)
+  } catch (error) {
+    if (outgoing.get(key) === queue) {
+      update(deviceId, chat, ({ text, files, replyTo }) => ({
+        text: joinTexts(queue, text),
+        files: files.map((file) => ({ ...file, sending: false })),
+        replyTo: replyTo ?? queue.find(({ replyTo }) => replyTo)?.replyTo,
+      }))
     }
+    throw error
   } finally {
-    update(deviceId, chat, () => ({ sending: false }))
+    if (outgoing.get(key) === queue) {
+      outgoing.delete(key)
+      update(deviceId, chat, () => ({ sending: false }))
+    }
   }
+}
+
+/**
+ * Sends the files one by one and then the text, unless a file takes it along as its caption.
+ * What was sent leaves the job, so after a failure nothing goes out twice.
+ */
+async function sendJob(deviceId: string, chat: string, job: Outgoing) {
+  const api = () => deviceApi(deviceId, job.replyTo)
+  while (job.files.length > 0) {
+    const { id, file, kind } = job.files[0]
+    const caption = kind === "audio" ? "" : job.message
+    await api().sendMedia(kind, chat, { file }, { caption })
+    job.files.shift()
+    removeDraftFile(deviceId, chat, id)
+    if (caption) job.message = ""
+    job.replyTo = undefined
+  }
+  if (job.message) await api().sendText({ phone: chat, message: job.message })
 }

@@ -85,6 +85,7 @@ Links **you send** from Relix get a preview too, for the first address with `htt
 - **How files arrive:** JPEG and PNG as photos, MP4 as video, and MP3, M4A, AAC and OGG as audio. WebP, AVIF and BMP pictures are turned into JPEG. Everything else goes as a document. To send a photo in its original quality, choose **+ → Documents**.
 - **The + button** also has stickers, locations, contacts and polls, and mentions in groups. The microphone records a voice message.
 - **Emoji:** the smiley opens all of them. Search in English or Indonesian; Relix remembers the ones you use and your skin tone.
+- **Several in a row:** the box is empty as soon as you send, so you can go on writing. Messages go out in order. If one fails, it and the ones after it come back into the box.
 - **Drafts:** text, files and the message you reply to stay with a chat when you open another one, and the list shows **Draft**. Text also survives a reload of the page, files don't. Closing the tab or signing out clears all drafts.
 - If a file fails, the ones after it stay in the box. Press Send to try again; what was already sent isn't sent twice.
 
